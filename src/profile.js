@@ -38,6 +38,13 @@ const ACHIEVEMENTS = [
   { id: 'bank_250k', name: 'High Roller', desc: 'Grow your bankroll to 250,000', xp: 150 },
   { id: 'bank_1m', name: 'Millionaire', desc: 'Grow your bankroll to 1,000,000', xp: 500 },
   { id: 'yacht', name: 'Yacht Party', desc: "Sit down on the Billionaire's Yacht", xp: 100 },
+  // blackjack
+  { id: 'bj_natural', name: 'Natural', desc: 'Get dealt a blackjack', xp: 10 },
+  { id: 'bj_double', name: 'Double Down', desc: 'Win a doubled blackjack hand', xp: 15 },
+  { id: 'bj_split', name: 'Double Trouble', desc: 'Win every hand after a split', xp: 25 },
+  { id: 'bj_charlie', name: 'Five Card Charlie', desc: 'Make 21 with five or more cards', xp: 40 },
+  { id: 'bj_streak', name: 'Hot Shoe', desc: 'Win 7 blackjack hands in a row', xp: 50 },
+  { id: 'bj_whale', name: 'Whale', desc: 'Win $10,000+ on one blackjack hand', xp: 50 },
   // social & misc
   { id: 'online', name: 'Social Butterfly', desc: 'Play a hand online', xp: 15 },
   { id: 'chat', name: 'Table Talk', desc: 'Send a chat message', xp: 5 },

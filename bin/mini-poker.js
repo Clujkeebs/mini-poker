@@ -18,6 +18,7 @@ if (cmd === 'server') {
 
   mini-poker                 open the menu
   mini-poker solo            jump straight into a game vs bots
+  mini-poker blackjack       go straight to the blackjack table
   mini-poker host            create an online table (get a room code)
   mini-poker join CODE       join a friend's online table
   mini-poker lan             host a game on your Wi-Fi

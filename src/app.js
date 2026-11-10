@@ -12,6 +12,7 @@ const { Profile, ACHIEVEMENTS, START_BANKROLL } = require('./profile');
 const { Tracker } = require('./tracker');
 const { OnlineConnection, SoloConnection } = require('./net/client');
 const { ordinal } = require('./game/table');
+const { BlackjackScreen } = require('./blackjack_screen');
 const pkg = require('../package.json');
 
 const SHARE_CMD = process.env.HOLDEM_SHARE || 'npx mini-poker';
@@ -336,7 +337,7 @@ class StatsScreen {
   constructor(back) { this.back = back; this.tab = 0; this.scroll = 0; }
   draw(cv) {
     backdrop(cv);
-    const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 1, 24);
+    const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 1, 26);
     const { x, y } = centerBox(cv, w, h, 'Career');
     const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`];
     let tx = x + 3;
@@ -357,11 +358,12 @@ class StatsScreen {
         ['All-ins won', `${fmt(s.allInsWon)}/${fmt(s.allIns)}`], ['Biggest pot', fmt(s.biggestPot)],
         ['Best hand', s.bestHand || '-'], ['Knockouts', fmt(s.knockouts)],
         ['Sit & Gos', `${s.sngPlayed} played · ${s.sngWins} won · ${s.sngCashes} cashed`], ['Online hands', fmt(s.onlineHands)],
+        ['Blackjack hands', `${fmt(s.bjHands || 0)} · ${fmt(s.bjNaturals || 0)} naturals`], ['Blackjack net', ((s.bjNet || 0) >= 0 ? '+' : '') + fmt(s.bjNet || 0), (s.bjNet || 0) >= 0 ? T.green : T.red],
         ['Time at the tables', hrs >= 1 ? `${hrs.toFixed(1)} h` : `${Math.round(s.playMs / 60000)} min`], ['Sessions', fmt(s.sessions)],
       ];
       const colW = Math.floor((w - 6) / 2);
       L.forEach(([k, v, c], i) => {
-        const cx = x + 3 + (i % 2) * colW, cy = y + 6 + Math.floor(i / 2) * 2;
+        const cx = x + 3 + (i % 2) * colW, cy = y + 6 + Math.floor(i / 2) * (h >= 26 ? 2 : 1);
         if (cy >= y + h - 1) return;
         cv.text(cx, cy, k, T.gray, BOX_BG);
         cv.text(cx, cy + 1 > y + h - 2 ? cy : cy, '', null);
@@ -400,6 +402,7 @@ class Help {
       ['F', 'Fold'], ['C', 'Check / Call (or Space)'], ['R', 'Bet / Raise: ←→ ±1 BB, ↑↓ ±5 BB, 1-4 presets, Enter'],
       ['A', 'All-in (confirm with Enter)'], ['Space', 'Deal the next hand (when set to manual)'], ['O', 'Toggle the live win-odds meter'],
       ['H', 'Hand log'], ['T', 'Chat (online)'], ['B', 'Rebuy when busted'], ['Esc', 'Pause menu: speed, sound, leave table'],
+      ['21', 'Blackjack: H hit · S stand · D double · P split · R surrender · C coach'],
     ];
     const w = Math.min(cv.w - 2, 66);
     const { x, y } = centerBox(cv, w, lines.length + 9, 'How to play');
@@ -664,6 +667,24 @@ function soloOpts(extra) {
   return Object.assign({ name: cfg.name || 'You', speed: SPEEDS[cfg.speed], foldMode: cfg.foldMode, waitForKey: cfg.nextHand === 'key' }, extra);
 }
 
+function startBlackjack() {
+  runDaily();
+  if (profile.bankroll < 10) { setScreen(new Message('Out of chips', ['Your bankroll is empty.', '', 'It refills to $10,000 once a day. Come back tomorrow,', 'or try the free Turbo Freeroll in Sit & Go.'], mainMenu)); return; }
+  const bj = new BlackjackScreen({
+    profile, cfg, toast, speed: SPEEDS[cfg.speed],
+    onExit: (delta, rounds) => {
+      config.save(cfg);
+      if (!rounds) return mainMenu();
+      setScreen(new Message('Left the blackjack table', [
+        [`${rounds} hand${rounds === 1 ? '' : 's'} played`, T.white, true],
+        [`Session: ${delta >= 0 ? '+' : ''}${fmt(delta)}`, delta >= 0 ? T.green : T.red, true],
+        [`Bankroll: $${fmt(profile.bankroll)}`, T.gold, true],
+      ], mainMenu, { color: delta >= 0 ? T.green : T.gold }));
+    },
+  });
+  setScreen(bj);
+}
+
 function startQuick() {
   const conn = new SoloConnection(soloOpts({ bots: cfg.bots, startingChips: cfg.startingChips, smallBlind: cfg.smallBlind }));
   setScreen(new GameScreen(conn, { kind: 'quick', tableName: 'Quick Play', leaveLabel: 'Back to main menu' }));
@@ -834,8 +855,9 @@ function mainMenu() {
   setScreen(new Menu(null, [
     { label: '♠  Career mode', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games from The Basement to the Billionaire\'s Yacht. Your bankroll is saved', action: careerMenu },
     { label: '♥  Sit & Go tournament', right: () => `${profile.stats.sngWins} won`, hint: '6 players, rising blinds, top 3 get paid', action: sngMenu },
-    { label: '♦  Quick play', right: () => `${cfg.bots} bots`, hint: () => `Free chips, no pressure · ${fmt(cfg.startingChips)} chips · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
-    { label: '♣  Play online with friends', hint: 'Private tables with room codes, or your Wi-Fi', action: onlineMenu },
+    { label: '♦  Blackjack', right: () => (profile.stats.bjHands ? `${fmt(profile.stats.bjHands)} hands` : 'new!'), hint: '6-deck shoe · blackjack pays 3:2 · double, split, surrender · strategy coach', action: startBlackjack },
+    { label: '♣  Quick play', right: () => `${cfg.bots} bots`, hint: () => `Free chips, no pressure · ${fmt(cfg.startingChips)} chips · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
+    { label: '◉  Play online with friends', hint: 'Private tables with room codes, or your Wi-Fi', action: onlineMenu },
     { label: '★  Stats & achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(mainMenu)) },
     { label: '⚙  Settings', hint: 'Name, speed, sound, felt, card backs, deck colors…', action: () => setScreen(new Settings(mainMenu)) },
     { label: '?  How to play', hint: 'Controls & hand rankings', action: () => setScreen(new Help(mainMenu)) },
@@ -907,6 +929,7 @@ function run(argv) {
 
   const go = () => {
     if (cmd === 'solo' || cmd === 'quick') startQuick();
+    else if (cmd === 'blackjack' || cmd === 'bj' || cmd === '21') startBlackjack();
     else if (cmd === 'career') careerMenu();
     else if (cmd === 'sng' || cmd === 'tournament') sngMenu();
     else if (cmd === 'join' && args[1]) startOnline(config.serverUrl(cfg, cliServer), args[1].toUpperCase());

@@ -23,6 +23,7 @@ npm install -g mini-poker      # install once; then `mini-poker` works fully off
 |---|---|
 | **Career** | Cash games at 5 venues with rising stakes. Your bankroll, stats and level are saved between sessions. |
 | **Sit & Go** | 6-player tournaments where blinds rise every few hands and the top 3 get paid. Includes a free Turbo Freeroll. |
+| **Blackjack** | 6-deck shoe where blackjack pays 3:2. Double, split up to 4 hands, surrender, insurance, and a basic-strategy coach. Uses your career bankroll. |
 | **Quick Play** | Free chips with your own table settings (bots, stack, blinds). |
 | **Online** | Private tables with 4-letter room codes, chat, reconnect, and bots to fill seats. |
 | **LAN** | Host on your Wi-Fi with no internet server needed. |
@@ -36,7 +37,7 @@ npm install -g mini-poker      # install once; then `mini-poker` works fully off
 - **Synthesized sound effects**: chip clicks, card flicks, a shuffle, knocks, a win fanfare, and an all-in rumble. Volume is adjustable
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
-- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **32 achievements**
+- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **38 achievements**
 - **TV-style all-in equity**, plus a live **win-odds meter** (`O`)
 - **Daily rewards**: a +$1,000 login bonus every day, and if you're broke, your bankroll refills to $10,000 once per day
 - **Autosave** after every hand and every 20 seconds. Saves are crash-safe: if the game quits mid-session, chips you had on the table go back to your bankroll
