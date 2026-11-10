@@ -107,14 +107,19 @@ class Profile {
     if (b >= 250000) this.unlock('bank_250k');
     if (b >= 1000000) this.unlock('bank_1m');
   }
-  // Once per calendar day: a login bonus, and a full refill if you're broke.
+  // Once per calendar day (after midnight): if you ended the day under $10,000 you're
+  // topped back up to $10,000, plus a small login bonus.
   dailyCheck() {
     const today = new Date().toLocaleDateString('en-CA');
     const out = [];
-    if (this.isBroke() && this.lastRefill !== today) {
+    if (this.lastRefill !== today) {
+      const firstEver = this.lastRefill === null && this.lastBonus === null;
       this.lastRefill = today;
-      this.bankroll = Math.max(this.bankroll, START_BANKROLL);
-      out.push(['Daily refill', `You were broke: bankroll topped back up to $${START_BANKROLL.toLocaleString('en-US')}`]);
+      if (!firstEver && this.bankroll + this.inPlay < START_BANKROLL) {
+        const was = this.bankroll + this.inPlay;
+        this.bankroll = START_BANKROLL - this.inPlay;
+        out.push(['New day, fresh stack', `You ended yesterday with $${was.toLocaleString('en-US')}: back up to $${START_BANKROLL.toLocaleString('en-US')}`]);
+      }
     }
     if (this.lastBonus !== today) {
       const first = this.lastBonus === null;

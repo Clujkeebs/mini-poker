@@ -39,7 +39,7 @@ npm install -g mini-poker      # install once; then `mini-poker` works fully off
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **38 achievements**
 - **TV-style all-in equity**, plus a live **win-odds meter** (`O`)
-- **Daily rewards**: a +$1,000 login bonus every day, and if you're broke, your bankroll refills to $10,000 once per day
+- **Daily reset**: finish the day under $10,000 and you're topped back up to $10,000 after midnight, plus a +$1,000 login bonus each day
 - **Autosave** after every hand and every 20 seconds. Saves are crash-safe: if the game quits mid-session, chips you had on the table go back to your bankroll
 - Works at 80×24 and scales up for bigger terminals
 

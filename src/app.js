@@ -700,9 +700,9 @@ function careerMenu() {
     action: () => startCareer(t),
   }));
   runDaily();
-  if (profile.isBroke()) {
+  if (profile.bankroll + profile.inPlay < START_BANKROLL) {
     const ms = profile.msToMidnight();
-    items.push({ label: 'Daily refill', right: () => `in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`, hint: 'Broke! Your bankroll refills to $10,000 tomorrow. Try the free Turbo Freeroll meanwhile', locked: () => true, lockText: () => 'Come back tomorrow, or win the free Turbo Freeroll', action() {} });
+    items.push({ label: 'Daily top-up to $10,000', right: () => `in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`, hint: 'Under $10,000 at midnight? You get topped back up to $10,000 the next day', locked: () => true, lockText: () => 'Tops up after midnight. Meanwhile, try the free Turbo Freeroll', action() {} });
   }
   items.push({ label: 'Back', action: mainMenu });
   setScreen(new Menu('CAREER MODE · CASH GAMES', items, { back: mainMenu, width: 60, footer: () => `Bankroll $${fmt(profile.bankroll)} · winnings are saved automatically` }));
