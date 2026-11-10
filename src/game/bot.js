@@ -1,12 +1,16 @@
 'use strict';
-const { equity } = require('./cards');
+const { equity, evaluate, fullDeck, sameCard } = require('./cards');
 
+// Each personality: preflop hand-strength thresholds (Chen points) + postflop tendencies.
+//  play: limp/call a single bet · open: raise when first in · call3: call a raise · threeBet: re-raise
+//  stick: how far below pot odds it will still call (1 = exact pot odds, lower = stickier)
+//  aggro: chance to bet/raise strong hands · bluff: chance to bluff when checked to
 const PERSONALITIES = {
-  rock:    { label: 'Tight',      vpip: 0.62, aggro: 0.35, bluff: 0.03 },
-  shark:   { label: 'TAG',        vpip: 0.55, aggro: 0.65, bluff: 0.10 },
-  maniac:  { label: 'Maniac',     vpip: 0.38, aggro: 0.85, bluff: 0.25 },
-  station: { label: 'Loose',      vpip: 0.42, aggro: 0.20, bluff: 0.05 },
-  pro:     { label: 'Pro',        vpip: 0.52, aggro: 0.55, bluff: 0.12 },
+  rock:    { label: 'Tight',  play: 7,   open: 7.5, call3: 7.5,   threeBet: 11.5, stick: 1.25, aggro: 0.55, bluff: 0.06, cbet: 0.55 },
+  shark:   { label: 'TAG',    play: 6,   open: 6.5, call3: 6.5,   threeBet: 10.5, stick: 1.15, aggro: 0.75, bluff: 0.14, cbet: 0.7 },
+  pro:     { label: 'Pro',    play: 5.5, open: 6,   call3: 6, threeBet: 10,   stick: 1.1,  aggro: 0.7,  bluff: 0.18, cbet: 0.65 },
+  station: { label: 'Loose',  play: 3,   open: 10,  call3: 4,   threeBet: 13,   stick: 0.8,  aggro: 0.3,  bluff: 0.04, cbet: 0.3 },
+  maniac:  { label: 'Maniac', play: 4,   open: 5,   call3: 5, threeBet: 7.5,  stick: 0.92, aggro: 0.9,  bluff: 0.32, cbet: 0.85 },
 };
 
 const BOT_NAMES = [
@@ -22,63 +26,128 @@ function pickBots(n, exclude = []) {
   return out.map(([name, style]) => ({ name, style }));
 }
 
-// Decide an action from a view (bot only sees what a player would see).
+// Chen formula: classic preflop hand strength (AA = 20, 72o ≈ -1).
+function chen(hole) {
+  const [a, b] = hole[0].r >= hole[1].r ? hole : [hole[1], hole[0]];
+  const pts = r => (r === 14 ? 10 : r === 13 ? 8 : r === 12 ? 7 : r === 11 ? 6 : r / 2);
+  if (a.r === b.r) return Math.max(5, pts(a.r) * 2);
+  let s = pts(a.r);
+  if (a.s === b.s) s += 2;
+  const gap = a.r - b.r - 1;
+  s -= gap === 0 ? 0 : gap === 1 ? 1 : gap === 2 ? 2 : gap === 3 ? 4 : 5;
+  if (gap <= 1 && a.r < 12) s += 1;
+  return Math.ceil(s);
+}
+
+// Equity vs. opponents whose hands are filtered toward made hands/draws
+// (a player who bets usually has *something*). bias 0..1 = how strongly.
+function rangeEquity(hole, board, nOpp, bias, iters = 450) {
+  const known = [...hole, ...board];
+  const deck = fullDeck().filter(c => !known.some(k => sameCard(k, c)));
+  let wins = 0;
+  const need = 5 - board.length;
+  for (let it = 0; it < iters; it++) {
+    const d = deck.slice();
+    const take = () => d.splice(Math.floor(Math.random() * d.length), 1)[0];
+    const opps = [];
+    for (let o = 0; o < nOpp; o++) {
+      let h = [take(), take()];
+      for (let tries = 0; tries < 3 && board.length >= 3 && Math.random() < bias; tries++) {
+        const ev = evaluate([...h, ...board]);
+        const suits = [...h, ...board].reduce((m, c) => (m[c.s] = (m[c.s] || 0) + 1, m), {});
+        const draw = Object.values(suits).some(n => n === 4);
+        if (ev.cat >= 1 || draw || h[0].r >= 13 && h[1].r >= 12) break;
+        d.push(...h); h = [take(), take()];
+      }
+      opps.push(h);
+    }
+    const full = board.slice();
+    for (let i = 0; i < need; i++) full.push(take());
+    const mine = evaluate([...hole, ...full]).score;
+    let best = 0, ties = 0;
+    for (const h of opps) { const sc = evaluate([...h, ...full]).score; if (sc > best) best = sc; }
+    if (mine > best) wins++; else if (mine === best) { for (const h of opps) if (evaluate([...h, ...full]).score === best) ties++; wins += 1 / (ties + 1); }
+  }
+  return wins / iters;
+}
+
 function decide(view, style = 'pro') {
   const P = PERSONALITIES[style] || PERSONALITIES.pro;
   const me = view.seats[view.you];
   const L = view.legal;
-  const opponents = view.seats.filter((s, i) => s && i !== view.you && s.inHand && !s.folded).length;
-  const eq = equity([me.hole, ...new Array(opponents).fill(null)], view.board, 350)[0];
+  const bb = view.bb;
   const pot = view.pot;
   const toCall = L.toCall;
-  const potOdds = toCall / (pot + toCall || 1);
-  const fairShare = 1 / (opponents + 1);
-  const raises = view.seats.filter((s, i) => s && i !== view.you && s.last && /RAISE|BET|ALL IN/.test(s.last.type)).length;
   const stack = me.chips + me.bet;
-  const bbStack = stack / view.bb;
-  // Opponents who put in lots of chips have stronger ranges: discount our equity.
-  const pressure = Math.min(1, toCall / Math.max(1, pot - toCall));
-  const adjEq = eq * (1 - 0.25 * pressure - 0.08 * raises);
-  const rel = adjEq / fairShare;
   const r = Math.random();
-  const preflop = view.board.length === 0;
+  const others = view.seats.filter((s, i) => s && i !== view.you && s.inHand && !s.folded);
+  const opponents = others.length;
+  const raisesNow = others.filter(s => s.last && /RAISE|BET|ALL IN/.test(s.last.type)).length;
 
-  const raiseTo = mult => {
-    const target = view.currentBet + Math.max(L.minRaiseTo - view.currentBet, Math.round((pot + toCall) * mult));
-    let amt = Math.round(target / view.bb) * view.bb;
+  const raiseTo = target => {
+    let amt = Math.round(target / bb) * bb;
     amt = Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, amt));
-    if (amt >= L.maxRaiseTo * 0.85) return { type: 'allin' };
+    if (amt >= L.maxRaiseTo * 0.8) return { type: 'allin' };
     return { type: 'raise', amount: amt };
   };
-  const passive = () => (L.canCheck ? { type: 'check' } : adjEq > potOdds ? { type: 'call' } : { type: 'fold' });
+  const potBet = frac => raiseTo(view.currentBet + (pot + toCall) * frac);
+  const checkOr = a => (L.canCheck ? { type: 'check' } : a);
 
-  const raiseBar = 1.45 + 0.45 * raises;   // re-raising needs more
-  const monsterBar = 2.0 + 0.35 * raises;
-
-  if (rel > monsterBar || adjEq > 0.78) {
-    if (L.canRaise && r < 0.55 + P.aggro * 0.4) {
-      if (bbStack < 15 || (raises >= 2 && adjEq > 0.7)) return { type: 'allin' };
-      return raiseTo(0.55 + Math.random() * 0.45);
+  // ── preflop ─────────────────────────────────────────────
+  if (view.board.length === 0) {
+    let h = chen(me.hole) + (Math.random() - 0.5) * 1.2; // a little unpredictability
+    const facingRaise = view.currentBet > bb;
+    const inBB = view.you === view.bbSeat;
+    const shortStack = stack < bb * 15;
+    // big blind gets a discount to defend, big all-ins need a premium
+    if (inBB && toCall <= bb * 3) h += 1.5;
+    const jam = toCall > stack * 0.35;
+    if (jam) h -= 2.5 - (shortStack ? 1.5 : 0);
+    if (!facingRaise) {
+      if (L.canRaise && h >= P.open && r < 0.85) return shortStack && h >= P.open + 2 ? { type: 'allin' } : raiseTo(bb * (2.5 + Math.random()) + bb * 0.5 * (others.filter(s => s.bet > 0 && s.bet === bb).length));
+      if (L.canCheck) return { type: 'check' };
+      if (h >= P.play) return { type: 'call' };
+      if (r < P.bluff * 0.25 && L.canRaise) return raiseTo(bb * 3);
+      return { type: 'fold' };
     }
-    return L.canCheck ? { type: 'check' } : { type: 'call' };
+    // facing a raise
+    if (L.canRaise && h >= P.threeBet) return shortStack || raisesNow >= 2 ? { type: 'allin' } : raiseTo(view.currentBet * (2.8 + Math.random() * 0.6));
+    if (L.canRaise && r < P.bluff * 0.3 && h >= P.call3 - 1 && !jam) return raiseTo(view.currentBet * 3);
+    if (h >= P.call3 + (raisesNow >= 2 ? 1.5 : 0)) return checkOr({ type: 'call' });
+    return checkOr({ type: 'fold' });
   }
-  if (rel > raiseBar) {
-    if (L.canRaise && r < P.aggro * (raises ? 0.5 : 1)) return raiseTo(0.45 + Math.random() * 0.35);
-    return passive();
-  }
+
+  // ── postflop ────────────────────────────────────────────
+  const sizeEarly = L.toCall / Math.max(1, pot - L.toCall);
+  const eq = L.toCall > 0
+    ? rangeEquity(me.hole, view.board, Math.max(1, opponents), Math.min(0.92, 0.45 + sizeEarly * 0.45 + raisesNow * 0.1))
+    : equity([me.hole, ...new Array(Math.max(1, opponents)).fill(null)], view.board, 400)[0];
+  const fair = 1 / (opponents + 1);
+  const rel = eq / fair;                 // >1 means ahead of a random field
+  const potOdds = toCall / (pot + toCall || 1);
+  const sizeFrac = toCall / Math.max(1, pot - toCall); // bet size as fraction of the pot
+  const river = view.board.length === 5;
+
   if (L.canCheck) {
-    if (L.canRaise && r < P.bluff + (rel > 1.1 ? P.aggro * 0.2 : 0)) return raiseTo(0.4 + Math.random() * 0.3);
+    // checked to us: value bet, semi-bluff, c-bet or bluff
+    if (L.canRaise) {
+      if (rel > 1.9 || eq > 0.75) return r < P.aggro ? potBet(0.55 + Math.random() * 0.4) : { type: 'check' };
+      if (rel > 1.3 && r < P.aggro * 0.8) return potBet(0.4 + Math.random() * 0.3);
+      if (!river && rel > 0.9 && r < P.cbet * 0.45) return potBet(0.35 + Math.random() * 0.25); // draws / c-bets
+      if (r < P.bluff * (opponents === 1 ? 1.4 : 0.7)) return potBet(0.45 + Math.random() * 0.35);
+    }
     return { type: 'check' };
   }
-  if (preflop) {
-    const cheap = toCall <= view.bb * 3;
-    if (rel >= P.vpip * 1.7 && (cheap || rel > 1.25)) return { type: 'call' };
-    if (L.canRaise && raises === 0 && r < P.bluff * 0.4) return raiseTo(0.8);
-    return { type: 'fold' };
-  }
-  const margin = 0.04 + (1 - P.vpip) * 0.06;
-  if (adjEq > potOdds + margin) return { type: 'call' };
-  if (L.canRaise && raises === 0 && r < P.bluff * 0.5 && toCall < pot * 0.4) return raiseTo(0.7);
+
+  // facing a bet: strong hands raise, the rest calls when the price is right
+  if (L.canRaise && (rel > 2.2 || eq > 0.8) && r < P.aggro) return eq > 0.9 || stack < pot ? { type: 'allin' } : potBet(0.7 + Math.random() * 0.5);
+  if (L.canRaise && rel > 1.5 && raisesNow < 2 && r < P.aggro * 0.35) return potBet(0.6 + Math.random() * 0.3);
+  // pot-odds based call, scaled by how sticky this player is; small bets get looked up more
+  const need = potOdds * P.stick * (sizeFrac < 0.4 ? 0.8 : sizeFrac > 1 ? 1.15 : 1) * (river ? 1.05 : 1);
+  if (eq >= need) return { type: 'call' };
+  // occasional hero calls / floats so bluffs don't always work
+  if (!river && sizeFrac <= 0.6 && r < Math.max(0.03, (1.2 - P.stick) * 0.3)) return { type: 'call' };
+  if (L.canRaise && !river && raisesNow === 1 && r < P.bluff * 0.25) return potBet(0.8);
   return { type: 'fold' };
 }
 
@@ -87,4 +156,4 @@ function thinkTime(view) {
   return view.legal && view.legal.toCall > view.pot * 0.5 ? base + 900 : base;
 }
 
-module.exports = { decide, pickBots, thinkTime, PERSONALITIES };
+module.exports = { decide, pickBots, thinkTime, PERSONALITIES, chen };
