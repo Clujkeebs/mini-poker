@@ -27,7 +27,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const server = http.createServer((req, res) => {
     if (req.url === '/health' || req.url === '/') {
       res.writeHead(200, { 'content-type': 'text/plain' });
-      res.end(`mini-poker server OK · ${rooms.size} room(s)\nPlay: npx github:Clujkeebs/mini-poker\n`);
+      res.end(`mini-poker server OK · ${rooms.size} room(s)\nPlay: npx mini-poker\n`);
       return;
     }
     res.writeHead(404); res.end();

@@ -1,22 +1,72 @@
 'use strict';
 const os = require('os');
 const screen = require('./ui/screen');
-const { Canvas, mix, shade } = screen;
+const { Canvas, mix, shade, clamp } = screen;
 const T = require('./ui/theme');
 const { parseKeys } = require('./ui/input');
 const { render, button, fmt } = require('./ui/table');
 const { drawCard } = require('./ui/cards');
 const config = require('./config');
+const sound = require('./sound');
+const { Profile, ACHIEVEMENTS, START_BANKROLL } = require('./profile');
+const { Tracker } = require('./tracker');
 const { OnlineConnection, SoloConnection } = require('./net/client');
+const { ordinal } = require('./game/table');
 const pkg = require('../package.json');
 
-const SHARE_CMD = 'npx github:Clujkeebs/mini-poker';
+const SHARE_CMD = 'npx mini-poker';
+const BOX_BG = [16, 18, 32];
 
 let current = null;
 let cfg = config.load();
+let profile = null;
 let cliServer = null;
+const toasts = [];
+
+const SPEEDS = { relaxed: 1.6, normal: 1, fast: 0.55, turbo: 0.25 };
+const SPEED_LABEL = { relaxed: 'Relaxed', normal: 'Normal', fast: 'Fast', turbo: 'Turbo' };
+const FOLD_LABEL = { watch: 'Watch the hand', fast: 'Fast-forward', skip: 'Skip to next hand' };
+
+const CAREER_TABLES = [
+  { id: 'basement', name: 'The Basement', sb: 5, buyIn: 1000, need: 0, styles: ['station', 'station', 'maniac', 'rock'], blurb: 'Sticky floors, loose players' },
+  { id: 'riverside', name: 'Riverside Casino', sb: 25, buyIn: 5000, need: 5000, styles: ['station', 'rock', 'maniac', 'pro'], blurb: 'Weekend warriors and tourists' },
+  { id: 'goldcoast', name: 'Gold Coast Club', sb: 100, buyIn: 20000, need: 20000, styles: ['rock', 'pro', 'shark', 'maniac'], blurb: 'Regulars who know the game' },
+  { id: 'montecarlo', name: 'Monte Carlo', sb: 500, buyIn: 100000, need: 100000, styles: ['pro', 'shark', 'shark', 'rock'], blurb: 'Tuxedos, sharks, silence' },
+  { id: 'yacht', name: "Billionaire's Yacht", sb: 2500, buyIn: 500000, need: 500000, styles: ['shark', 'pro', 'maniac'], blurb: 'The biggest game on the water' },
+];
+const SNG_LEVELS = [[10, 20], [15, 30], [25, 50], [40, 80], [60, 120], [100, 200], [150, 300], [200, 400], [300, 600], [500, 1000], [750, 1500], [1000, 2000], [1500, 3000], [2500, 5000]];
+const SNG_TIERS = [
+  { name: 'Micro Sit & Go', buyIn: 500 }, { name: 'Bronze Sit & Go', buyIn: 2500 },
+  { name: 'Silver Sit & Go', buyIn: 10000 }, { name: 'Gold Sit & Go', buyIn: 50000 }, { name: 'Diamond Sit & Go', buyIn: 250000 },
+];
+const SNG_PAYOUT = [3, 1.8, 1.2];
 
 function setScreen(s) { current = s; screen.invalidate(); }
+function click() { sound.play('click', { gain: 0.6, minGap: 20 }); }
+function select() { sound.play('select', { gain: 0.7 }); }
+
+function toast(title, text, color = T.gold) {
+  toasts.push({ title, text, color, at: Date.now() });
+  if (toasts.length > 3) toasts.shift();
+}
+
+function drawToasts(cv) {
+  const now = Date.now();
+  let y = 1;
+  for (let i = toasts.length - 1; i >= 0; i--) if (now - toasts[i].at > 4500) toasts.splice(i, 1);
+  for (const t of toasts) {
+    const age = now - t.at;
+    const w = Math.min(cv.w - 2, Math.max(t.title.length, t.text.length) + 6);
+    const slide = age < 250 ? (1 - age / 250) * (w + 2) : age > 4100 ? ((age - 4100) / 400) * (w + 2) : 0;
+    const x = Math.round(cv.w - w - 1 + slide);
+    const bg = [30, 26, 12];
+    cv.box(x, y, w, 4, t.color, bg, 'round');
+    const sparkle = '✦✧'[Math.floor(age / 200) % 2];
+    cv.text(x + 2, y + 1, `${sparkle} ${t.title}`, t.color, bg, true);
+    cv.text(x + 2, y + 2, t.text.slice(0, w - 4), T.white, bg);
+    y += 4;
+  }
+}
 
 // ───────────────────────────── shared drawing ─────────────────────────────
 const FONT = {
@@ -37,7 +87,7 @@ function drawTitle(cv, y) {
   const t = Date.now() / 1000;
   for (let pass = 0; pass < 2; pass++) {
     let x = x0;
-    glyphs.forEach((g, gi) => {
+    glyphs.forEach(g => {
       for (let r = 0; r < 5; r++) for (let c = 0; c < g[r].length; c++) {
         if (g[r][c] !== '█') continue;
         if (pass === 0) { cv.set(x + c + 1, y + r + 1, ' ', null, [4, 4, 8]); continue; }
@@ -53,28 +103,48 @@ function drawTitle(cv, y) {
 
 function backdrop(cv) {
   const t = Date.now() / 1000;
+  const glow = mix(T.feltEdge, T.feltCenter, 0.4);
   for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) {
     const dx = (x - cv.w / 2) / cv.w, dy = (y - cv.h * 0.45) / cv.h;
     const v = Math.max(0, 1 - Math.sqrt(dx * dx * 1.2 + dy * dy * 3) * 1.6);
-    cv.set(x, y, ' ', null, mix([6, 7, 14], [14, 60, 40], v * 0.75));
+    cv.set(x, y, ' ', null, mix([6, 7, 14], glow, v * 0.75));
   }
-  // drifting suits
+  if (!T.animations) return;
   const suits = ['♠', '♥', '♦', '♣'];
   for (let k = 0; k < 18; k++) {
     const sx = (k * 37.7 + t * (1 + (k % 3)) * 1.3) % cv.w;
     const sy = (k * 13.3 + Math.sin(t * 0.5 + k) * 2 + t * 0.6 * (k % 2 ? 1 : -1) + cv.h * 10) % cv.h;
-    const s = suits[k % 4];
     const b = cv.getBg(Math.round(sx), Math.round(sy));
-    cv.set(sx, sy, s, mix(b, k % 4 === 1 || k % 4 === 2 ? [200, 50, 70] : [140, 150, 170], 0.35), null);
+    cv.set(sx, sy, suits[k % 4], mix(b, k % 4 === 1 || k % 4 === 2 ? [200, 50, 70] : [140, 150, 170], 0.35), null);
   }
 }
 
-function centerBox(cv, w, h, title) {
-  const x = Math.round(cv.w / 2 - w / 2), y = Math.round(cv.h / 2 - h / 2);
+function centerBox(cv, w, h, title, color = T.gold) {
+  w = Math.min(w, cv.w - 2); h = Math.min(h, cv.h);
+  const x = Math.round(cv.w / 2 - w / 2), y = Math.max(0, Math.round(cv.h / 2 - h / 2));
   for (let j = 1; j <= h; j++) for (let i = 2; i <= w + 1; i++) cv.set(x + i, y + j, null, null, shade(cv.getBg(x + i, y + j), 0.45));
-  cv.box(x, y, w, h, T.gold, [16, 18, 32]);
-  if (title) cv.center(y, ` ${title} `, T.gold, [16, 18, 32], true);
-  return { x, y };
+  cv.box(x, y, w, h, color, BOX_BG);
+  if (title) cv.center(y, ` ${title} `, color, BOX_BG, true, x + w / 2);
+  return { x, y, w, h };
+}
+
+function bar(cv, x, y, w, frac, c1, c2) {
+  const n = Math.round(clamp(frac, 0, 1) * w);
+  for (let i = 0; i < w; i++) cv.set(x + i, y, i < n ? '█' : '░', i < n ? mix(c1, c2, i / Math.max(1, w)) : T.dim, null);
+}
+
+function profileLine(cv, y) {
+  const lp = profile.levelProgress();
+  const parts = [
+    [cfg.name || 'Player', T.cyan, true], ['  Lv ' + lp.level + ' ', T.white, true], [profile.title, T.gold, true],
+  ];
+  const right = `   Bankroll $${fmt(profile.bankroll)}   ★ ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`;
+  const total = parts.reduce((a, p) => a + p[0].length, 0) + 12 + right.length;
+  let x = Math.round(cv.w / 2 - total / 2);
+  for (const [t, c, b] of parts) x += cv.text(x, y, t, c, null, b);
+  x += 1;
+  bar(cv, x, y, 10, lp.frac, T.orange, T.gold); x += 11;
+  cv.text(x, y, right, T.gold, null, true);
 }
 
 // ───────────────────────────── menu screen ─────────────────────────────
@@ -82,42 +152,47 @@ class Menu {
   constructor(title, items, opts = {}) { this.title = title; this.items = items; this.sel = 0; this.opts = opts; }
   draw(cv) {
     backdrop(cv);
-    const compact = cv.h < 26;
-    const ty = compact ? 1 : Math.max(1, Math.floor(cv.h / 2 - 11));
+    const compact = cv.h < 28;
+    const ty = compact ? 1 : Math.max(1, Math.floor(cv.h / 2 - 13));
     drawTitle(cv, ty);
-    // fanned cards beside title
     if (cv.w >= 70) {
       const ax = Math.round(cv.w / 2 - 30), bx = Math.round(cv.w / 2 + 23);
       drawCard(cv, ax - 6, ty, { r: 14, s: 0 }, 'lg'); drawCard(cv, ax - 2, ty + 1, { r: 13, s: 1 }, 'lg');
-      drawCard(cv, bx, ty + 1, { r: 14, s: 2 }, 'lg'); drawCard(cv, bx + 4, ty, { r: 14, s: 3 }, 'lg');
+      drawCard(cv, bx, ty + 1, null, 'lg'); drawCard(cv, bx + 4, ty, { r: 14, s: 3 }, 'lg');
     }
-    cv.center(ty + 6, 'T E X A S   H O L D \' E M   ·   T E R M I N A L   E D I T I O N', [150, 200, 170]);
-    let y = ty + (compact ? 8 : 9);
-    if (this.title) { cv.center(y, this.title, T.gold, null, true); y += 2; }
-    const w = 40;
+    cv.center(ty + 6, cv.w >= 72 ? 'T E X A S   H O L D \' E M   ·   T E R M I N A L   E D I T I O N' : "TEXAS HOLD'EM · TERMINAL EDITION", mix(T.feltText, [255, 255, 255], 0.2));
+    if (!this.opts.noProfile) profileLine(cv, ty + 7);
+    let y = ty + (compact ? 9 : 10);
+    if (this.title) { cv.center(y, this.title, T.gold, null, true); y += compact ? 1 : 2; }
+    const w = Math.min(cv.w - 4, this.opts.width || 44);
     const x = Math.round(cv.w / 2 - w / 2);
-    this.items.forEach((it, i) => {
+    const step = compact || this.items.length > 7 ? 1 : 2;
+    const maxRows = Math.max(3, Math.floor((cv.h - y - 3) / step));
+    const off = clamp(this.sel - maxRows + 2, 0, Math.max(0, this.items.length - maxRows));
+    this.items.slice(off, off + maxRows).forEach((it, k) => {
+      const i = k + off;
       const on = i === this.sel;
       const label = typeof it.label === 'function' ? it.label() : it.label;
-      if (on) {
-        cv.fill(x, y, w, 1, [40, 46, 84]);
-        cv.text(x + 1, y, '▶', T.gold, [40, 46, 84], true);
-      }
-      cv.text(x + 3, y, label, on ? T.white : [170, 175, 190], on ? [40, 46, 84] : null, on);
-      if (it.hint && on) cv.text(x + w + 1 > cv.w ? x : x, y + 0, '', null);
-      y += compact ? 1 : 2;
+      const locked = it.locked && it.locked();
+      const bg = on ? [40, 46, 84] : null;
+      if (on) { cv.fill(x, y, w, 1, bg); cv.text(x + 1, y, '▶', T.gold, bg, true); }
+      cv.text(x + 3, y, label.slice(0, w - 4), locked ? T.dim : on ? T.white : [170, 175, 190], bg, on);
+      const right = it.right ? (typeof it.right === 'function' ? it.right() : it.right) : '';
+      if (right) cv.text(x + w - right.length - 1, y, right, locked ? T.dim : on ? T.gold : T.goldDim, bg, on);
+      y += step;
     });
     const it = this.items[this.sel];
-    if (it && it.hint) cv.center(Math.min(cv.h - 3, y + (compact ? 0 : 0)), it.hint, T.gray);
-    cv.center(cv.h - 1, `↑↓ choose · Enter select · Esc back      v${pkg.version}${cfg.name ? '   playing as ' + cfg.name : ''}`, T.dim);
-    if (this.opts.footer) cv.center(cv.h - 2, this.opts.footer, T.dim);
+    const hint = it && (typeof it.hint === 'function' ? it.hint() : it.hint);
+    if (hint) cv.center(Math.min(cv.h - 3, y + (step === 2 ? 0 : 1)), hint.slice(0, cv.w - 2), T.gray);
+    cv.center(cv.h - 1, `↑↓ choose · Enter select · Esc back      v${pkg.version}`, T.dim);
+    if (this.opts.footer) cv.center(cv.h - 2, typeof this.opts.footer === 'function' ? this.opts.footer() : this.opts.footer, T.dim);
   }
   key(k) {
-    if (k === 'up' || k === 'k') this.sel = (this.sel + this.items.length - 1) % this.items.length;
-    else if (k === 'down' || k === 'j' || k === 'tab') this.sel = (this.sel + 1) % this.items.length;
-    else if (k === 'enter' || k === 'space' || k === 'right') this.items[this.sel].action();
-    else if (k === 'escape' || k === 'q' || k === 'left') this.opts.back ? this.opts.back() : null;
-    else if (/^[1-9]$/.test(k) && this.items[+k - 1]) { this.sel = +k - 1; this.items[this.sel].action(); }
+    if (k === 'up' || k === 'k') { this.sel = (this.sel + this.items.length - 1) % this.items.length; click(); }
+    else if (k === 'down' || k === 'j' || k === 'tab') { this.sel = (this.sel + 1) % this.items.length; click(); }
+    else if (k === 'enter' || k === 'space' || k === 'right') { const it = this.items[this.sel]; if (it.locked && it.locked()) { sound.play('lose', { gain: 0.4 }); toast('Locked', it.lockText ? it.lockText() : 'Not available yet', T.red); return; } select(); it.action(); }
+    else if (k === 'escape' || k === 'q' || k === 'left') { if (this.opts.back) { click(); this.opts.back(); } }
+    else if (/^[1-9]$/.test(k) && this.items[+k - 1]) { this.sel = +k - 1; this.key('enter'); }
   }
 }
 
@@ -125,69 +200,195 @@ class Prompt {
   constructor(label, initial, onDone, onCancel, opts = {}) { Object.assign(this, { label, value: initial || '', onDone, onCancel, opts }); }
   draw(cv) {
     backdrop(cv);
-    const w = Math.min(cv.w - 4, 56);
+    const w = Math.min(cv.w - 4, 58);
     const { x, y } = centerBox(cv, w, 8, this.opts.title || 'Mini Poker');
-    cv.text(x + 3, y + 2, this.label, T.white, [16, 18, 32], true);
+    cv.text(x + 3, y + 2, this.label.slice(0, w - 6), T.white, BOX_BG, true);
     cv.fill(x + 3, y + 4, w - 6, 1, [34, 38, 64]);
     const blink = Math.floor(Date.now() / 500) % 2 ? '▌' : ' ';
     cv.text(x + 4, y + 4, (this.value + blink).slice(-(w - 8)), T.cyan, [34, 38, 64], true);
-    if (this.opts.hint) cv.text(x + 3, y + 6, this.opts.hint.slice(0, w - 6), T.gray, [16, 18, 32]);
+    if (this.opts.hint) cv.text(x + 3, y + 6, this.opts.hint.slice(0, w - 6), T.gray, BOX_BG);
     cv.center(cv.h - 1, 'Enter confirm · Esc back', T.dim);
   }
   key(k) {
-    if (k === 'enter') { const v = this.value.trim(); if (v || this.opts.allowEmpty) this.onDone(v); }
+    if (k === 'enter') { const v = this.value.trim(); if (v || this.opts.allowEmpty) { select(); this.onDone(v); } }
     else if (k === 'escape') this.onCancel && this.onCancel();
     else if (k === 'backspace') this.value = this.value.slice(0, -1);
+    else if (k === 'space') { if (this.opts.spaces !== false && this.value.length < (this.opts.max || 40)) this.value += ' '; }
     else if (k.length === 1 && k >= ' ' && this.value.length < (this.opts.max || 40)) this.value += this.opts.upper ? k.toUpperCase() : k;
-    else if (k === 'space' && this.opts.spaces !== false) this.value += ' ';
   }
 }
 
 class Message {
-  constructor(title, lines, onClose) { Object.assign(this, { title, lines, onClose }); }
+  constructor(title, lines, onClose, opts = {}) { Object.assign(this, { title, lines, onClose, opts }); this.at = Date.now(); }
   draw(cv) {
     backdrop(cv);
-    const w = Math.min(cv.w - 4, Math.max(40, ...this.lines.map(l => l.length + 6)));
-    const { x, y } = centerBox(cv, w, this.lines.length + 5, this.title);
-    this.lines.forEach((l, i) => cv.text(x + 3, y + 2 + i, l.slice(0, w - 6), i === 0 ? T.white : [180, 185, 200], [16, 18, 32], i === 0));
-    cv.center(y + this.lines.length + 3, 'press any key', T.dim, [16, 18, 32]);
+    if (this.opts.confetti) confetti(cv, this.at);
+    const w = Math.min(cv.w - 4, Math.max(44, ...this.lines.map(l => (typeof l === 'string' ? l : l[0]).length + 6)));
+    const { x, y } = centerBox(cv, w, this.lines.length + 5, this.title, this.opts.color || T.gold);
+    this.lines.forEach((l, i) => {
+      const [text, color, bold] = typeof l === 'string' ? [l, i === 0 ? T.white : [180, 185, 200], i === 0] : l;
+      cv.text(x + 3, y + 2 + i, text.slice(0, w - 6), color, BOX_BG, bold);
+    });
+    cv.center(y + this.lines.length + 3, this.opts.footer || 'press Enter', T.dim, BOX_BG, false, x + w / 2);
   }
-  key() { this.onClose(); }
+  key(k) {
+    if (Date.now() - this.at < 300) return;
+    if (this.opts.keys && this.opts.keys[k]) return this.opts.keys[k]();
+    if (k === 'enter' || k === 'escape' || k === 'space' || !this.opts.keys) this.onClose();
+  }
+}
+
+function confetti(cv, since) {
+  const t = (Date.now() - since) / 1000;
+  const cols = [T.gold, T.magenta, T.cyan, T.green, T.orange, [255, 255, 255]];
+  for (let k = 0; k < 70; k++) {
+    const x = (k * 53.17 + Math.sin(t * 2 + k) * 3) % cv.w;
+    const y = ((k * 7.31) % cv.h + t * (4 + (k % 5)) * 2) % cv.h;
+    cv.set(x, y, '▪▫◆●▲'[k % 5], cols[k % cols.length], null, true);
+  }
+}
+
+// ───────────────────────────── settings ─────────────────────────────
+function cycle(list, cur, d) { const i = Math.max(0, list.indexOf(cur)); return list[(i + d + list.length) % list.length]; }
+
+function settingsRows(ctx = {}) {
+  const rows = [];
+  const H = label => rows.push({ header: label });
+  const opt = (label, get, adj, hint) => rows.push({ label, get, adj, hint });
+  H('Profile');
+  rows.push({ label: 'Your name', get: () => cfg.name, edit: back => askName(back), hint: 'How you appear at the table' });
+  H('Gameplay');
+  opt('Game speed (solo)', () => SPEED_LABEL[cfg.speed], d => { cfg.speed = cycle(Object.keys(SPEEDS), cfg.speed, d); }, 'How fast bots act and cards are dealt');
+  opt('When I fold', () => FOLD_LABEL[cfg.foldMode], d => { cfg.foldMode = cycle(['watch', 'fast', 'skip'], cfg.foldMode, d); }, 'Watch, fast-forward, or skip the rest of the hand');
+  opt('Next hand', () => (cfg.nextHand === 'key' ? 'Press Space to deal' : 'Deal automatically'), () => { cfg.nextHand = cfg.nextHand === 'key' ? 'auto' : 'key'; }, 'Take a breather between hands');
+  opt('Win-odds meter', () => (cfg.odds ? 'On' : 'Off'), () => { cfg.odds = !cfg.odds; }, 'Live equity vs. the players still in the hand');
+  opt('Hand strength hints', () => (cfg.handHints ? 'On' : 'Off'), () => { cfg.handHints = !cfg.handHints; }, 'Show the name of your current hand');
+  H('Audio');
+  opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
+  opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
+  opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
+  rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'card', 'chip', 'bet', 'check', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0 }), i * 450)); }, hint: 'Plays a little demo' });
+  H('Visuals');
+  opt('Table felt', () => T.FELTS[cfg.felt].label, d => { cfg.felt = cycle(Object.keys(T.FELTS), cfg.felt, d); T.applyTheme(cfg); }, 'Pick your table');
+  opt('Card backs', () => T.BACKS[cfg.back].label, d => { cfg.back = cycle(Object.keys(T.BACKS), cfg.back, d); T.applyTheme(cfg); }, 'Preview on the right');
+  opt('Deck colors', () => (cfg.deck === 'four' ? '4-color (pro)' : 'Classic 2-color'), () => { cfg.deck = cfg.deck === 'four' ? 'two' : 'four'; T.applyTheme(cfg); }, '4-color: ♦ blue, ♣ green: easier to read flushes');
+  opt('Animations', () => (cfg.animations ? 'On' : 'Off'), () => { cfg.animations = !cfg.animations; T.applyTheme(cfg); }, 'Card flips, chip slides, sheen');
+  if (!ctx.inGame) {
+    H('Quick Play table');
+    opt('Bots at the table', () => String(cfg.bots), d => { cfg.bots = clamp(cfg.bots + d, 1, 5); });
+    opt('Starting chips', () => fmt(cfg.startingChips), d => { const v = [500, 1000, 2000, 5000, 10000, 25000]; let i = v.indexOf(cfg.startingChips); if (i < 0) i = 2; cfg.startingChips = v[clamp(i + d, 0, v.length - 1)]; });
+    opt('Blinds', () => `${cfg.smallBlind}/${cfg.smallBlind * 2}`, d => { const v = [5, 10, 25, 50, 100]; let i = v.indexOf(cfg.smallBlind); if (i < 0) i = 1; cfg.smallBlind = v[clamp(i + d, 0, v.length - 1)]; });
+    H('Online');
+    rows.push({ label: 'Server', get: () => (cfg.server || 'default'), edit: back => setScreen(new Prompt('Server address (blank = default)', cfg.server, v => { cfg.server = v; config.save(cfg); back(); }, back, { allowEmpty: true, spaces: false, hint: `default: ${config.DEFAULT_SERVER}` })) });
+    H('Danger zone');
+    rows.push({ label: 'Reset career progress', get: () => '', edit: back => setScreen(new Prompt('Type RESET to wipe bankroll, stats and achievements', '', v => { if (v === 'RESET') { profile.reset(); toast('Career reset', `Fresh start with $${fmt(START_BANKROLL)}`, T.red); } back(); }, back, { upper: true, spaces: false, title: 'Reset career' })) });
+  }
+  return rows;
 }
 
 class Settings {
-  constructor(back) {
-    this.back = back; this.sel = 0;
-    this.rows = [
-      { label: 'Your name', get: () => cfg.name, edit: () => askName(() => setScreen(this)) },
-      { label: 'Bots at your solo table', get: () => cfg.bots, adj: d => { cfg.bots = Math.max(1, Math.min(5, cfg.bots + d)); } },
-      { label: 'Starting chips', get: () => fmt(cfg.startingChips), adj: d => { const v = [500, 1000, 2000, 5000, 10000, 25000]; let i = v.indexOf(cfg.startingChips); if (i < 0) i = 2; cfg.startingChips = v[Math.max(0, Math.min(v.length - 1, i + d))]; } },
-      { label: 'Blinds', get: () => `${cfg.smallBlind}/${cfg.smallBlind * 2}`, adj: d => { const v = [5, 10, 25, 50, 100]; let i = v.indexOf(cfg.smallBlind); if (i < 0) i = 1; cfg.smallBlind = v[Math.max(0, Math.min(v.length - 1, i + d))]; } },
-      { label: 'Show win odds', get: () => (cfg.odds ? 'ON' : 'OFF'), adj: () => { cfg.odds = !cfg.odds; } },
-      { label: 'Online server', get: () => (cfg.server || 'default'), edit: () => setScreen(new Prompt('Server address (blank = default)', cfg.server, v => { cfg.server = v; config.save(cfg); setScreen(this); }, () => setScreen(this), { allowEmpty: true, hint: `default: ${config.DEFAULT_SERVER}` })) },
-    ];
+  constructor(back, ctx = {}) {
+    this.back = back; this.ctx = ctx;
+    this.rows = settingsRows(ctx);
+    this.sel = this.rows.findIndex(r => !r.header);
   }
   draw(cv) {
-    backdrop(cv);
-    const w = Math.min(cv.w - 4, 60);
-    const { x, y } = centerBox(cv, w, this.rows.length * 2 + 4, 'Settings');
-    this.rows.forEach((r, i) => {
-      const on = i === this.sel, yy = y + 2 + i * 2, bg = on ? [40, 46, 84] : [16, 18, 32];
+    if (this.ctx.underlay) this.ctx.underlay(cv); else backdrop(cv);
+    const w = Math.min(cv.w - 2, 64);
+    const h = Math.min(cv.h - 2, this.rows.length + 4);
+    const { x, y } = centerBox(cv, w, h, 'Settings');
+    const visible = h - 4;
+    const off = clamp(this.sel - Math.floor(visible / 2), 0, Math.max(0, this.rows.length - visible));
+    this.rows.slice(off, off + visible).forEach((r, k) => {
+      const i = k + off, yy = y + 2 + k;
+      if (r.header) { cv.text(x + 2, yy, r.header.toUpperCase(), T.goldDim, BOX_BG, true); for (let q = x + 3 + r.header.length; q < x + w - 2; q++) cv.set(q, yy, '─', [50, 54, 80], BOX_BG); return; }
+      const on = i === this.sel, bg = on ? [40, 46, 84] : BOX_BG;
       cv.fill(x + 2, yy, w - 4, 1, bg);
-      cv.text(x + 3, yy, r.label, on ? T.white : T.gray, bg, on);
+      cv.text(x + 4, yy, r.label, on ? T.white : T.gray, bg, on);
       const v = String(r.get());
-      const shown = r.adj ? `◀ ${v} ▶` : v.length > 26 ? v.slice(0, 25) + '…' : v;
+      const shown = r.adj ? `◀ ${v} ▶` : v.length > 28 ? v.slice(0, 27) + '…' : v;
       cv.text(x + w - 3 - shown.length, yy, shown, T.gold, bg, true);
     });
+    const r = this.rows[this.sel];
+    if (r && r.hint) cv.center(Math.min(cv.h - 2, y + h), ` ${r.hint} `, T.gray, BOX_BG);
+    // live previews
+    if (r && /Card backs|Deck colors|Table felt/.test(r.label) && x + w + 12 < cv.w) {
+      const px = x + w + 2, py = y + 2;
+      cv.fill(px - 1, py - 1, 11, 15, mix(T.feltCenter, T.feltEdge, 0.3));
+      drawCard(cv, px, py, null, 'xl');
+      drawCard(cv, px, py + 8, { r: 12, s: 2 }, 'lg', {});
+    }
     cv.center(cv.h - 1, '↑↓ choose · ←→ change · Enter edit · Esc save & back', T.dim);
   }
+  move(d) { let i = this.sel; do { i = (i + d + this.rows.length) % this.rows.length; } while (this.rows[i].header); this.sel = i; click(); }
   key(k) {
     const r = this.rows[this.sel];
-    if (k === 'up') this.sel = (this.sel + this.rows.length - 1) % this.rows.length;
-    else if (k === 'down' || k === 'tab') this.sel = (this.sel + 1) % this.rows.length;
-    else if ((k === 'left' || k === 'right') && r.adj) r.adj(k === 'left' ? -1 : 1);
-    else if (k === 'enter') { if (r.edit) r.edit(); else if (r.adj) r.adj(1); }
+    if (k === 'up') this.move(-1);
+    else if (k === 'down' || k === 'tab') this.move(1);
+    else if ((k === 'left' || k === 'right') && r.adj) { r.adj(k === 'left' ? -1 : 1); click(); config.save(cfg); }
+    else if (k === 'enter' || k === 'space') { if (r.edit) r.edit(() => setScreen(this)); else if (r.adj) { r.adj(1); click(); config.save(cfg); } }
     else if (k === 'escape' || k === 'q') { config.save(cfg); this.back(); }
+  }
+}
+
+// ───────────────────────────── stats & achievements ─────────────────────────────
+class StatsScreen {
+  constructor(back) { this.back = back; this.tab = 0; this.scroll = 0; }
+  draw(cv) {
+    backdrop(cv);
+    const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 1, 24);
+    const { x, y } = centerBox(cv, w, h, 'Career');
+    const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`];
+    let tx = x + 3;
+    tabs.forEach((t, i) => { tx += cv.text(tx, y + 1, ` ${t} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true) + 2; });
+    const s = profile.stats;
+    if (this.tab === 0) {
+      const lp = profile.levelProgress();
+      cv.text(x + 3, y + 3, cfg.name || 'Player', T.cyan, BOX_BG, true);
+      cv.text(x + 4 + (cfg.name || 'Player').length, y + 3, `Level ${lp.level} · ${profile.title}`, T.gold, BOX_BG, true);
+      bar(cv, x + 3, y + 4, Math.min(30, w - 30), lp.frac, T.orange, T.gold);
+      cv.text(x + 4 + Math.min(30, w - 30), y + 4, `${fmt(profile.xp)} XP · ${fmt(lp.toNext)} to next`, T.gray, BOX_BG);
+      const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
+      const hrs = s.playMs / 3600000;
+      const L = [
+        ['Bankroll', '$' + fmt(profile.bankroll), T.gold], ['Peak bankroll', '$' + fmt(s.maxBankroll), T.gold],
+        ['Net winnings', (s.netWon >= 0 ? '+' : '') + fmt(s.netWon), s.netWon >= 0 ? T.green : T.red], ['Hands played', fmt(s.hands)],
+        ['Pots won', `${fmt(s.handsWon)} (${pct(s.handsWon, s.hands)})`], ['Showdowns won', `${fmt(s.showdownsWon)}/${fmt(s.showdowns)} (${pct(s.showdownsWon, s.showdowns)})`],
+        ['All-ins won', `${fmt(s.allInsWon)}/${fmt(s.allIns)}`], ['Biggest pot', fmt(s.biggestPot)],
+        ['Best hand', s.bestHand || '-'], ['Knockouts', fmt(s.knockouts)],
+        ['Sit & Gos', `${s.sngPlayed} played · ${s.sngWins} won · ${s.sngCashes} cashed`], ['Online hands', fmt(s.onlineHands)],
+        ['Time at the tables', hrs >= 1 ? `${hrs.toFixed(1)} h` : `${Math.round(s.playMs / 60000)} min`], ['Sessions', fmt(s.sessions)],
+      ];
+      const colW = Math.floor((w - 6) / 2);
+      L.forEach(([k, v, c], i) => {
+        const cx = x + 3 + (i % 2) * colW, cy = y + 6 + Math.floor(i / 2) * 2;
+        if (cy >= y + h - 1) return;
+        cv.text(cx, cy, k, T.gray, BOX_BG);
+        cv.text(cx, cy + 1 > y + h - 2 ? cy : cy, '', null);
+        const vs = String(v).slice(0, colW - k.length - 3);
+        cv.text(cx + colW - 2 - vs.length, cy, vs, c || T.white, BOX_BG, true);
+      });
+    } else {
+      const visible = h - 5;
+      const list = ACHIEVEMENTS.map(a => ({ ...a, at: profile.achievements[a.id] }));
+      list.sort((a, b) => (b.at ? 1 : 0) - (a.at ? 1 : 0));
+      this.scroll = clamp(this.scroll, 0, Math.max(0, list.length - visible));
+      list.slice(this.scroll, this.scroll + visible).forEach((a, k) => {
+        const yy = y + 3 + k, got = !!a.at;
+        cv.text(x + 3, yy, got ? '★' : '☆', got ? T.gold : T.dim, BOX_BG, true);
+        cv.text(x + 5, yy, a.name, got ? T.white : T.gray, BOX_BG, got);
+        cv.text(x + 25, yy, a.desc.slice(0, w - 38), got ? [190, 195, 210] : T.dim, BOX_BG);
+        cv.text(x + w - 10, yy, `+${a.xp} XP`.padStart(8), got ? T.goldDim : T.dim, BOX_BG);
+      });
+      if (list.length > visible) cv.text(x + w - 14, y + h - 2, `↑↓ ${this.scroll + 1}-${Math.min(list.length, this.scroll + visible)}/${list.length}`, T.dim, BOX_BG);
+    }
+    cv.center(cv.h - 1, '←→ switch tab · ↑↓ scroll · Esc back', T.dim);
+  }
+  key(k) {
+    if (k === 'left' || k === 'right' || k === 'tab') { this.tab = 1 - this.tab; click(); }
+    else if (k === 'up') this.scroll--;
+    else if (k === 'down') this.scroll++;
+    else if (k === 'escape' || k === 'q' || k === 'enter') this.back();
   }
 }
 
@@ -196,15 +397,16 @@ class Help {
   draw(cv) {
     backdrop(cv);
     const lines = [
-      ['F', 'Fold'], ['C', 'Check / Call'], ['R', 'Bet / Raise (then ←→ ↑↓ 1-4, Enter)'], ['A', 'All-in (confirm with Enter)'],
-      ['O', 'Toggle live win-odds meter'], ['T', 'Chat (online)'], ['B', 'Rebuy when busted'], ['Q', 'Leave table'],
+      ['F', 'Fold'], ['C', 'Check / Call (or Space)'], ['R', 'Bet / Raise: ←→ ±1 BB, ↑↓ ±5 BB, 1-4 presets, Enter'],
+      ['A', 'All-in (confirm with Enter)'], ['Space', 'Deal the next hand (when set to manual)'], ['O', 'Toggle the live win-odds meter'],
+      ['H', 'Hand log'], ['T', 'Chat (online)'], ['B', 'Rebuy when busted'], ['Esc', 'Pause menu: speed, sound, leave table'],
     ];
-    const w = Math.min(cv.w - 4, 62);
+    const w = Math.min(cv.w - 2, 66);
     const { x, y } = centerBox(cv, w, lines.length + 9, 'How to play');
-    cv.text(x + 3, y + 2, 'Best 5-card hand from your 2 cards + 5 on the board wins.', T.white, [16, 18, 32]);
-    cv.text(x + 3, y + 3, 'Royal Flush › Str. Flush › Quads › Full House › Flush ›', T.gray, [16, 18, 32]);
-    cv.text(x + 3, y + 4, 'Straight › Trips › Two Pair › Pair › High Card', T.gray, [16, 18, 32]);
-    lines.forEach(([k, d], i) => { button(cv, x + 3, y + 6 + i, k, '', T.gold, true, [16, 18, 32]); cv.text(x + 10, y + 6 + i, d, [200, 205, 215], [16, 18, 32]); });
+    cv.text(x + 3, y + 2, 'Make the best 5-card hand from your 2 cards + 5 on the board.', T.white, BOX_BG);
+    cv.text(x + 3, y + 3, 'Royal Flush › Straight Flush › Quads › Full House › Flush ›', T.gray, BOX_BG);
+    cv.text(x + 3, y + 4, 'Straight › Three of a Kind › Two Pair › Pair › High Card', T.gray, BOX_BG);
+    lines.forEach(([k, d], i) => { button(cv, x + 3, y + 6 + i, k, '', T.gold, true, BOX_BG); cv.text(x + 13, y + 6 + i, d.slice(0, w - 15), [200, 205, 215], BOX_BG); });
     cv.center(cv.h - 1, 'press any key', T.dim);
   }
   key() { this.back(); }
@@ -212,103 +414,191 @@ class Help {
 
 // ───────────────────────────── game screen ─────────────────────────────
 class GameScreen {
-  constructor(conn, { online = false, onExit }) {
-    this.conn = conn; this.online = online; this.onExit = onExit;
+  constructor(conn, mode) {
+    this.conn = conn; this.mode = mode; this.online = mode.kind === 'online';
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
-    this.ui = { clockSkew: 0, showOdds: cfg.odds, online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0 };
-    this.confirmQuit = false;
+    this.ui = { clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
+    this.pause = null; this.showLog = false;
+    this.tracker = new Tracker(profile, { online: this.online });
     conn.on('view', (v, lobby) => this.onView(v, lobby));
     conn.on('status', s => { this.status = s; });
     conn.on('notice', m => this.flash(m));
-    conn.on('fatal', m => { this.conn.close(); setScreen(new Message('Connection problem', [m, '', /not found|full/i.test(m) ? 'Double-check the room code with your friend.' : 'Tip: "Host on my Wi-Fi" works without the online server.'], this.onExit)); });
+    conn.on('fatal', m => { this.conn.close(); setScreen(new Message('Connection problem', [m, '', /not found|full/i.test(m) ? 'Double-check the room code with your friend.' : 'Tip: "Host on my Wi-Fi" works without the online server.'], () => this.exit(true))); });
   }
   flash(msg) { this.notice = { msg, at: Date.now() }; }
+  soundsFor(prev, v) {
+    const now = Date.now();
+    if (!prev || prev.handNo !== v.handNo) {
+      sound.play('shuffle', { gain: 0.8 });
+      const n = v.seats.filter(s => s && s.inHand).length;
+      for (let k = 0; k < Math.min(12, n * 2); k++) setTimeout(() => sound.play('card', { gain: 0.5, minGap: 30 }), 350 + k * 75);
+      return;
+    }
+    if (v.board.length > prev.board.length) for (let i = prev.board.length; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), (i - prev.board.length) * 170);
+    v.seats.forEach((s, i) => {
+      const p = prev.seats[i];
+      if (!s || !s.last || !p) return;
+      const a = s.last, b = p.last;
+      if (b && a.type === b.type && a.amount === b.amount) return;
+      if (a.type === 'FOLD') sound.play('fold');
+      else if (a.type === 'CHECK') sound.play('check');
+      else if (a.type === 'CALL') sound.play('chip');
+      else if (a.type === 'BET' || a.type === 'RAISE') sound.play('bet');
+      else if (a.type === 'ALL IN') sound.play('allin');
+    });
+    const hadBets = prev.seats.some(s => s && s.bet > 0), noBets = !v.seats.some(s => s && s.bet > 0);
+    if (hadBets && noBets) setTimeout(() => sound.play('chip', { gain: 0.8 }), 120);
+    if (v.status === 'hand_done' && prev.status !== 'hand_done' && v.result) {
+      const me = v.you;
+      const won = v.result.winnerSeats.map(Number).includes(me);
+      const pot = v.result.pots.filter(p => !p.uncalled && p.winners.includes(me)).reduce((a, p) => a + p.amount, 0);
+      if (won) setTimeout(() => sound.play(pot >= v.bb * 50 ? 'bigwin' : 'win'), 300);
+      else if (v.result.showdown && v.seats[me] && v.seats[me].inHand && !v.seats[me].folded) setTimeout(() => sound.play('lose'), 300);
+      else setTimeout(() => sound.play('chip'), 300);
+    }
+    void now;
+  }
   onView(v, lobby) {
     const prev = this.view;
     if (v.now) this.ui.clockSkew = Date.now() - v.now;
-    if (!prev || prev.handNo !== v.handNo) { this.ui.dealStart = Date.now(); this.ui.boardReveal = []; this.ui.raising = false; }
+    try { this.soundsFor(prev, v); } catch {}
+    if (!prev || prev.handNo !== v.handNo) { this.ui.dealStart = Date.now(); this.ui.boardReveal = []; this.ui.raising = false; this.ui.payout = null; this.ui.collect = null; }
     const prevLen = prev && prev.handNo === v.handNo ? prev.board.length : 0;
-    if (v.board.length > prevLen) {
-      for (let i = prevLen; i < v.board.length; i++) this.ui.boardReveal[i] = Date.now() + (i - prevLen) * 170;
+    if (v.board.length > prevLen && T.animations) for (let i = prevLen; i < v.board.length; i++) this.ui.boardReveal[i] = Date.now() + (i - prevLen) * 170;
+    // chip sweep animation
+    if (prev && prev.handNo === v.handNo) {
+      const bets = prev.seats.map((s, i) => (s && s.bet > 0 && (!v.seats[i] || v.seats[i].bet === 0) ? { seat: i, amount: s.bet } : null)).filter(Boolean);
+      if (bets.length && !v.seats.some(s => s && s.bet > 0)) this.ui.collect = { at: Date.now(), bets };
+    }
+    if (v.status === 'hand_done' && v.result && (!prev || prev.status !== 'hand_done')) {
+      const winners = Object.entries(v.result.winnings).map(([seat, amount]) => ({ seat: +seat, amount })).filter(w => w.amount > 0);
+      this.ui.payout = { at: Date.now() + 350, winners };
     }
     const myTurnNow = v.status === 'betting' && v.toAct === v.you;
     const wasMyTurn = prev && prev.status === 'betting' && prev.toAct === prev.you && prev.handNo === v.handNo && prev.street === v.street;
-    if (myTurnNow && !wasMyTurn) { this.ui.raising = false; if (this.online) process.stdout.write('\x07'); }
+    if (myTurnNow && !wasMyTurn) { this.ui.raising = false; if (cfg.turnAlert) sound.play('turn', { gain: 0.7 }); }
     if (!myTurnNow) this.ui.raising = false;
     this.view = v; this.lobby = lobby;
+    this.tracker.view(v);
+    if (this.mode.onView) this.mode.onView(v, this);
     if (process.env.HOLDEM_AUTOPLAY && myTurnNow && !wasMyTurn) {
       setTimeout(() => { const cur = this.view; if (cur && cur.toAct === cur.you && cur.legal) this.send(require('./game/bot').decide(cur, 'pro')); }, 1200);
     }
+    if (process.env.HOLDEM_AUTOPLAY && v.awaitingDeal) setTimeout(() => this.conn.send({ t: 'deal' }), 800);
   }
   send(action) { this.conn.send({ t: 'act', action }); this.ui.raising = false; }
-  raiseBounds() {
-    const L = this.view.legal;
-    return { min: L.minRaiseTo, max: L.maxRaiseTo };
+  setRaise(val) { const L = this.view.legal; this.ui.raiseAmt = Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, Math.round(val))); }
+  potRaise(frac) { const v = this.view, L = v.legal; this.setRaise(v.currentBet + (v.pot + L.toCall) * frac); }
+  me() { const v = this.view; return v && v.you >= 0 ? v.seats[v.you] : null; }
+  exit(forced) {
+    if (this.exited) return;
+    this.exited = true;
+    this.conn.close();
+    this.tracker.endSession();
+    if (this.mode.onLeave) this.mode.onLeave(this.me(), this, forced); else mainMenu();
   }
-  setRaise(v) { const b = this.raiseBounds(); this.ui.raiseAmt = Math.max(b.min, Math.min(b.max, Math.round(v))); }
-  potRaise(frac) {
-    const v = this.view, L = v.legal;
-    // pot-sized raise: call first, then raise by frac of the resulting pot
-    const potAfterCall = v.pot + L.toCall;
-    this.setRaise(v.currentBet + potAfterCall * frac);
+  applyLive() {
+    if (this.conn.setOptions) this.conn.setOptions({ speed: SPEEDS[cfg.speed], foldMode: cfg.foldMode, waitForKey: cfg.nextHand === 'key' });
+    this.ui.showOdds = cfg.odds;
   }
   draw(cv) {
-    const W = cv.w, H = cv.h;
     const ui = this.ui;
-    ui.waitingText = null;
-    if (this.lobby && !this.lobby.started) ui.waitingText = ' ';
+    ui.waitingText = this.lobby && !this.lobby.started ? ' ' : null;
     ui.overlay = (c, L) => this.overlay(c, L);
-    const frame = render(this.view, ui, W, H);
-    // copy into cv
+    ui.help = this.mode.help || null;
+    ui.handHints = cfg.handHints;
+    ui.rebuyLabel = this.mode.rebuyLabel ? this.mode.rebuyLabel() : null;
+    const frame = render(this.view, ui, cv.w, cv.h);
     cv.ch = frame.ch; cv.fg = frame.fg; cv.bg = frame.bg; cv.bold = frame.bold;
   }
   overlay(cv, L) {
     const v = this.view;
-    if (this.lobby && !this.lobby.started) {
-      const w = Math.min(cv.w - 4, 58), h = 11;
-      const x = Math.round(cv.w / 2 - w / 2), y = Math.max(0, Math.round(L.cy - h / 2));
-      const bg = [14, 18, 30];
-      for (let j = 1; j <= h; j++) for (let i = 2; i <= w + 1; i++) cv.set(x + i, y + j, null, null, shade(cv.getBg(x + i, y + j), 0.5));
-      cv.box(x, y, w, h, T.gold, bg, 'round');
-      cv.center(y, ' PRIVATE TABLE ', T.gold, bg, true, x + w / 2);
-      cv.text(x + 3, y + 2, 'Room code', T.gray, bg);
-      const code = this.lobby.code.split('').join(' ');
-      cv.text(x + 14, y + 2, ` ${code} `, [10, 10, 10], T.gold, true);
-      cv.text(x + 3, y + 4, 'Friends join with:', T.gray, bg);
-      cv.text(x + 3, y + 5, `${SHARE_CMD} join ${this.lobby.code}`.slice(0, w - 6), T.cyan, bg, true);
-      cv.text(x + 3, y + 7, `Players seated: ${this.lobby.seated}/${this.lobby.max}`, T.white, bg);
-      if (this.lobby.isHost) {
-        let bx = x + 3;
-        bx += button(cv, bx, y + 9, 'S', 'Start', T.green, this.lobby.seated >= 2, bg);
-        bx += button(cv, bx, y + 9, 'B', 'Add bot', T.cyan, this.lobby.seated < 6, bg);
-        button(cv, bx, y + 9, 'X', 'Kick bot', T.gray, true, bg);
-      } else cv.text(x + 3, y + 9, `Waiting for ${this.lobby.hostName || 'host'} to start…`, T.gray, bg);
-    }
-    if (this.status) {
-      const s = ` ${this.status} `;
-      cv.center(1, s, [10, 10, 10], T.orange, true);
-    }
+    if (this.lobby && !this.lobby.started) this.drawLobby(cv, L);
+    if (this.status) cv.center(1, ` ${this.status} `, [10, 10, 10], T.orange, true);
     if (this.notice && Date.now() - this.notice.at < 2500) cv.center(L.tH - 2, ` ${this.notice.msg} `, T.white, [120, 30, 40], true);
-    if (this.confirmQuit) {
-      const w = 34;
-      const x = Math.round(cv.w / 2 - w / 2), y = Math.round(L.cy - 2);
-      cv.box(x, y, w, 5, T.red, [30, 12, 18]);
-      cv.center(y + 1, 'Leave the table?', T.white, [30, 12, 18], true);
-      let bx = x + 6;
-      bx += button(cv, bx, y + 3, 'Y', 'Leave', T.red, true, [30, 12, 18]);
-      button(cv, bx, y + 3, 'N', 'Stay', T.green, true, [30, 12, 18]);
-    }
+    if (v && v.finished && this.mode.drawFinish) this.mode.drawFinish(cv, L, v, this);
+    if (this.showLog) this.drawLog(cv);
+    if (this.pause) this.drawPause(cv);
     if (v && v.you >= 0 && cv.w < 80) cv.center(0, ' Tip: widen your terminal for the full table ', T.dim);
+  }
+  drawLobby(cv, L) {
+    const w = Math.min(cv.w - 4, 58), h = 11;
+    const x = Math.round(cv.w / 2 - w / 2), y = Math.max(0, Math.round(L.cy - h / 2));
+    const bg = [14, 18, 30];
+    for (let j = 1; j <= h; j++) for (let i = 2; i <= w + 1; i++) cv.set(x + i, y + j, null, null, shade(cv.getBg(x + i, y + j), 0.5));
+    cv.box(x, y, w, h, T.gold, bg, 'round');
+    cv.center(y, ' PRIVATE TABLE ', T.gold, bg, true, x + w / 2);
+    cv.text(x + 3, y + 2, 'Room code', T.gray, bg);
+    cv.text(x + 14, y + 2, ` ${this.lobby.code.split('').join(' ')} `, [10, 10, 10], T.gold, true);
+    cv.text(x + 3, y + 4, 'Friends join with:', T.gray, bg);
+    cv.text(x + 3, y + 5, `${SHARE_CMD} join ${this.lobby.code}`.slice(0, w - 6), T.cyan, bg, true);
+    cv.text(x + 3, y + 7, `Players seated: ${this.lobby.seated}/${this.lobby.max}`, T.white, bg);
+    if (this.lobby.isHost) {
+      let bx = x + 3;
+      bx += button(cv, bx, y + 9, 'S', 'Start', T.green, this.lobby.seated >= 2, bg);
+      bx += button(cv, bx, y + 9, 'B', 'Add bot', T.cyan, this.lobby.seated < 6, bg);
+      button(cv, bx, y + 9, 'X', 'Kick bot', T.gray, true, bg);
+    } else cv.text(x + 3, y + 9, `Waiting for ${this.lobby.hostName || 'host'} to start…`, T.gray, bg);
+  }
+  drawLog(cv) {
+    const v = this.view;
+    if (!v) return;
+    const w = Math.min(cv.w - 4, 70), h = Math.min(cv.h - 2, 22);
+    const { x, y } = centerBox(cv, w, h, 'Hand log');
+    const lines = v.log.slice(-(h - 3));
+    lines.forEach((l, i) => {
+      const color = l.kind === 'chat' ? T.magenta : l.kind === 'win' ? T.gold : l.kind === 'street' ? T.cyan : l.kind === 'hand' ? T.goldDim : [185, 190, 205];
+      cv.text(x + 2, y + 1 + i, l.msg.slice(0, w - 4), color, BOX_BG, l.kind === 'hand' || l.kind === 'win');
+    });
+    cv.center(y + h - 1, ' H / Esc close ', T.dim, BOX_BG, false, x + w / 2);
+  }
+  pauseItems() {
+    const solo = !this.online;
+    const items = [{ label: 'Resume', action: () => this.closePause() }];
+    if (solo) {
+      items.push({ label: 'Game speed', get: () => SPEED_LABEL[cfg.speed], adj: d => { cfg.speed = cycle(Object.keys(SPEEDS), cfg.speed, d); } });
+      items.push({ label: 'When I fold', get: () => FOLD_LABEL[cfg.foldMode], adj: d => { cfg.foldMode = cycle(['watch', 'fast', 'skip'], cfg.foldMode, d); } });
+      items.push({ label: 'Next hand', get: () => (cfg.nextHand === 'key' ? 'Press Space' : 'Automatic'), adj: () => { cfg.nextHand = cfg.nextHand === 'key' ? 'auto' : 'key'; } });
+    }
+    items.push({ label: 'Sound', get: () => (cfg.sound && cfg.volume ? `${cfg.volume}%` : 'Off'), adj: d => { if (!cfg.sound) { cfg.sound = true; cfg.volume = 50; } else cfg.volume = clamp(cfg.volume + d * 10, 0, 100); if (cfg.volume === 0) cfg.sound = false; sound.init(cfg); sound.play('chip', { minGap: 0 }); } });
+    items.push({ label: 'Win-odds meter', get: () => (cfg.odds ? 'On' : 'Off'), adj: () => { cfg.odds = !cfg.odds; } });
+    items.push({ label: 'More settings…', action: () => { const self = this; setScreen(new Settings(() => { self.applyLive(); setScreen(self); }, { inGame: true, underlay: c => { const f = render(self.view, self.ui, c.w, c.h); c.ch = f.ch; c.fg = f.fg; c.bg = f.bg; c.bold = f.bold; } })); } });
+    items.push({ label: 'Hand log', action: () => { this.closePause(); this.showLog = true; } });
+    items.push({ label: this.mode.leaveLabel || 'Leave table', action: () => this.exit(false), danger: true });
+    items.push({ label: 'Quit game', action: () => { this.exit(true); quit(); }, danger: true });
+    return items;
+  }
+  openPause() { this.pause = { sel: 0, items: this.pauseItems() }; if (this.conn.pause) this.conn.pause(true); select(); }
+  closePause() { this.pause = null; config.save(cfg); this.applyLive(); if (this.conn.pause) this.conn.pause(false); }
+  drawPause(cv) {
+    const P = this.pause;
+    const w = Math.min(cv.w - 4, 46), h = P.items.length + 4;
+    for (let j = 0; j < cv.h; j++) for (let i = 0; i < cv.w; i++) cv.set(i, j, null, null, shade(cv.getBg(i, j), 0.55));
+    const { x, y } = centerBox(cv, w, h, this.online ? 'MENU' : 'PAUSED');
+    P.items.forEach((it, i) => {
+      const on = i === P.sel, yy = y + 2 + i, bg = on ? [40, 46, 84] : BOX_BG;
+      cv.fill(x + 2, yy, w - 4, 1, bg);
+      if (on) cv.text(x + 2, yy, '▶', T.gold, bg, true);
+      cv.text(x + 4, yy, it.label, it.danger ? (on ? T.red : [200, 110, 110]) : on ? T.white : T.gray, bg, on);
+      if (it.get) { const s = it.adj ? `◀ ${it.get()} ▶` : it.get(); cv.text(x + w - 3 - s.length, yy, s, T.gold, bg, true); }
+    });
+    cv.center(Math.min(cv.h - 1, y + h), ' ↑↓ choose · ←→ change · Enter select · Esc resume ', T.dim, BOX_BG);
+  }
+  keyPause(k) {
+    const P = this.pause, it = P.items[P.sel];
+    if (k === 'up') { P.sel = (P.sel + P.items.length - 1) % P.items.length; click(); }
+    else if (k === 'down' || k === 'tab') { P.sel = (P.sel + 1) % P.items.length; click(); }
+    else if ((k === 'left' || k === 'right') && it.adj) { it.adj(k === 'left' ? -1 : 1); click(); this.applyLive(); }
+    else if (k === 'enter' || k === 'space') { if (it.action) { select(); it.action(); } else if (it.adj) { it.adj(1); this.applyLive(); } }
+    else if (k === 'escape' || k === 'q') this.closePause();
   }
   key(k) {
     const ui = this.ui, v = this.view;
-    if (this.confirmQuit) {
-      if (k === 'y' || k === 'Y' || k === 'enter') { this.conn.close(); this.onExit(); }
-      else if (k === 'n' || k === 'N' || k === 'escape') this.confirmQuit = false;
-      return;
-    }
+    if (this.pause) return this.keyPause(k);
+    if (v && v.finished && this.mode.finishKey) return this.mode.finishKey(k, this);
+    if (this.showLog) { if (k === 'h' || k === 'H' || k === 'escape' || k === 'enter') this.showLog = false; return; }
     if (ui.chat != null) {
-      if (k === 'enter') { if (ui.chat.trim()) this.conn.send({ t: 'chat', text: ui.chat }); ui.chat = null; }
+      if (k === 'enter') { if (ui.chat.trim()) { this.conn.send({ t: 'chat', text: ui.chat }); profile.unlock('chat'); } ui.chat = null; }
       else if (k === 'escape') ui.chat = null;
       else if (k === 'backspace') ui.chat = ui.chat.slice(0, -1);
       else if (k === 'space') ui.chat += ' ';
@@ -316,11 +606,15 @@ class GameScreen {
       return;
     }
     const K = k.length === 1 ? k.toLowerCase() : k;
-    if (K === 'q' || K === 'escape' && !ui.raising) { this.confirmQuit = true; return; }
+    if (K === 'escape' && ui.raising) { ui.raising = false; return; }
+    if (K === 'escape' || K === 'q' || K === 'p') return this.openPause();
     if (K === 'o') { ui.showOdds = !ui.showOdds; cfg.odds = ui.showOdds; config.save(cfg); return; }
+    if (K === 'h') { this.showLog = true; return; }
     if (K === 't' && this.online) { ui.chat = ''; return; }
+    if (v && v.awaitingDeal && (K === 'space' || K === 'enter' || K === 'd')) { this.conn.send({ t: 'deal' }); select(); return; }
     if (K === 'b') {
       if (this.lobby && !this.lobby.started && this.lobby.isHost) return this.conn.send({ t: 'addBot' });
+      if (this.mode.onRebuy) return this.mode.onRebuy(this);
       return this.conn.send({ t: 'rebuy' });
     }
     if (this.lobby && !this.lobby.started && this.lobby.isHost) {
@@ -331,8 +625,7 @@ class GameScreen {
     const L = v.legal;
     if (ui.raising) {
       const bb = v.bb;
-      if (K === 'escape') ui.raising = false;
-      else if (K === 'left') this.setRaise(ui.raiseAmt - bb);
+      if (K === 'left') this.setRaise(ui.raiseAmt - bb);
       else if (K === 'right') this.setRaise(ui.raiseAmt + bb);
       else if (K === 'down') this.setRaise(ui.raiseAmt - bb * 5);
       else if (K === 'up') this.setRaise(ui.raiseAmt + bb * 5);
@@ -340,46 +633,154 @@ class GameScreen {
       else if (K === '2') this.potRaise(0.75);
       else if (K === '3') this.potRaise(1);
       else if (K === '4' || K === 'a') this.setRaise(L.maxRaiseTo);
-      else if (K === 'enter' || K === 'r' || K === 'space') {
-        this.send(ui.raiseAmt >= L.maxRaiseTo ? { type: 'allin' } : { type: 'raise', amount: ui.raiseAmt });
-      }
+      else if (K === 'enter' || K === 'r' || K === 'space') this.send(ui.raiseAmt >= L.maxRaiseTo ? { type: 'allin' } : { type: 'raise', amount: ui.raiseAmt });
+      if (/^(left|right|up|down|[1-4a])$/.test(K)) click();
       return;
     }
     if (K === 'f') {
-      if (L.canCheck) { this.flash('Folding when you can check? Press F again to confirm'); if (this._foldArm && Date.now() - this._foldArm < 2500) { this._foldArm = 0; this.notice = null; this.send({ type: 'fold' }); } else this._foldArm = Date.now(); return; }
+      if (L.canCheck) {
+        if (this._foldArm && Date.now() - this._foldArm < 2500) { this._foldArm = 0; this.notice = null; this.send({ type: 'fold' }); }
+        else { this._foldArm = Date.now(); this.flash('You can check for free. Press F again to fold anyway'); }
+        return;
+      }
       this.send({ type: 'fold' });
     } else if (K === 'c' || K === 'k' || K === 'space') this.send({ type: L.canCheck ? 'check' : 'call' });
-    else if (K === 'r' && L.canRaise) { ui.raising = true; this.setRaise(Math.max(L.minRaiseTo, L.currentBet > 0 ? L.minRaiseTo : Math.round(v.pot * 0.66 / v.bb) * v.bb)); }
+    else if (K === 'r' && L.canRaise) { ui.raising = true; this.setRaise(Math.max(L.minRaiseTo, L.currentBet > 0 ? L.minRaiseTo : Math.round(v.pot * 0.66 / v.bb) * v.bb)); click(); }
     else if (K === 'a' && (L.canRaise || L.toCall > 0)) {
       if (!L.canRaise) this.send({ type: 'call' });
-      else { ui.raising = true; this.setRaise(L.maxRaiseTo); }
+      else { ui.raising = true; this.setRaise(L.maxRaiseTo); click(); }
     }
   }
 }
 
-// ───────────────────────────── flows ─────────────────────────────
-function askName(next) {
-  setScreen(new Prompt('What should the table call you?', cfg.name, v => {
-    cfg.name = v.replace(/[^\w .'\-]/g, '').slice(0, 14) || 'Player';
-    config.save(cfg);
-    next();
-  }, () => (cfg.name ? next() : quit()), { title: 'Welcome to the table', max: 14, hint: 'Letters, numbers, spaces' }));
+// ───────────────────────────── modes ─────────────────────────────
+function soloOpts(extra) {
+  return Object.assign({ name: cfg.name || 'You', speed: SPEEDS[cfg.speed], foldMode: cfg.foldMode, waitForKey: cfg.nextHand === 'key' }, extra);
 }
 
-function startSolo() {
-  const conn = new SoloConnection({ name: cfg.name || 'You', bots: cfg.bots, startingChips: cfg.startingChips, smallBlind: cfg.smallBlind });
-  setScreen(new GameScreen(conn, { online: false, onExit: mainMenu }));
+function startQuick() {
+  const conn = new SoloConnection(soloOpts({ bots: cfg.bots, startingChips: cfg.startingChips, smallBlind: cfg.smallBlind }));
+  setScreen(new GameScreen(conn, { kind: 'quick', tableName: 'Quick Play', leaveLabel: 'Back to main menu' }));
+}
+
+function careerMenu() {
+  const items = CAREER_TABLES.map(t => ({
+    label: `${t.name}`,
+    right: () => `${fmt(t.sb)}/${fmt(t.sb * 2)} · buy-in $${fmt(t.buyIn)}`,
+    hint: () => (profile.bankroll >= Math.max(t.need, t.buyIn) ? t.blurb : `Locked: you need a $${fmt(Math.max(t.need, t.buyIn))} bankroll`),
+    locked: () => profile.bankroll < Math.max(t.need, t.buyIn),
+    lockText: () => `Need $${fmt(Math.max(t.need, t.buyIn))} bankroll (you have $${fmt(profile.bankroll)})`,
+    action: () => startCareer(t),
+  }));
+  if (profile.bankroll < CAREER_TABLES[0].buyIn) items.push({ label: 'Ask the house for a loan', right: '+$2,500', hint: 'Busted? The house spots you a stake. No interest!', action: () => { profile.bankroll += 2500; profile.save(); toast('The house spots you', '+$2,500 added to your bankroll', T.green); careerMenu(); } });
+  items.push({ label: 'Back', action: mainMenu });
+  setScreen(new Menu('CAREER MODE · CASH GAMES', items, { back: mainMenu, width: 60, footer: () => `Bankroll $${fmt(profile.bankroll)} · winnings are saved automatically` }));
+}
+
+function startCareer(t) {
+  const buy = t.buyIn;
+  profile.bankroll -= buy; profile.inPlay = buy; profile.save();
+  if (t.id === 'yacht') profile.unlock('yacht');
+  const conn = new SoloConnection(soloOpts({ bots: 5, startingChips: buy, smallBlind: t.sb, botStyles: t.styles }));
+  const startBank = profile.bankroll + buy;
+  let lastSaved = -1;
+  const mode = {
+    kind: 'career', tableName: t.name, leaveLabel: 'Cash out & leave',
+    onView(v) {
+      const me = v.you >= 0 && v.seats[v.you];
+      if (!me) return;
+      if (v.status === 'hand_done' || v.status === 'waiting') {
+        const stack = me.chips;
+        if (stack !== lastSaved) { lastSaved = stack; profile.inPlay = stack; profile.checkBankroll(); profile.save(); }
+      }
+    },
+    rebuyLabel: () => (profile.bankroll >= buy ? `Rebuy $${fmt(buy)} (bank $${fmt(profile.bankroll)})` : 'Not enough bankroll to rebuy'),
+    onRebuy(g) {
+      const me = g.me();
+      if (!me || me.chips > 0) return;
+      if (profile.bankroll < buy) { g.flash('Not enough bankroll. Cash out to the career menu'); return; }
+      profile.bankroll -= buy; profile.inPlay = buy; lastSaved = buy; profile.save();
+      g.conn.send({ t: 'rebuy' });
+    },
+    onLeave(me) {
+      const stack = me ? me.chips : 0;
+      profile.bankroll += stack; profile.inPlay = 0; profile.checkBankroll(); profile.save();
+      const delta = profile.bankroll - startBank;
+      setScreen(new Message('Cashed out', [
+        [`You leave ${t.name} with $${fmt(stack)}`, T.white, true],
+        [`Session: ${delta >= 0 ? '+' : ''}${fmt(delta)}`, delta >= 0 ? T.green : T.red, true],
+        [`Bankroll: $${fmt(profile.bankroll)}`, T.gold, true],
+      ], mainMenu, { color: delta >= 0 ? T.green : T.gold }));
+    },
+  };
+  setScreen(new GameScreen(conn, mode));
+}
+
+function sngMenu() {
+  const items = SNG_TIERS.map((t, i) => ({
+    label: t.name,
+    right: () => `buy-in $${fmt(t.buyIn)} · 1st $${fmt(t.buyIn * SNG_PAYOUT[0])}`,
+    hint: () => (profile.bankroll >= t.buyIn ? `6 players · 1,500 chips · blinds rise every ${i >= 3 ? 6 : 8} hands · top 3 paid` : `Locked: you need $${fmt(t.buyIn)}`),
+    locked: () => profile.bankroll < t.buyIn,
+    lockText: () => `Need $${fmt(t.buyIn)} (you have $${fmt(profile.bankroll)})`,
+    action: () => startSng(t, i >= 3 ? 6 : 8),
+  }));
+  items.push({ label: 'Turbo Freeroll', right: 'free · 1st $1,000', hint: 'No buy-in. Blinds rise every 4 hands. Great when you are broke', action: () => startSng({ name: 'Turbo Freeroll', buyIn: 0, freeroll: 1000 }, 4) });
+  items.push({ label: 'Back', action: mainMenu });
+  setScreen(new Menu('SIT & GO TOURNAMENTS', items, { back: mainMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)} · prizes 1st ×3 · 2nd ×1.8 · 3rd ×1.2` }));
+}
+
+function startSng(tier, handsPerLevel) {
+  profile.bankroll -= tier.buyIn; profile.stats.sngPlayed++; profile.save();
+  const conn = new SoloConnection(soloOpts({ bots: 5, startingChips: 1500, smallBlind: 10, tournament: { levels: SNG_LEVELS, handsPerLevel, entrants: 6 }, botStyles: ['rock', 'shark', 'maniac', 'pro', 'station'] }));
+  let settled = null;
+  const prizeFor = place => (tier.freeroll ? (place === 1 ? tier.freeroll : place === 2 ? Math.round(tier.freeroll * 0.4) : 0) : Math.round(tier.buyIn * (SNG_PAYOUT[place - 1] || 0)));
+  const settle = place => {
+    if (settled) return settled;
+    const prize = prizeFor(place);
+    profile.bankroll += prize;
+    if (place <= 3 && prize > 0) { profile.stats.sngCashes++; profile.unlock('sng_itm'); }
+    if (place === 1) { profile.stats.sngWins++; profile.unlock('sng_win'); if (profile.stats.sngWins >= 5) profile.unlock('sng_5'); profile.addXp(50); }
+    else profile.addXp(place <= 3 ? 20 : 5);
+    profile.checkBankroll(); profile.save();
+    settled = { place, prize };
+    sound.play(place === 1 ? 'bigwin' : prize > 0 ? 'win' : 'lose');
+    return settled;
+  };
+  const mode = {
+    kind: 'sng', tableName: tier.name, leaveLabel: 'Forfeit tournament',
+    onView(v) { if (v.finished) settle(v.finished.place); },
+    drawFinish(cv, L, v) {
+      const s = settled || settle(v.finished.place);
+      if (s.place === 1) confetti(cv, v.finished.at);
+      const w = Math.min(cv.w - 4, 50), h = 9;
+      const { x, y } = centerBox(cv, w, h, s.place === 1 ? 'CHAMPION!' : 'TOURNAMENT OVER', s.place === 1 ? T.gold : s.prize ? T.green : T.red);
+      cv.center(y + 2, `You finished ${ordinal(s.place)} of ${v.finished.of}`, T.white, BOX_BG, true, x + w / 2);
+      cv.center(y + 3, s.prize ? `Prize: $${fmt(s.prize)}` : 'Out of the money', s.prize ? T.gold : T.gray, BOX_BG, true, x + w / 2);
+      cv.center(y + 4, `Bankroll: $${fmt(profile.bankroll)}`, T.gray, BOX_BG, false, x + w / 2);
+      let bx = x + 5;
+      bx += button(cv, bx, y + 6, 'Enter', 'Main menu', T.gold, true, BOX_BG);
+      button(cv, bx, y + 6, 'R', 'Play again', T.green, tier.buyIn <= profile.bankroll, BOX_BG);
+    },
+    finishKey(k, g) {
+      if (k === 'enter' || k === 'escape') g.exit(true);
+      else if ((k === 'r' || k === 'R') && profile.bankroll >= tier.buyIn) { g.exited = true; g.conn.close(); g.tracker.endSession(); startSng(tier, handsPerLevel); }
+    },
+    onLeave(me, g, forced) {
+      if (!settled && !(g.view && g.view.finished)) toast('Tournament forfeited', tier.buyIn ? `Buy-in of $${fmt(tier.buyIn)} lost` : 'Better luck next time', T.red);
+      if (!forced || settled) mainMenu(); else mainMenu();
+    },
+  };
+  setScreen(new GameScreen(conn, mode));
 }
 
 function startOnline(url, room) {
   const conn = new OnlineConnection(url, { name: cfg.name || 'Player', room, settings: { startingChips: cfg.startingChips, smallBlind: cfg.smallBlind } });
-  setScreen(new GameScreen(conn, { online: true, onExit: () => { if (lanServer) { lanServer.close(); lanServer = null; } mainMenu(); } }));
+  setScreen(new GameScreen(conn, { kind: 'online', leaveLabel: 'Leave table', onLeave: () => { if (lanServer) { lanServer.close(); lanServer = null; } mainMenu(); } }));
 }
 
 let lanServer = null;
-function lanIPs() {
-  return Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
-}
+function lanIPs() { return Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address); }
 async function hostLan() {
   try {
     if (!lanServer) lanServer = await require('./net/server').startServer({ port: 7777, quiet: true });
@@ -389,14 +790,12 @@ async function hostLan() {
   }
   const ips = lanIPs();
   setScreen(new Message('Hosting on your network', [
-    'Your table is live on this computer!',
-    '',
-    `Friends on the same Wi-Fi run:`,
-    `  ${SHARE_CMD} lan ${ips[0] || 'YOUR-IP'}`,
-    ips.length > 1 ? `  (other addresses: ${ips.slice(1).join(', ')})` : '',
-    '',
+    'Your table is live on this computer!', '',
+    'Friends on the same Wi-Fi run:',
+    [`  ${SHARE_CMD} lan ${ips[0] || 'YOUR-IP'}`, T.cyan, true],
+    ips.length > 1 ? `  (other addresses: ${ips.slice(1).join(', ')})` : '', '',
     'Then they enter the room code shown on your table.',
-  ].filter(l => l !== null), () => startOnline('ws://localhost:7777', null)));
+  ], () => startOnline('ws://localhost:7777', null)));
 }
 
 function joinPrompt(url, back) {
@@ -409,23 +808,35 @@ function onlineMenu() {
     { label: 'Create a private table', hint: 'Get a room code to share with friends', action: () => startOnline(url, null) },
     { label: 'Join with a room code', hint: 'Your friend sees the code on their table', action: () => joinPrompt(url, onlineMenu) },
     { label: 'Host on my Wi-Fi (LAN)', hint: 'No internet server needed: friends on your network connect to you', action: hostLan },
-    { label: 'Join a LAN game by IP', hint: 'Use the address shown on the host\'s screen', action: () => setScreen(new Prompt('Host IP address (e.g. 192.168.1.20)', '', ip => joinPrompt(config.serverUrl(cfg, ip), onlineMenu), onlineMenu, { title: 'LAN game', spaces: false })) },
+    { label: 'Join a LAN game by IP', hint: "Use the address shown on the host's screen", action: () => setScreen(new Prompt('Host IP address (e.g. 192.168.1.20)', '', ip => joinPrompt(config.serverUrl(cfg, ip), onlineMenu), onlineMenu, { title: 'LAN game', spaces: false })) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, footer: `server: ${url}` }));
 }
 
 function mainMenu() {
   setScreen(new Menu(null, [
-    { label: '♠  Play solo vs bots', hint: `${cfg.bots} bots · ${fmt(cfg.startingChips)} chips · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startSolo },
-    { label: '♥  Play online with friends', hint: 'Private tables with room codes', action: onlineMenu },
-    { label: '♦  Settings', hint: 'Name, bots, chips, blinds, odds meter', action: () => setScreen(new Settings(mainMenu)) },
-    { label: '♣  How to play', hint: 'Controls & hand rankings', action: () => setScreen(new Help(mainMenu)) },
+    { label: '♠  Career mode', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games from The Basement to the Billionaire\'s Yacht. Your bankroll is saved', action: careerMenu },
+    { label: '♥  Sit & Go tournament', right: () => `${profile.stats.sngWins} won`, hint: '6 players, rising blinds, top 3 get paid', action: sngMenu },
+    { label: '♦  Quick play', right: () => `${cfg.bots} bots`, hint: () => `Free chips, no pressure · ${fmt(cfg.startingChips)} chips · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
+    { label: '♣  Play online with friends', hint: 'Private tables with room codes, or your Wi-Fi', action: onlineMenu },
+    { label: '★  Stats & achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(mainMenu)) },
+    { label: '⚙  Settings', hint: 'Name, speed, sound, felt, card backs, deck colors…', action: () => setScreen(new Settings(mainMenu)) },
+    { label: '?  How to play', hint: 'Controls & hand rankings', action: () => setScreen(new Help(mainMenu)) },
     { label: '   Quit', action: quit },
   ], { back: quit }));
 }
 
+function askName(next) {
+  setScreen(new Prompt('What should the table call you?', cfg.name, v => {
+    cfg.name = v.replace(/[^\w .'\-]/g, '').slice(0, 14) || 'Player';
+    config.save(cfg);
+    next();
+  }, () => (cfg.name ? next() : quit()), { title: cfg.name ? 'Change your name' : 'Welcome to the table', max: 14, hint: 'Letters, numbers, spaces' }));
+}
+
 function quit() {
   if (lanServer) lanServer.close();
+  if (profile) profile.save();
   screen.leave();
   console.log('\n  Thanks for playing Mini Poker! ♠♥♦♣\n');
   process.exit(0);
@@ -444,8 +855,16 @@ function run(argv) {
     console.error('Mini Poker needs an interactive terminal. Run it directly in Terminal / iTerm / Windows Terminal.');
     process.exit(1);
   }
+  profile = new Profile();
+  T.applyTheme(cfg);
+  sound.init(cfg);
+  profile.onUnlock(e => {
+    if (e.type === 'achievement') { toast('ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`); sound.play('achievement', { minGap: 0 }); }
+    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title}`, T.cyan); setTimeout(() => sound.play('achievement', { minGap: 0 }), 600); }
+  });
   screen.enter();
-  process.on('uncaughtException', e => { screen.leave(); console.error(e); process.exit(1); });
+  process.on('uncaughtException', e => { screen.leave(); if (profile) profile.save(); console.error(e); process.exit(1); });
+  process.on('SIGTERM', quit);
   process.stdout.on('resize', () => screen.invalidate());
   process.stdin.on('data', buf => {
     for (const k of parseKeys(buf)) {
@@ -458,11 +877,16 @@ function run(argv) {
     const { w, h } = screen.size();
     const cv = new Canvas(w, h, T.bg);
     current.draw(cv);
+    drawToasts(cv);
     screen.draw(cv);
   }, 50);
 
+  if (profile.restored) setTimeout(() => toast('Welcome back', `$${fmt(profile.restored)} from your last table was returned to your bankroll`, T.green), 500);
+
   const go = () => {
-    if (cmd === 'solo') startSolo();
+    if (cmd === 'solo' || cmd === 'quick') startQuick();
+    else if (cmd === 'career') careerMenu();
+    else if (cmd === 'sng' || cmd === 'tournament') sngMenu();
     else if (cmd === 'join' && args[1]) startOnline(config.serverUrl(cfg, cliServer), args[1].toUpperCase());
     else if (cmd === 'join') joinPrompt(config.serverUrl(cfg, cliServer), mainMenu);
     else if (cmd === 'host' || cmd === 'create') startOnline(config.serverUrl(cfg, cliServer), null);
@@ -475,4 +899,4 @@ function run(argv) {
   if (!cfg.name) askName(go); else go();
 }
 
-module.exports = { run, _test: { Menu, GameScreen, Prompt, Settings, Help, setCfg: c => { cfg = c; } } };
+module.exports = { run, _test: { Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; }, setProfile: p => { profile = p; } } };

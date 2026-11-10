@@ -1,38 +1,48 @@
 # ♠♥ Mini Poker ♦♣
 
-**No-Limit Texas Hold'em in your terminal.** Play solo against bots with distinct personalities, or play online with friends using a room code.
+**The ultimate Texas Hold'em in your terminal.** Build a career from The Basement to the Billionaire's Yacht, grind Sit & Go tournaments, unlock achievements, or play your friends online with a room code.
 
 ```
-npx github:Clujkeebs/mini-poker
+npx mini-poker
 ```
 
-That's it. You only need [Node.js](https://nodejs.org) 18 or newer. There's nothing else to install or clone.
+You only need [Node.js](https://nodejs.org) 18 or newer. There's nothing else to install.
 
 ---
 
+## Game modes
+
+| Mode | What it is |
+|---|---|
+| **Career** | Cash games at 5 venues with rising stakes. Your bankroll, stats and level are saved between sessions. |
+| **Sit & Go** | 6-player tournaments where blinds rise every few hands and the top 3 get paid. Includes a free Turbo Freeroll. |
+| **Quick Play** | Free chips with your own table settings (bots, stack, blinds). |
+| **Online** | Private tables with 4-letter room codes, chat, reconnect, and bots to fill seats. |
+| **LAN** | Host on your Wi-Fi with no internet server needed. |
+
 ## Features
 
-- **Full No-Limit Hold'em rules**: blinds, min-raises, side pots, split pots, all-in runouts, and the correct heads-up button order
-- **Truecolor table**: a felt with a radial gradient, a padded rail, playing cards with drop shadows, colored chip stacks by denomination, and card flip and deal animations
-- **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro. They decide using Monte-Carlo equity, pot odds, and some bluffing
-- **TV-style all-in equity**: when players are all in, their cards flip face up and each player's live win % updates street by street
-- **Win-odds meter** (press `O`): your real-time chance of winning against the remaining players
-- **Online play**: private tables with 4-letter room codes, chat, auto-reconnect, a turn timer, and bots to fill empty seats
-- **LAN mode**: host on your own Wi-Fi with no server needed
-- Adapts to your terminal: a compact layout at 80×24, and a full layout at 96×32 and above
+- **Full No-Limit Hold'em rules**: side pots, split pots, min-raises, all-in runouts, and the correct heads-up order
+- **Detailed cards**: rounded corners, pip layouts like real cards, illustrated face cards, extra-large cards for your own hand on big terminals, and 6 card-back designs with an animated sheen
+- **Animated table**: cards deal from the deck, the flop flips, and chips slide into the pot and over to the winner
+- **6 felt colors** and an optional **4-color deck**
+- **Synthesized sound effects**: chip clicks, card flicks, a shuffle, knocks, a win fanfare, and an all-in rumble. Volume is adjustable
+- **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
+- **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
+- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **32 achievements**
+- **TV-style all-in equity**, plus a live **win-odds meter** (`O`)
+- Saves are crash-safe: if the game quits mid-session, chips you had on the table go back to your bankroll
+- Works at 80×24 and scales up for bigger terminals
 
 ## Playing with friends
 
 | You want to… | Command |
 |---|---|
-| Open the menu | `npx github:Clujkeebs/mini-poker` |
-| Play solo right now | `npx github:Clujkeebs/mini-poker solo` |
-| Create an online table | `npx github:Clujkeebs/mini-poker host` |
-| Join a friend's table | `npx github:Clujkeebs/mini-poker join K7QX` |
-| Host on your Wi-Fi | `npx github:Clujkeebs/mini-poker lan` |
-| Join a Wi-Fi game | `npx github:Clujkeebs/mini-poker lan 192.168.1.20` |
-
-The host sees a **room code** on the table. Friends join with it. The host presses `B` to add bots and `S` to start.
+| Open the menu | `npx mini-poker` |
+| Create an online table | `npx mini-poker host` |
+| Join a friend's table | `npx mini-poker join K7QX` |
+| Host on your Wi-Fi | `npx mini-poker lan` |
+| Join a Wi-Fi game | `npx mini-poker lan 192.168.1.20` |
 
 ## Controls
 
@@ -42,29 +52,17 @@ The host sees a **room code** on the table. Friends join with it. The host press
 | `C` / `Space` | Check / Call |
 | `R` | Bet / Raise: `←→` ±1 BB, `↑↓` ±5 BB, `1` ½ pot, `2` ¾ pot, `3` pot, `4` max, `Enter` to confirm |
 | `A` | All-in (confirm with `Enter`) |
-| `O` | Toggle the win-odds meter |
+| `Esc` | Pause menu: speed, sound, settings, leave the table |
+| `H` | Hand log |
+| `O` | Win-odds meter |
 | `T` | Chat (online) |
-| `B` | Rebuy when busted |
-| `Q` | Leave the table |
+| `B` | Rebuy |
 
 ## Running your own server
 
 ```
-npx github:Clujkeebs/mini-poker server            # listens on PORT or 7777
-npx github:Clujkeebs/mini-poker --server ws://your-host:7777
+npx mini-poker server          # listens on $PORT or 7777
+npx mini-poker --server ws://your-host:7777
 ```
 
-The server is a single small Node process with a WebSocket and a `/health` endpoint. It deploys as-is to Railway, Render, Fly.io, or any VPS (`npm start -- server`, or `node bin/mini-poker.js server`).
-
-## Development
-
-```
-git clone https://github.com/Clujkeebs/mini-poker && cd mini-poker
-npm install
-npm start        # menu
-npm test         # engine + evaluator tests
-```
-
-Settings and your name are saved in `~/.mini-poker.json`.
-
-MIT licensed.
+Saves live in `~/.mini-poker/`. MIT licensed.

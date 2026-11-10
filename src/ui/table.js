@@ -75,7 +75,7 @@ function drawTable(cv, L) {
   const wy = Math.round(L.cy + 6);
   const wm = L.big ? 'T E X A S   H O L D \' E M' : "TEXAS HOLD'EM";
   const len = wm.length, x0 = Math.round(L.cx - len / 2);
-  for (let i = 0; i < len; i++) { const b = cv.getBg(x0 + i, wy); cv.set(x0 + i, wy, wm[i], mix(b, [150, 220, 170], 0.28), b); }
+  for (let i = 0; i < len; i++) { const b = cv.getBg(x0 + i, wy); cv.set(x0 + i, wy, wm[i], mix(b, T.feltText, 0.28), b); }
 }
 
 function seatPos(L, disp) {
@@ -92,6 +92,18 @@ function drawChips(cv, x, y, amount, center = false) {
   for (const c of cols) { cv.set(sx++, y, '●', c, null, true); }
   sx++;
   cv.text(sx, y, label, T.white, null, true);
+}
+
+function betPos(L, disp, pos, py, sh, top, by, ch) {
+  const t = L.big ? 0.42 : 0.38;
+  const x = pos.x + (L.cx - pos.x) * t;
+  let y = pos.y + (L.cy - pos.y) * t;
+  if (disp === 0) y = Math.min(y, py - 2);
+  else if (top) y = Math.max(y, py + sh + (L.big ? 5 : 1));
+  else y = Math.min(y, py - (L.big ? 6 : 2));
+  if (!L.big && (disp === 1 || disp === 5)) y = Math.max(y, by + ch + 1);
+  if (!L.big && (disp === 2 || disp === 4)) y = Math.min(y, by - 1);
+  return { x, y: Math.round(y) };
 }
 
 function actionLabel(last) {
@@ -195,6 +207,10 @@ function render(view, ui, W, H) {
   }
 
   // ---- seats ----
+  const anchors = {};
+  const nIn = view.seats.filter(x => x && x.inHand).length || 1;
+  const stagger = 75;
+  const flight = T.animations ? 160 : 0;
   for (let seat = 0; seat < 6; seat++) {
     const s = view.seats[seat];
     const disp = (seat - base + 6) % 6;
@@ -251,7 +267,12 @@ function render(view, ui, W, H) {
     if (s.inHand && s.hole.length && !(s.folded)) {
       const dealT = ui.dealStart ? now - ui.dealStart : 9999;
       const order = (seat - view.dealer + 6) % 6;
-      const showN = s.hole.filter((_, k) => dealT > (k * 6 + order) * 70).length;
+      const landAt = k => (k * nIn + order) * stagger + flight;
+      const showN = s.hole.filter((_, k) => dealT > landAt(k)).length;
+      for (let k = showN; k < s.hole.length; k++) {
+        const t = (dealT - (landAt(k) - flight)) / Math.max(1, flight);
+        if (t >= 0 && t < 1) { const p = { x: L.cx + (pos.x - L.cx) * t, y: L.cy + (py - L.cy) * t }; drawCard(cv, Math.round(p.x - 1), Math.round(p.y), null, 'sm'); }
+      }
       const handEv = res && res.evals && res.evals[seat];
       if (L.big && !isYou) {
         const cx0 = Math.round(pos.x - 5.5);
@@ -281,16 +302,45 @@ function render(view, ui, W, H) {
       }
     }
     // bet chips toward the center
-    if (s.bet > 0) {
-      const t = L.big ? 0.42 : 0.38;
-      let bx2 = pos.x + (L.cx - pos.x) * t, by2 = pos.y + (L.cy - pos.y) * t;
-      if (disp === 0) by2 = Math.min(by2, py - 2);
-      else if (top) by2 = Math.max(by2, py + sh + (L.big ? 5 : 1));
-      else by2 = Math.min(by2, py - (L.big ? 6 : 2));
-      if (!L.big && (disp === 1 || disp === 5)) by2 = Math.max(by2, by + ch + 1);
-      if (!L.big && (disp === 2 || disp === 4)) by2 = Math.min(by2, by - 1);
-      drawChips(cv, bx2, Math.round(by2), s.bet, true);
+    const bp = betPos(L, disp, pos, py, sh, top, by, ch);
+    anchors[seat] = { seat: { x: pos.x, y: py + 1 }, bet: bp };
+    if (s.bet > 0) drawChips(cv, bp.x, bp.y, s.bet, true);
+  }
+
+  // ---- flying chips: bets swept into the pot, pot pushed to the winner ----
+  const potPos = { x: L.cx, y: potY };
+  const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  if (ui.collect && T.animations) {
+    const t = (now - ui.collect.at) / 380;
+    if (t >= 0 && t < 1) for (const b of ui.collect.bets) {
+      const a = anchors[b.seat];
+      if (!a) continue;
+      const p = lerp(a.bet, potPos, ease(t));
+      drawChips(cv, p.x, Math.round(p.y), b.amount, true);
     }
+  }
+  if (ui.payout && T.animations) {
+    const t = (now - ui.payout.at) / 650;
+    if (t >= 0 && t < 1) for (const w of ui.payout.winners) {
+      const a = anchors[w.seat];
+      if (!a) continue;
+      const p = lerp(potPos, a.seat, ease(t));
+      drawChips(cv, p.x, Math.round(p.y), w.amount, true);
+    }
+  }
+
+  // ---- HUD: table name / tournament level ----
+  if (view.tournament) {
+    const t = view.tournament;
+    const flash = t.levelUpAt && now - t.levelUpAt < 4000 && Math.floor(now / 300) % 2;
+    cv.text(1, 0, ` LEVEL ${t.level} `, [10, 10, 10], flash ? T.orange : T.gold, true);
+    cv.text(10 + String(t.level).length, 0, ` ${fmt(t.sb)}/${fmt(t.bb)}`, T.white, null, true);
+    cv.text(1, 1, `next ${fmt(t.next[0])}/${fmt(t.next[1])} in ${t.handsLeft}`, T.gray);
+    cv.text(1, 2, `${t.alive}/${t.entrants} players left`, T.gray);
+  } else if (ui.tableName) {
+    cv.text(1, 0, ui.tableName, T.feltText, null, true);
+    cv.text(1, 1, `blinds ${fmt(view.sb)}/${fmt(view.bb)}`, T.gray);
   }
 
   drawPanel(cv, L, view, ui, res, isHi, highlight, equities);
@@ -314,20 +364,24 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
 
   const you = view.you;
   const me = you >= 0 ? view.seats[you] : null;
-  const hx = 2, hy = y0 + 2;
+  const hsz = L.big ? 'xl' : 'lg';
+  const [hw] = SIZES[hsz];
+  const hx = 2, hy = y0 + (L.big ? 1 : 2);
   if (me && me.inHand && me.hole.length === 2 && me.hole[0]) {
     const dealT = ui.dealStart ? Date.now() - ui.dealStart : 9999;
     const order = (you - view.dealer + 6) % 6;
+    const nIn = view.seats.filter(x => x && x.inHand).length || 1;
     me.hole.forEach((c, k) => {
-      if (dealT < (k * 6 + order) * 70) return;
-      drawCard(cv, hx + k * 8, hy, c, 'lg', { dim: me.folded || (res && res.showdown && highlight.length && !isHi(c)), glow: res && res.showdown && isHi(c) });
+      const land = (k * nIn + order) * 75 + (T.animations ? 160 : 0);
+      if (dealT < land) return;
+      const fresh = T.animations && dealT < land + 220;
+      drawCard(cv, hx + k * (hw + 1), hy, c, hsz, { frame: fresh ? (dealT < land + 110 ? 'back' : 'half') : undefined, dim: me.folded || (res && res.showdown && highlight.length && !isHi(c)), glow: res && res.showdown && isHi(c) });
     });
   } else {
-    cv.fill(hx, hy, 15, 5, null);
-    drawSlot(cv, hx, hy, 'lg'); drawSlot(cv, hx + 8, hy, 'lg');
+    drawSlot(cv, hx, hy, hsz); drawSlot(cv, hx + hw + 1, hy, hsz);
   }
   // info column
-  const ix = 20;
+  const ix = hx + hw * 2 + 4;
   const pan = [16, 19, 34];
   if (me) {
     let hn = '';
@@ -335,7 +389,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     if (me.folded && me.inHand) hn = 'Folded';
     cv.text(ix, y0 + 1, me.name, T.cyan, null, true);
     cv.text(ix + me.name.length + 2, y0 + 1, '$' + fmt(me.chips), T.gold, null, true);
-    if (hn) cv.text(ix, y0 + 2, hn, me.folded ? T.gray : [255, 236, 170], null, true);
+    if (hn && (ui.handHints !== false || me.folded)) cv.text(ix, y0 + 2, hn, me.folded ? T.gray : [255, 236, 170], null, true);
     if (ui.showOdds && me.hole[0] && !me.folded && view.status !== 'waiting') {
       const opp = view.seats.filter((s, i) => s && i !== you && s.inHand && !s.folded).length;
       if (opp > 0) {
@@ -412,11 +466,18 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     else if (view.status === 'waiting') msg = ui.waitingText ? '' : 'Waiting…';
     if (me && me.chips === 0 && !me.inHand) { msg = 'You are busted!'; col = T.red; }
     cv.text(ax, y0 + 2, msg.slice(0, W - ax - 1), col, null, true);
-    if (me && me.chips === 0 && (!me.inHand || view.status === 'hand_done')) button(cv, ax, y0 + 4, 'B', `Rebuy ${fmt(view.startingChips || 0)}`, T.green);
+    if (view.heroOut && view.foldMode !== 'watch' && view.status !== 'hand_done' && view.status !== 'waiting' && me && me.inHand) {
+      cv.text(ax, y0 + 2, (view.foldMode === 'skip' ? '»» Skipping to the end of the hand' : '»» Fast-forwarding').padEnd(W - ax - 1).slice(0, W - ax - 1), T.cyan, null, true);
+    }
+    if (view.awaitingDeal) {
+      cv.text(ax, y0 + 2, ''.padEnd(W - ax - 1), null, null);
+      button(cv, ax, y0 + 3, 'Space', 'Deal next hand', T.gold);
+    }
+    if (me && me.chips === 0 && (!me.inHand || view.status === 'hand_done') && !view.tournament) button(cv, ax, y0 + 5, 'B', ui.rebuyLabel || `Rebuy ${fmt(view.startingChips || 0)}`, T.green);
     else if (ui.preAction) cv.text(ax, y0 + 4, `Pre-selected: ${ui.preAction}`, T.cyan);
   }
   // help line
-  const help = ui.help || 'Q quit · O odds' + (ui.online ? ' · T chat' : '');
+  const help = ui.help || 'Esc menu · O odds · H log' + (ui.online ? ' · T chat' : '');
   cv.text(W - help.length - 1, L.H - 1, help, T.dim);
 }
 

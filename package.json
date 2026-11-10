@@ -1,6 +1,6 @@
 {
   "name": "mini-poker",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Texas Hold'em in your terminal. Solo vs bots or online with friends.",
   "main": "bin/mini-poker.js",
   "bin": {
@@ -26,5 +26,17 @@
   "license": "MIT",
   "dependencies": {
     "ws": "^8.22.2"
-  }
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Clujkeebs/mini-poker.git"
+  },
+  "homepage": "https://github.com/Clujkeebs/mini-poker#readme",
+  "author": "Clujkeebs"
 }

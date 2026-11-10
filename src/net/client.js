@@ -43,17 +43,26 @@ class OnlineConnection extends EventEmitter {
 
 // Local solo connection: same interface, wraps a Table in-process.
 class SoloConnection extends EventEmitter {
-  constructor({ name, bots, startingChips, smallBlind }) {
+  constructor(o) {
     super();
     const { Table } = require('../game/table');
-    this.table = new Table({ smallBlind, bigBlind: smallBlind * 2, startingChips, actionTimeout: 0, targetBots: bots, autoRefillBots: true, nextHandDelay: 3500 });
-    this.id = this.table.addHuman(name, view => this.emit('view', view, null));
-    for (let i = 0; i < bots; i++) this.table.addBot();
+    this.table = new Table({
+      smallBlind: o.smallBlind, bigBlind: o.smallBlind * 2, startingChips: o.startingChips, actionTimeout: 0,
+      targetBots: o.bots, autoRefillBots: !o.tournament, nextHandDelay: 3500,
+      speed: o.speed || 1, foldMode: o.foldMode || 'watch', waitForKey: !!o.waitForKey,
+      tournament: o.tournament || null, botStyles: o.botStyles || null,
+    });
+    this.id = this.table.addHuman(o.name, view => this.emit('view', view, null));
+    this.table.opts.heroId = this.id;
+    for (let i = 0; i < o.bots; i++) this.table.addBot();
     setImmediate(() => this.table.start());
   }
+  setOptions(o) { Object.assign(this.table.opts, o); }
+  pause(flag) { this.table.paused = flag; }
   send(msg) {
     if (msg.t === 'act') this.table.act(this.id, msg.action);
     else if (msg.t === 'rebuy') this.table.rebuy(this.id);
+    else if (msg.t === 'deal') this.table.deal();
   }
   close() { this.table.stop(); }
 }

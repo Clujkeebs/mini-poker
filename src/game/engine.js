@@ -325,7 +325,7 @@ class Engine {
       dealer: this.dealer, sbSeat: this.sbSeat, bbSeat: this.bbSeat, toAct: this.status === 'betting' ? this.toAct : -1,
       pot: this.pot(), collected: this.collected(), currentBet: this.currentBet || 0, sb: this.sb, bb: this.bb,
       seats, you: viewerSeat, legal: viewerSeat >= 0 ? this.legal(viewerSeat) : null,
-      log: this.log.slice(-12),
+      log: this.log.slice(-40),
       result: r && {
         showdown: r.showdown, winnings: r.winnings, winnerSeats: r.winnerSeats, at: r.at,
         pots: r.pots,

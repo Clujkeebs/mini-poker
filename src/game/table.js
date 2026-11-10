@@ -7,7 +7,15 @@ let nextId = 1;
 
 class Table {
   constructor(opts = {}) {
-    this.opts = Object.assign({ smallBlind: 10, bigBlind: 20, startingChips: 2000, actionTimeout: 30000, autoRefillBots: true, nextHandDelay: 5000 }, opts);
+    this.opts = Object.assign({
+      smallBlind: 10, bigBlind: 20, startingChips: 2000, actionTimeout: 30000, autoRefillBots: true, nextHandDelay: 5000,
+      speed: 1, heroId: null, foldMode: 'watch', waitForKey: false, tournament: null, botStyles: null,
+    }, opts);
+    this.awaitingDeal = false;
+    this.finished = null;
+    this.places = [];
+    this.handsPlayed = 0;
+    this.level = 0;
     this.engine = new Engine({ smallBlind: this.opts.smallBlind, bigBlind: this.opts.bigBlind });
     this.players = new Map(); // id -> { id, name, seat, isBot, style, send(view) }
     this.timers = new Set();
@@ -38,7 +46,8 @@ class Table {
     const id = 'b' + nextId++;
     const seat = this.engine.addPlayer({ id, name: b.name, chips: this.opts.startingChips, isBot: true });
     if (seat < 0) return null;
-    this.players.set(id, { id, name: b.name, seat, isBot: true, style: style || b.style });
+    const styles = this.opts.botStyles;
+    this.players.set(id, { id, name: b.name, seat, isBot: true, style: style || (styles ? styles[Math.floor(Math.random() * styles.length)] : b.style) });
     this.broadcast();
     return id;
   }
@@ -92,9 +101,38 @@ class Table {
   }
 
   _later(fn, ms) {
-    const t = setTimeout(() => { this.timers.delete(t); if (this.running) fn(); }, ms);
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      if (!this.running) return;
+      if (this.paused) { this._later(fn, 150); return; }
+      fn();
+    }, ms);
     this.timers.add(t);
     return t;
+  }
+
+  heroOut() {
+    if (!this.opts.heroId) return false;
+    const p = this.players.get(this.opts.heroId);
+    const s = p && this.engine.seats[p.seat];
+    return !s || !s.inHand || s.folded;
+  }
+
+  // Scale a delay by game speed and the fold fast-forward setting.
+  _d(ms, kind = 'action') {
+    let f = this.opts.speed || 1;
+    if (this.heroOut() && this.engine.status !== 'waiting') {
+      const m = this.opts.foldMode;
+      if (m === 'fast') f *= kind === 'handEnd' ? 0.6 : 0.18;
+      else if (m === 'skip') f *= kind === 'handEnd' ? 0.45 : 0;
+    }
+    return Math.round(ms * f);
+  }
+
+  deal() {
+    if (!this.awaitingDeal) return;
+    this.awaitingDeal = false;
+    this._newHand();
   }
 
   _clearTimers() { for (const t of this.timers) clearTimeout(t); this.timers.clear(); }
@@ -115,15 +153,37 @@ class Table {
 
   _newHand() {
     const e = this.engine;
+    const T = this.opts.tournament;
+    if (this.finished) return;
+    if (T) {
+      // record eliminations (smaller stack at start of hand busts first = worse place)
+      const busted = [...this.players.values()].filter(p => { const s = e.seats[p.seat]; return s && s.chips === 0 && !p.out; });
+      const alive = [...this.players.values()].filter(p => { const s = e.seats[p.seat]; return s && s.chips > 0; });
+      busted.sort((a, b) => (e.seats[a.seat].startStack || 0) - (e.seats[b.seat].startStack || 0));
+      let place = alive.length + busted.length;
+      for (const p of busted) {
+        p.out = true; p.place = place--;
+        this.places.push({ name: p.name, place: p.place, id: p.id });
+        this._say(`${p.name} is eliminated in ${ordinal(p.place)} place`);
+        if (p.isBot) { e.seats[p.seat] = null; this.players.delete(p.id); }
+      }
+      const hero = this.opts.heroId && this.players.get(this.opts.heroId);
+      if (hero && hero.out) { this._finish(hero.place); return; }
+      if (alive.length <= 1) { this._finish(1); return; }
+      const lvl = Math.min(T.levels.length - 1, Math.floor(this.handsPlayed / T.handsPerLevel));
+      const [sb, bb] = T.levels[lvl];
+      if (sb !== e.sb) { e.sb = sb; e.bb = bb; this._say(`Blinds up! Level ${lvl + 1}: ${sb}/${bb}`); this.levelUpAt = Date.now(); }
+      this.level = lvl;
+    }
     // drop busted bots and refill
     for (const p of [...this.players.values()]) {
       const s = e.seats[p.seat];
-      if (p.isBot && s && s.chips === 0) {
+      if (!T && p.isBot && s && s.chips === 0) {
         this._say(`${p.name} busts out and leaves`);
         e.seats[p.seat] = null; this.players.delete(p.id);
       }
     }
-    if (this.opts.autoRefillBots && this.opts.targetBots) {
+    if (!T && this.opts.autoRefillBots && this.opts.targetBots) {
       const botsNow = [...this.players.values()].filter(p => p.isBot).length;
       for (let k = botsNow; k < this.opts.targetBots && this.seatCount() < MAX_SEATS; k++) {
         const id = this.addBot();
@@ -132,9 +192,20 @@ class Table {
     }
     // sync seat indices (engine seats may have been cleared for leavers)
     for (const p of [...this.players.values()]) if (!e.seats[p.seat] || e.seats[p.seat].id !== p.id) this.players.delete(p.id);
+    for (const st of e.seats) if (st) st.startStack = st.chips;
     if (!e.startHand()) { this.broadcast(); return; }
+    this.handsPlayed = (this.handsPlayed || 0) + 1;
     this.broadcast();
     this._step();
+  }
+
+  _finish(place) {
+    const total = this.places.length + 1;
+    this.finished = { place, of: Math.max(total, place), at: Date.now() };
+    if (place === 1) this._say('Tournament over: we have a champion!');
+    this.broadcast();
+    this.stop();
+    this.running = false;
   }
 
   _step() {
@@ -153,7 +224,7 @@ class Table {
           e.act(seat, a);
           this.broadcast();
           this._step();
-        }, bot.thinkTime(view));
+        }, this._d(bot.thinkTime(view)));
       } else {
         const s = e.seats[seat];
         const timeout = s.disconnected ? 1500 : this.opts.actionTimeout;
@@ -172,12 +243,14 @@ class Table {
       }
     } else if (e.status === 'street_done') {
       this.broadcast();
-      const delay = e.revealAll ? 1800 : 900;
+      const delay = this._d(e.revealAll ? 2000 : 1100, 'street');
       this._later(() => { e.advance(); this.broadcast(); this._step(); }, delay);
     } else if (e.status === 'hand_done') {
       this.broadcast();
-      const delay = this.opts.nextHandDelay + (e.result && e.result.showdown ? 1500 : 0);
-      this._schedule(() => this._newHand(), delay);
+      const delay = this._d(this.opts.nextHandDelay + (e.result && e.result.showdown ? 2000 : 0), 'handEnd');
+      if (this.opts.waitForKey) {
+        this._later(() => { this.awaitingDeal = true; this.broadcast(); }, Math.min(delay, 1200));
+      } else this._schedule(() => this._newHand(), delay);
     } else {
       this.broadcast();
       this._kick();
@@ -222,6 +295,21 @@ class Table {
     v.now = Date.now();
     v.startingChips = this.opts.startingChips;
     v.running = this.running;
+    v.awaitingDeal = this.awaitingDeal;
+    v.finished = this.finished;
+    v.heroOut = this.heroOut();
+    v.foldMode = this.opts.foldMode;
+    if (this.opts.tournament) {
+      const T = this.opts.tournament;
+      const lvl = this.level || 0;
+      const next = T.levels[Math.min(T.levels.length - 1, lvl + 1)];
+      v.tournament = {
+        level: lvl + 1, sb: this.engine.sb, bb: this.engine.bb, next,
+        handsLeft: T.handsPerLevel - ((this.handsPlayed || 1) - 1) % T.handsPerLevel,
+        alive: this.engine.seats.filter(st => st && st.chips > 0).length,
+        entrants: T.entrants, levelUpAt: this.levelUpAt || 0,
+      };
+    }
     v.seats.forEach((s, i) => { if (s) { const pl = this._playerAt(i); s.style = pl && pl.isBot ? bot.PERSONALITIES[pl.style].label : null; } });
     return v;
   }
@@ -232,4 +320,6 @@ class Table {
   }
 }
 
-module.exports = { Table };
+function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+module.exports = { Table, ordinal };
