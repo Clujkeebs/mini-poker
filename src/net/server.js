@@ -1,0 +1,206 @@
+'use strict';
+const http = require('http');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const { Table } = require('../game/table');
+const { MAX_SEATS } = require('../game/engine');
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PROTOCOL = 1;
+
+function makeCode(rooms) {
+  for (;;) {
+    let c = '';
+    for (let i = 0; i < 4; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
+    if (!rooms.has(c)) return c;
+  }
+}
+
+function cleanName(n) {
+  return String(n || 'Player').replace(/[^\w .'\-]/g, '').trim().slice(0, 14) || 'Player';
+}
+
+function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
+  const log = (...a) => { if (!quiet) console.log(new Date().toISOString(), ...a); };
+  const rooms = new Map();
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/health' || req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end(`mini-poker server OK · ${rooms.size} room(s)\nPlay: npx github:Clujkeebs/mini-poker\n`);
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+
+  function lobbyInfo(room, pid) {
+    return {
+      code: room.code, started: room.started, isHost: room.hostId === pid,
+      hostName: room.table.players.get(room.hostId) ? room.table.players.get(room.hostId).name : '',
+      seated: room.table.seatCount(), max: MAX_SEATS,
+    };
+  }
+
+  function createRoom(settings = {}) {
+    const code = makeCode(rooms);
+    const sb = Math.max(1, Math.min(1000, Math.floor(settings.smallBlind || 10)));
+    const table = new Table({
+      smallBlind: sb, bigBlind: sb * 2,
+      startingChips: Math.max(sb * 20, Math.min(1e6, Math.floor(settings.startingChips || 2000))),
+      actionTimeout: 30000, nextHandDelay: 4500, autoRefillBots: false,
+    });
+    const room = { code, table, started: false, hostId: null, sockets: new Map(), tokens: new Map(), dropTimers: new Map(), emptySince: null };
+    rooms.set(code, room);
+    log('room created', code);
+    return room;
+  }
+
+  function sendTo(room, pid, msg) {
+    const ws = room.sockets.get(pid);
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+  }
+
+  function attachSend(room, pid) {
+    const p = room.table.players.get(pid);
+    if (p) p.send = view => sendTo(room, pid, { t: 'view', view, lobby: lobbyInfo(room, pid) });
+  }
+
+  function pickNewHost(room) {
+    const next = [...room.sockets.keys()].find(id => room.table.players.has(id));
+    room.hostId = next || null;
+    if (next) room.table.setChat('Dealer', `${room.table.players.get(next).name} is now the host`);
+  }
+
+  wss.on('connection', (ws, req) => {
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    let room = null, pid = null;
+    const err = msg => ws.send(JSON.stringify({ t: 'error', msg }));
+
+    ws.on('message', raw => {
+      let m;
+      try { m = JSON.parse(raw); } catch { return; }
+      if (!m || typeof m.t !== 'string') return;
+
+      if (m.t === 'hello') {
+        if (room) return;
+        const name = cleanName(m.name);
+        let r;
+        if (m.room) {
+          r = rooms.get(String(m.room).toUpperCase().trim());
+          if (!r) return err(`Room ${String(m.room).toUpperCase()} not found`);
+        } else r = createRoom(m.settings);
+        // reconnect with token
+        if (m.token && r.tokens.has(m.token) && r.table.players.has(r.tokens.get(m.token))) {
+          pid = r.tokens.get(m.token);
+          const old = r.sockets.get(pid);
+          if (old && old !== ws) { try { old.close(); } catch {} }
+          clearTimeout(r.dropTimers.get(pid)); r.dropTimers.delete(pid);
+        } else {
+          if (r.table.seatCount() >= MAX_SEATS) {
+            // make room by removing a bot
+            const b = [...r.table.players.values()].find(p => p.isBot);
+            if (b) r.table.remove(b.id); else return err('Room is full (6 players)');
+          }
+          let nm = name;
+          const names = new Set([...r.table.players.values()].map(p => p.name.toLowerCase()));
+          for (let k = 2; names.has(nm.toLowerCase()); k++) nm = `${name.slice(0, 12)}${k}`;
+          pid = r.table.addHuman(nm, null);
+          if (!pid) return err('Could not take a seat');
+        }
+        room = r;
+        room.sockets.set(pid, ws);
+        room.emptySince = null;
+        const token = m.token && room.tokens.get(m.token) === pid ? m.token : crypto.randomBytes(12).toString('hex');
+        room.tokens.set(token, pid);
+        if (!room.hostId || !room.table.players.has(room.hostId)) room.hostId = pid;
+        attachSend(room, pid);
+        ws.send(JSON.stringify({ t: 'joined', code: room.code, token, protocol: PROTOCOL }));
+        room.table.setDisconnected(pid, false);
+        room.table.broadcast();
+        log(`${room.code}: ${room.table.players.get(pid).name} joined (${room.sockets.size} online)`);
+        return;
+      }
+      if (!room || !room.table.players.has(pid)) return;
+      const t = room.table;
+      const isHost = room.hostId === pid;
+      switch (m.t) {
+        case 'act': {
+          const res = t.act(pid, m.action || {});
+          if (!res.ok) err(res.error);
+          break;
+        }
+        case 'chat': {
+          const text = String(m.text || '').replace(/[\x00-\x1f]/g, '').slice(0, 100).trim();
+          if (text) t.setChat(t.players.get(pid).name, text);
+          break;
+        }
+        case 'start':
+          if (!isHost) return err('Only the host can start');
+          if (room.started) return;
+          if (t.seatCount() < 2) return err('Need at least 2 players (press B to add a bot)');
+          room.started = true;
+          t.setChat('Dealer', 'Shuffle up and deal!');
+          t.start();
+          break;
+        case 'addBot':
+          if (!isHost) return err('Only the host can add bots');
+          if (t.seatCount() >= MAX_SEATS) return err('Table is full');
+          t.addBot(); t._kick();
+          break;
+        case 'removeBot':
+          if (!isHost) return;
+          t.removeBot();
+          break;
+        case 'rebuy':
+          t.rebuy(pid);
+          break;
+        case 'ping':
+          ws.send(JSON.stringify({ t: 'pong', at: m.at }));
+          break;
+      }
+    });
+
+    ws.on('close', () => {
+      if (!room || !pid) return;
+      if (room.sockets.get(pid) !== ws) return; // replaced by a reconnect
+      room.sockets.delete(pid);
+      const p = room.table.players.get(pid);
+      if (p) log(`${room.code}: ${p.name} disconnected`);
+      room.table.setDisconnected(pid, true);
+      const r = room, id = pid;
+      r.dropTimers.set(id, setTimeout(() => {
+        r.dropTimers.delete(id);
+        if (!r.sockets.has(id) && r.table.players.has(id)) {
+          r.table.setChat('Dealer', `${r.table.players.get(id).name} left the table`);
+          r.table.remove(id);
+        }
+      }, r.started ? 90000 : 15000));
+      if (r.hostId === id) pickNewHost(r);
+      if (r.sockets.size === 0) r.emptySince = Date.now();
+    });
+  });
+
+  const sweeper = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.isAlive) { ws.terminate(); continue; }
+      ws.isAlive = false; ws.ping();
+    }
+    for (const [code, r] of rooms) {
+      if (r.sockets.size === 0 && r.emptySince && Date.now() - r.emptySince > 5 * 60000) {
+        r.table.stop(); rooms.delete(code); log('room closed', code);
+      }
+    }
+  }, 25000);
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      log(`mini-poker server listening on ${host}:${server.address().port}`);
+      resolve({ server, wss, rooms, port: server.address().port, close: () => { clearInterval(sweeper); for (const r of rooms.values()) r.table.stop(); wss.close(); server.close(); } });
+    });
+  });
+}
+
+module.exports = { startServer, PROTOCOL };

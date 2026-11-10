@@ -1,0 +1,30 @@
+{
+  "name": "mini-poker",
+  "version": "1.0.0",
+  "description": "Texas Hold'em in your terminal. Solo vs bots or online with friends.",
+  "main": "bin/mini-poker.js",
+  "bin": {
+    "mini-poker": "bin/mini-poker.js"
+  },
+  "scripts": {
+    "start": "node bin/mini-poker.js",
+    "solo": "node bin/mini-poker.js solo",
+    "server": "node bin/mini-poker.js server",
+    "test": "node test/run.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "poker",
+    "texas-holdem",
+    "terminal",
+    "cli",
+    "game",
+    "multiplayer"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.22.2"
+  }
+}

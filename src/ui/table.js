@@ -1,0 +1,423 @@
+'use strict';
+const T = require('./theme');
+const { Canvas, mix, shade, clamp } = require('./screen');
+const { drawCard, drawSlot, SIZES } = require('./cards');
+const { evaluate, handName, preflopName, equity, sameCard } = require('../game/cards');
+
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+const SEAT_ANGLES = [90, 148, 212, 270, 328, 32];
+
+function chipColors(amount) {
+  const D = [[5000, [255, 120, 30]], [1000, [240, 190, 50]], [500, [150, 90, 220]], [100, [35, 35, 40]], [25, [40, 170, 90]], [5, [210, 40, 50]], [1, [235, 235, 235]]];
+  const out = [];
+  let a = amount;
+  for (const [v, c] of D) { if (a >= v) { out.push(c); a %= v; } if (out.length >= 3) break; }
+  return out.length ? out : [D[6][1]];
+}
+
+function layout(W, H) {
+  const big = W >= 96 && H >= 32;
+  const panelH = 8;
+  const tH = H - panelH;
+  return {
+    big, W, H, tH, panelH,
+    cx: W / 2, cy: tH / 2,
+    rx: W / 2 - 1, ry: tH / 2 - 0.3,
+    boardSize: big ? 'lg' : 'md',
+    seatW: big ? 22 : 18,
+  };
+}
+
+// superellipse distance (stadium-shaped table)
+function sd(dx, dy, n = 2.6) { return Math.pow(Math.pow(Math.abs(dx), n) + Math.pow(Math.abs(dy), n), 1 / n); }
+
+function drawBackground(cv, L) {
+  for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) {
+    const vx = (x - L.cx) / L.W, vy = (y - L.cy) / L.H;
+    const v = 1 - Math.min(1, Math.sqrt(vx * vx + vy * vy) * 1.3);
+    cv.set(x, y, ' ', null, mix([5, 6, 12], [22, 26, 46], v * 0.9));
+  }
+}
+
+function drawTable(cv, L) {
+  const railX = L.rx, railY = L.ry;
+  const feltX = railX - (L.big ? 4 : 3), feltY = railY - (L.big ? 2 : 1.6);
+  for (let y = 0; y < L.tH; y++) for (let x = 0; x < L.W; x++) {
+    const px = x + 0.5 - L.cx, py = y + 0.5 - L.cy;
+    const dr = sd(px / railX, py / railY);
+    if (dr > 1.0) {
+      // drop shadow under the rail
+      if (dr < 1.06 && py > 0) cv.set(x, y, null, null, shade(cv.getBg(x, y), 0.5));
+      continue;
+    }
+    const df = sd(px / feltX, py / feltY);
+    if (df <= 1) {
+      const n = (hash(x, y) - 0.5) * 4;
+      let c = mix(T.feltCenter, T.feltEdge, Math.pow(df, 2.2));
+      c = mix(c, [60, 170, 110], Math.max(0, -py / feltY) * 0.07);
+      // soft inner shadow cast by the rail
+      if (df > 0.93) c = shade(c, 1 - (df - 0.93) * 3);
+      cv.set(x, y, ' ', null, c.map(v => clamp(v + n, 0, 255)));
+    } else {
+      // padded rail: rim 0 = inner edge (touching felt), 1 = outer edge
+      const rim = clamp((1 - dr) > 0 ? (df - 1) / (df - 1 + (1 - dr) * (railX / feltX)) : 1, 0, 1);
+      const light = 0.85 + 0.3 * Math.max(0, -py / railY); // lit from above
+      let c = mix(T.railLight, T.railDark, Math.pow(Math.abs(rim - 0.4) / 0.6, 0.8));
+      c = shade(c, light);
+      if (rim < 0.18) c = mix(c, [30, 18, 10], 0.5); // wooden trim inside
+      const n = (hash(x + 99, y) - 0.5) * 3;
+      cv.set(x, y, ' ', null, c.map(v => clamp(v + n, 0, 255)));
+    }
+  }
+  // watermark
+  if (!L.big) return;
+  const wy = Math.round(L.cy + 6);
+  const wm = L.big ? 'T E X A S   H O L D \' E M' : "TEXAS HOLD'EM";
+  const len = wm.length, x0 = Math.round(L.cx - len / 2);
+  for (let i = 0; i < len; i++) { const b = cv.getBg(x0 + i, wy); cv.set(x0 + i, wy, wm[i], mix(b, [150, 220, 170], 0.28), b); }
+}
+
+function seatPos(L, disp) {
+  const a = SEAT_ANGLES[disp] * Math.PI / 180;
+  const k = L.big ? 0.93 : 0.95;
+  return { x: L.cx + Math.cos(a) * L.rx * k, y: L.cy + Math.sin(a) * L.ry * k, a };
+}
+
+function drawChips(cv, x, y, amount, center = false) {
+  const cols = chipColors(amount);
+  const label = fmt(amount);
+  const total = cols.length + 1 + label.length;
+  let sx = Math.round(center ? x - total / 2 : x);
+  for (const c of cols) { cv.set(sx++, y, '●', c, null, true); }
+  sx++;
+  cv.text(sx, y, label, T.white, null, true);
+}
+
+function actionLabel(last) {
+  if (!last) return null;
+  const amt = last.amount != null && last.type !== 'FOLD' && last.type !== 'CHECK' ? ' ' + fmt(last.amount) : '';
+  return { text: last.type + (last.type === 'SB' || last.type === 'BB' ? '' : amt), color: T.action[last.type] || T.white };
+}
+
+const eqCache = new Map();
+function cachedEquity(hands, board) {
+  const key = hands.map(h => h.map(c => c.r + '' + c.s).join('')).join('|') + '/' + board.map(c => c.r + '' + c.s).join('');
+  if (!eqCache.has(key)) {
+    if (eqCache.size > 50) eqCache.clear();
+    eqCache.set(key, equity(hands, board, 2500));
+  }
+  return eqCache.get(key);
+}
+
+function render(view, ui, W, H) {
+  const cv = new Canvas(W, H, T.bg);
+  const L = layout(W, H);
+  const now = Date.now();
+  drawBackground(cv, L);
+  drawTable(cv, L);
+  if (!view) { cv.center(Math.round(L.cy), 'Connecting…', T.gray); return cv; }
+
+  const you = view.you;
+  const base = you >= 0 ? you : 0;
+  const res = view.status === 'hand_done' ? view.result : null;
+  const winSet = new Set(res ? res.winnerSeats.map(Number) : []);
+  const highlight = [];
+  if (res && res.showdown) for (const w of winSet) { const e = res.evals[w]; if (e && e.best) highlight.push(...e.best); }
+  const isHi = c => highlight.some(h => sameCard(h, c));
+
+  // all-in equities (TV-style)
+  let equities = null;
+  const revealed = view.seats.map((s, i) => (s && s.inHand && !s.folded && s.hole.length === 2 && s.hole[0] ? i : -1)).filter(i => i >= 0);
+  const othersRevealed = revealed.filter(i => i !== you);
+  if (revealed.length >= 2 && othersRevealed.length >= 1 && view.board.length < 5 && view.status !== 'hand_done') {
+    const eq = cachedEquity(revealed.map(i => view.seats[i].hole), view.board);
+    equities = {};
+    revealed.forEach((i, k) => { equities[i] = eq[k]; });
+  }
+
+  // ---- board ----
+  const bs = L.boardSize;
+  const [cw, ch] = SIZES[bs];
+  const gap = 1;
+  const bw = cw * 5 + gap * 4;
+  const bx = Math.round(L.cx - bw / 2), by = Math.round(L.cy - ch / 2) + (L.big ? 0 : 0);
+  for (let i = 0; i < 5; i++) {
+    const x = bx + i * (cw + gap);
+    const c = view.board[i];
+    if (!c) { drawSlot(cv, x, by, bs); continue; }
+    const t0 = ui.boardReveal && ui.boardReveal[i];
+    let frame = 'face';
+    if (t0) {
+      const dt = now - t0;
+      if (dt < 0) { drawSlot(cv, x, by, bs); continue; }
+      frame = dt < 90 ? 'back' : dt < 150 ? 'half' : dt < 200 ? 'edge' : dt < 260 ? 'half' : 'face';
+      if (frame === 'half' && dt >= 200) { drawCard(cv, x, by, c, bs, { frame: 'half' }); continue; }
+      if (frame === 'half') { drawCard(cv, x, by, null, bs, { frame: 'half' }); continue; }
+    }
+    drawCard(cv, x, by, c, bs, { frame, glow: res && res.showdown && isHi(c), dim: res && res.showdown && highlight.length && !isHi(c) });
+  }
+
+  // ---- pot ----
+  const potY = by - 2;
+  const potAmt = view.status === 'hand_done' ? 0 : view.pot;
+  if (potAmt > 0) {
+    const label = `POT ${fmt(potAmt)}`;
+    const cols = chipColors(view.collected || potAmt);
+    const tw = label.length + cols.length + 1;
+    let sx = Math.round(L.cx - tw / 2);
+    for (const c of cols) cv.set(sx++, potY, '●', c, null, true);
+    cv.text(sx + 1, potY, label, T.gold, null, true);
+  }
+
+  // ---- dealer ticker ----
+  const tickY = by + ch + (L.big ? 1 : 1);
+  let ticker = '';
+  let tickColor = [210, 240, 220];
+  if (res) {
+    const pots = res.pots.filter(p => !p.uncalled);
+    const lines = pots.map(p => {
+      const names = p.winners.map(w => view.seats[w] ? (w === you ? 'You' : view.seats[w].name) : '?').join(' & ');
+      const ev = res.evals[p.winners[0]];
+      return `${names} ${p.winners.length === 1 && p.winners[0] === you ? 'win' : p.winners.length > 1 ? 'split' : 'wins'} ${fmt(p.amount)}${res.showdown && ev ? ' · ' + ev.name : ''}`;
+    });
+    ticker = lines.slice(0, 2).join('  │  ');
+    tickColor = T.gold;
+  } else if (view.status === 'waiting') {
+    ticker = ui.waitingText || 'Waiting for players…';
+  } else {
+    const last = [...view.log].reverse().find(l => l.kind !== 'chat');
+    if (last) ticker = last.msg;
+  }
+  if (ticker) {
+    if (ticker.length > L.W - 30) ticker = ticker.slice(0, L.W - 31) + '…';
+    cv.center(tickY, ticker, tickColor, null, !!res);
+  }
+
+  // ---- seats ----
+  for (let seat = 0; seat < 6; seat++) {
+    const s = view.seats[seat];
+    const disp = (seat - base + 6) % 6;
+    const pos = seatPos(L, disp);
+    const top = Math.sin(pos.a) < -0.1;
+    const isYou = seat === you;
+    const sw = L.seatW;
+    const sh = 3;
+    let px = Math.round(pos.x - sw / 2), py = Math.round(pos.y - 1);
+    px = clamp(px, 0, L.W - sw); py = clamp(py, 0, L.tH - sh);
+    if (!s) {
+      if (!L.big && disp !== 0) continue;
+      const lbl = '· empty seat ·';
+      cv.text(Math.round(pos.x - lbl.length / 2), Math.round(pos.y), lbl, shade(T.gray, 0.6), null);
+      continue;
+    }
+    const acting = view.toAct === seat;
+    const winner = winSet.has(seat);
+    let pbg = isYou ? [22, 34, 58] : T.panel;
+    if (s.folded && s.inHand || !s.inHand && view.status !== 'waiting') pbg = mix(pbg, [0, 0, 0], 0.35);
+    if (acting) pbg = mix(pbg, [80, 70, 20], 0.45 + 0.15 * Math.sin(now / 180));
+    if (winner) pbg = mix([90, 70, 10], [140, 110, 20], 0.5 + 0.5 * Math.sin(now / 150));
+    // panel with soft shadow
+    for (let i = 1; i <= sw; i++) cv.set(px + i, py + sh, null, null, shade(cv.getBg(px + i, py + sh), 0.6));
+    cv.fill(px, py, sw, sh, pbg);
+    const edge = acting ? T.gold : winner ? T.gold : isYou ? T.cyan : mix(pbg, T.white, 0.25);
+    for (let i = 0; i < sw; i++) cv.set(px + i, py, '▔', edge, pbg);
+    // name
+    const nm = (isYou ? '★ ' : '') + s.name;
+    const nameColor = s.disconnected ? T.dim : isYou ? T.cyan : s.folded && s.inHand ? T.gray : T.white;
+    cv.text(px + 1, py + 1, nm.slice(0, sw - (seat === view.dealer || s.style && nm.length < sw - 7 ? 6 : 2)), nameColor, pbg, true);
+    // dealer button
+    if (seat === view.dealer && view.status !== 'waiting') {
+      cv.text(px + sw - 4, py + 1, ' D ', [20, 20, 20], [245, 245, 240], true);
+    } else if (s.style && nm.length < sw - 7) cv.text(px + sw - 1 - Math.min(5, s.style.length), py + 1, s.style.slice(0, 5), T.dim, pbg);
+    // chips & status
+    const chipStr = '$' + fmt(s.chips);
+    cv.text(px + 1, py + 2, chipStr, s.chips === 0 && !s.allIn ? T.red : T.gold, pbg, true);
+    let status = actionLabel(s.last);
+    if (s.disconnected) status = { text: 'OFFLINE', color: T.red };
+    else if (s.sittingOut || (!s.inHand && view.status !== 'waiting')) status = { text: s.chips === 0 ? 'BUSTED' : 'WAITING', color: T.dim };
+    if (s.allIn) status = { text: 'ALL IN', color: T.action['ALL IN'] };
+    if (winner && res) status = { text: '+' + fmt(res.winnings[seat] || 0), color: [255, 240, 150] };
+    if (equities && equities[seat] != null) status = { text: Math.round(equities[seat] * 100) + '%', color: equities[seat] > 0.5 ? T.green : T.orange };
+    if (status) cv.text(px + sw - 1 - status.text.length, py + 2, status.text, status.color, pbg, true);
+    // turn timer
+    if (acting && view.turnDeadline) {
+      const left = clamp((view.turnDeadline - (now - ui.clockSkew)) / view.turnTimeout, 0, 1);
+      const n = Math.round(left * sw);
+      const c = mix(T.red, T.green, left);
+      for (let i = 0; i < sw; i++) cv.set(px + i, py + sh - 1 + 1, i < n ? '▀' : ' ', c, null);
+    }
+    // hole cards
+    if (s.inHand && s.hole.length && !(s.folded)) {
+      const dealT = ui.dealStart ? now - ui.dealStart : 9999;
+      const order = (seat - view.dealer + 6) % 6;
+      const showN = s.hole.filter((_, k) => dealT > (k * 6 + order) * 70).length;
+      const handEv = res && res.evals && res.evals[seat];
+      if (L.big && !isYou) {
+        const cx0 = Math.round(pos.x - 5.5);
+        const cy0 = top ? py + sh + 1 : py - 4;
+        for (let k = 0; k < showN; k++) {
+          const c = s.hole[k];
+          drawCard(cv, cx0 + k * 6, cy0, c, 'md', { glow: c && res && res.showdown && isHi(c), dim: c && res && res.showdown && highlight.length && !isHi(c) });
+        }
+        if (handEv && res.showdown) {
+          const t = handEv.name;
+          const ty = top ? cy0 + 4 : cy0 - 1;
+          cv.center(ty, t.length > 24 ? t.slice(0, 24) : t, winner ? T.gold : [220, 230, 220], null, true, pos.x);
+        }
+      } else if (!isYou) {
+        // compact: small cards next to name line
+        const cy0 = top ? py + sh : py - 1;
+        const cx0 = Math.round(pos.x - 3.5);
+        for (let k = 0; k < showN; k++) {
+          const c = s.hole[k];
+          drawCard(cv, cx0 + k * 4, cy0, c, 'sm', { glow: c && res && res.showdown && isHi(c), dim: c && res && res.showdown && highlight.length && !isHi(c) });
+        }
+        if (handEv && res.showdown && s.hole[0]) {
+          let t = handEv.name; if (t.length > 18) t = t.split(',')[0];
+          const ty = top ? cy0 + 1 : cy0 - 1;
+          if (ty >= 0) cv.center(ty, t, winner ? T.gold : [200, 220, 205], null, true, pos.x);
+        }
+      }
+    }
+    // bet chips toward the center
+    if (s.bet > 0) {
+      const t = L.big ? 0.42 : 0.38;
+      let bx2 = pos.x + (L.cx - pos.x) * t, by2 = pos.y + (L.cy - pos.y) * t;
+      if (disp === 0) by2 = Math.min(by2, py - 2);
+      else if (top) by2 = Math.max(by2, py + sh + (L.big ? 5 : 1));
+      else by2 = Math.min(by2, py - (L.big ? 6 : 2));
+      if (!L.big && (disp === 1 || disp === 5)) by2 = Math.max(by2, by + ch + 1);
+      if (!L.big && (disp === 2 || disp === 4)) by2 = Math.min(by2, by - 1);
+      drawChips(cv, bx2, Math.round(by2), s.bet, true);
+    }
+  }
+
+  drawPanel(cv, L, view, ui, res, isHi, highlight, equities);
+  if (ui.overlay) ui.overlay(cv, L);
+  return cv;
+}
+
+function button(cv, x, y, key, label, color, active = true, bg = T.bg2) {
+  const kbg = active ? color : T.dim;
+  const w1 = cv.text(x, y, ` ${key} `, [10, 10, 15], kbg, true);
+  const w2 = cv.text(x + w1, y, ` ${label} `, active ? T.white : T.dim, mix(bg, kbg, 0.18), true);
+  return w1 + w2 + 1;
+}
+
+function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
+  const y0 = L.tH;
+  const W = L.W;
+  // panel background w/ top bevel
+  for (let j = 0; j < L.panelH; j++) for (let x = 0; x < W; x++) cv.set(x, y0 + j, ' ', null, mix([20, 24, 42], [10, 12, 22], j / L.panelH));
+  for (let x = 0; x < W; x++) cv.set(x, y0, '▁', [60, 66, 100], null);
+
+  const you = view.you;
+  const me = you >= 0 ? view.seats[you] : null;
+  const hx = 2, hy = y0 + 2;
+  if (me && me.inHand && me.hole.length === 2 && me.hole[0]) {
+    const dealT = ui.dealStart ? Date.now() - ui.dealStart : 9999;
+    const order = (you - view.dealer + 6) % 6;
+    me.hole.forEach((c, k) => {
+      if (dealT < (k * 6 + order) * 70) return;
+      drawCard(cv, hx + k * 8, hy, c, 'lg', { dim: me.folded || (res && res.showdown && highlight.length && !isHi(c)), glow: res && res.showdown && isHi(c) });
+    });
+  } else {
+    cv.fill(hx, hy, 15, 5, null);
+    drawSlot(cv, hx, hy, 'lg'); drawSlot(cv, hx + 8, hy, 'lg');
+  }
+  // info column
+  const ix = 20;
+  const pan = [16, 19, 34];
+  if (me) {
+    let hn = '';
+    if (me.hole[0]) hn = view.board.length >= 3 ? handName(evaluate([...me.hole, ...view.board])) : preflopName(me.hole);
+    if (me.folded && me.inHand) hn = 'Folded';
+    cv.text(ix, y0 + 1, me.name, T.cyan, null, true);
+    cv.text(ix + me.name.length + 2, y0 + 1, '$' + fmt(me.chips), T.gold, null, true);
+    if (hn) cv.text(ix, y0 + 2, hn, me.folded ? T.gray : [255, 236, 170], null, true);
+    if (ui.showOdds && me.hole[0] && !me.folded && view.status !== 'waiting') {
+      const opp = view.seats.filter((s, i) => s && i !== you && s.inHand && !s.folded).length;
+      if (opp > 0) {
+        const key = JSON.stringify([me.hole, view.board, opp]);
+        if (ui._oddsKey !== key) { ui._oddsKey = key; ui._odds = equity([me.hole, ...new Array(opp).fill(null)], view.board, 1500)[0]; }
+        const pct = Math.round(ui._odds * 100);
+        const barW = L.big ? 12 : 8, n = Math.round(ui._odds * barW);
+        cv.text(ix, y0 + 3, 'Win ', T.gray);
+        for (let i = 0; i < barW; i++) cv.set(ix + 4 + i, y0 + 3, i < n ? '█' : '░', i < n ? mix(T.orange, T.green, ui._odds) : T.dim, null);
+        cv.text(ix + 5 + barW, y0 + 3, `${pct}%`, T.white, null, true);
+        cv.text(ix + 7 + barW + String(pct).length, y0 + 3, `vs ${opp}`, T.gray);
+      }
+    }
+  } else {
+    cv.text(ix, y0 + 1, 'Spectating', T.gray, null, true);
+  }
+  // log
+  const axCol = W - 35;
+  const logW = Math.max(10, Math.min(50, axCol - ix - 2));
+  const logs = view.log.slice(ui.showOdds ? -3 : -4);
+  const logY0 = y0 + (ui.showOdds ? 4 : 3);
+  logs.forEach((l, k) => {
+    const color = l.kind === 'chat' ? T.magenta : l.kind === 'win' ? T.gold : l.kind === 'street' ? T.cyan : l.kind === 'hand' ? T.dim : [175, 180, 195];
+    let msg = l.msg; if (msg.length > logW) msg = msg.slice(0, logW - 1) + '…';
+    cv.text(ix, logY0 + k, msg, color, null, l.kind === 'chat');
+  });
+
+  // actions
+  const ax = axCol;
+  const L2 = view.legal;
+  const myTurn = L2 && view.toAct === you && view.status === 'betting';
+  if (ui.chat != null) {
+    cv.text(ax, y0 + 2, 'Say:', T.magenta, null, true);
+    cv.fill(ax, y0 + 3, W - ax - 1, 1, [30, 30, 50]);
+    cv.text(ax + 1, y0 + 3, (ui.chat + '▌').slice(-(W - ax - 3)), T.white, [30, 30, 50]);
+    cv.text(ax, y0 + 5, 'Enter send · Esc cancel', T.dim);
+  } else if (myTurn && ui.raising) {
+    const amt = ui.raiseAmt;
+    cv.text(ax, y0 + 1, L2.currentBet > 0 ? 'RAISE TO' : 'BET', T.orange, null, true);
+    cv.text(ax + 10, y0 + 1, fmt(amt), T.white, null, true);
+    const sw = W - ax - 3;
+    const frac = (amt - L2.minRaiseTo) / Math.max(1, L2.maxRaiseTo - L2.minRaiseTo);
+    const n = Math.round(frac * sw);
+    for (let i = 0; i < sw; i++) cv.set(ax + i, y0 + 2, i === n ? '◆' : '━', i <= n ? mix(T.orange, T.red, i / sw) : T.dim, null, i === n);
+    let x = ax;
+    x += button(cv, x, y0 + 3, '1', '½', T.orange);
+    x += button(cv, x, y0 + 3, '2', '¾', T.orange);
+    x += button(cv, x, y0 + 3, '3', 'Pot', T.orange);
+    x += button(cv, x, y0 + 3, '4', 'Max', T.red);
+    cv.text(ax, y0 + 5, '←→ ±1 BB · ↑↓ ±5 BB', T.gray);
+    x = ax;
+    x += button(cv, x, y0 + 6, '⏎', 'Confirm', T.green);
+    button(cv, x, y0 + 6, 'Esc', 'Back', T.gray);
+  } else if (myTurn) {
+    cv.text(ax, y0 + 1, 'YOUR MOVE', T.gold, null, true);
+    if (view.turnDeadline) {
+      const left = Math.max(0, Math.ceil((view.turnDeadline - (Date.now() - ui.clockSkew)) / 1000));
+      cv.text(ax + 11, y0 + 1, `${left}s`, left <= 5 ? T.red : T.gray, null, true);
+    }
+    let x = ax;
+    x += button(cv, x, y0 + 3, 'F', 'Fold', T.action.FOLD);
+    if (L2.canCheck) x += button(cv, x, y0 + 3, 'C', 'Check', T.cyan);
+    else x += button(cv, x, y0 + 3, 'C', `Call ${fmt(L2.toCall)}`, T.green);
+    x = ax;
+    if (L2.canRaise) x += button(cv, x, y0 + 5, 'R', L2.currentBet > 0 ? 'Raise' : 'Bet', T.orange);
+    if (L2.canRaise || L2.toCall > 0) button(cv, x, y0 + 5, 'A', 'All-in', T.red);
+  } else {
+    let msg = '', col = T.gray;
+    if (view.status === 'betting' && view.toAct >= 0 && view.seats[view.toAct]) {
+      const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(Date.now() / 90) % 10];
+      msg = `${sp} ${view.seats[view.toAct].name} is thinking…`;
+    } else if (view.status === 'hand_done') { msg = 'Next hand coming up…'; col = T.dim; }
+    else if (view.status === 'street_done') msg = 'Dealing…';
+    else if (view.status === 'waiting') msg = ui.waitingText ? '' : 'Waiting…';
+    if (me && me.chips === 0 && !me.inHand) { msg = 'You are busted!'; col = T.red; }
+    cv.text(ax, y0 + 2, msg.slice(0, W - ax - 1), col, null, true);
+    if (me && me.chips === 0 && (!me.inHand || view.status === 'hand_done')) button(cv, ax, y0 + 4, 'B', `Rebuy ${fmt(view.startingChips || 0)}`, T.green);
+    else if (ui.preAction) cv.text(ax, y0 + 4, `Pre-selected: ${ui.preAction}`, T.cyan);
+  }
+  // help line
+  const help = ui.help || 'Q quit · O odds' + (ui.online ? ' · T chat' : '');
+  cv.text(W - help.length - 1, L.H - 1, help, T.dim);
+}
+
+module.exports = { render, layout, button, fmt };
