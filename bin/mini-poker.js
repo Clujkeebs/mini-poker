@@ -6,7 +6,12 @@ const cmd = (args[0] || '').toLowerCase();
 if (cmd === 'server') {
   const i = args.indexOf('--port');
   const port = Number(process.env.PORT || (i >= 0 ? args[i + 1] : 7777));
-  require('../src/net/server').startServer({ port }).catch(e => { console.error(e.message); process.exit(1); });
+  const j = args.indexOf('--ssh-port');
+  const sshPort = Number(process.env.SSH_PORT || (j >= 0 ? args[j + 1] : 2222));
+  require('../src/net/server').startServer({ port }).then(s => {
+    if (args.includes('--no-ssh') || process.env.NO_SSH) return;
+    return require('../src/net/ssh').startSsh({ port: sshPort, wsPort: s.port, dataDir: process.env.DATA_DIR });
+  }).catch(e => { console.error(e.message); process.exit(1); });
 } else if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
   console.log(`
   Mini Poker: Texas Hold'em in your terminal
@@ -17,7 +22,7 @@ if (cmd === 'server') {
   mini-poker join CODE       join a friend's online table
   mini-poker lan             host a game on your Wi-Fi
   mini-poker lan IP [CODE]   join a Wi-Fi game
-  mini-poker server          run a game server (PORT env or --port)
+  mini-poker server          run the game server: WebSocket on $PORT (7777) + SSH on $SSH_PORT (2222)
 
   Options: --name NAME   --server ws://host:port
 `);

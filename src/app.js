@@ -14,7 +14,7 @@ const { OnlineConnection, SoloConnection } = require('./net/client');
 const { ordinal } = require('./game/table');
 const pkg = require('../package.json');
 
-const SHARE_CMD = 'npx mini-poker';
+const SHARE_CMD = process.env.HOLDEM_SHARE || 'npx mini-poker';
 const BOX_BG = [16, 18, 32];
 
 let current = null;
@@ -423,7 +423,13 @@ class GameScreen {
     conn.on('view', (v, lobby) => this.onView(v, lobby));
     conn.on('status', s => { this.status = s; });
     conn.on('notice', m => this.flash(m));
-    conn.on('fatal', m => { this.conn.close(); setScreen(new Message('Connection problem', [m, '', /not found|full/i.test(m) ? 'Double-check the room code with your friend.' : 'Tip: "Host on my Wi-Fi" works without the online server.'], () => this.exit(true))); });
+    conn.on('fatal', m => {
+      this.conn.close();
+      const offline = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|getaddrinfo/i.test(m);
+      setScreen(new Message(offline ? 'You are offline' : 'Connection problem', offline
+        ? ['No internet connection right now.', '', 'Career, Sit & Go and Quick Play all work offline.', 'With friends nearby: everyone joins one Wi-Fi or a phone', 'hotspot (no internet needed) and uses "Host on my Wi-Fi".']
+        : [m, '', /not found|full/i.test(m) ? 'Double-check the room code with your friend.' : 'Tip: "Host on my Wi-Fi" works without the online server.'], () => this.exit(true)));
+    });
   }
   flash(msg) { this.notice = { msg, at: Date.now() }; }
   soundsFor(prev, v) {
@@ -431,7 +437,7 @@ class GameScreen {
     if (!prev || prev.handNo !== v.handNo) {
       sound.play('shuffle', { gain: 0.8 });
       const n = v.seats.filter(s => s && s.inHand).length;
-      for (let k = 0; k < Math.min(12, n * 2); k++) setTimeout(() => sound.play('card', { gain: 0.5, minGap: 30 }), 350 + k * 75);
+      for (let k = 0; k < Math.min(12, n * 2); k++) setTimeout(() => sound.play('deal', { gain: 0.8, minGap: 30 }), 350 + k * 75);
       return;
     }
     if (v.board.length > prev.board.length) for (let i = prev.board.length; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), (i - prev.board.length) * 170);
@@ -672,7 +678,11 @@ function careerMenu() {
     lockText: () => `Need $${fmt(Math.max(t.need, t.buyIn))} bankroll (you have $${fmt(profile.bankroll)})`,
     action: () => startCareer(t),
   }));
-  if (profile.bankroll < CAREER_TABLES[0].buyIn) items.push({ label: 'Ask the house for a loan', right: '+$2,500', hint: 'Busted? The house spots you a stake. No interest!', action: () => { profile.bankroll += 2500; profile.save(); toast('The house spots you', '+$2,500 added to your bankroll', T.green); careerMenu(); } });
+  runDaily();
+  if (profile.isBroke()) {
+    const ms = profile.msToMidnight();
+    items.push({ label: 'Daily refill', right: () => `in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`, hint: 'Broke! Your bankroll refills to $10,000 tomorrow. Try the free Turbo Freeroll meanwhile', locked: () => true, lockText: () => 'Come back tomorrow, or win the free Turbo Freeroll', action() {} });
+  }
   items.push({ label: 'Back', action: mainMenu });
   setScreen(new Menu('CAREER MODE · CASH GAMES', items, { back: mainMenu, width: 60, footer: () => `Bankroll $${fmt(profile.bankroll)} · winnings are saved automatically` }));
 }
@@ -807,13 +817,20 @@ function onlineMenu() {
   setScreen(new Menu('PLAY WITH FRIENDS', [
     { label: 'Create a private table', hint: 'Get a room code to share with friends', action: () => startOnline(url, null) },
     { label: 'Join with a room code', hint: 'Your friend sees the code on their table', action: () => joinPrompt(url, onlineMenu) },
-    { label: 'Host on my Wi-Fi (LAN)', hint: 'No internet server needed: friends on your network connect to you', action: hostLan },
-    { label: 'Join a LAN game by IP', hint: "Use the address shown on the host's screen", action: () => setScreen(new Prompt('Host IP address (e.g. 192.168.1.20)', '', ip => joinPrompt(config.serverUrl(cfg, ip), onlineMenu), onlineMenu, { title: 'LAN game', spaces: false })) },
+    ...(process.env.HOLDEM_REMOTE ? [] : [
+      { label: 'Host on my Wi-Fi (LAN)', hint: 'No internet needed: friends on your network connect to you', action: hostLan },
+      { label: 'Join a LAN game by IP', hint: "Use the address shown on the host's screen", action: () => setScreen(new Prompt('Host IP address (e.g. 192.168.1.20)', '', ip => joinPrompt(config.serverUrl(cfg, ip), onlineMenu), onlineMenu, { title: 'LAN game', spaces: false })) },
+    ]),
     { label: 'Back', action: mainMenu },
-  ], { back: mainMenu, footer: `server: ${url}` }));
+  ], { back: mainMenu, footer: process.env.HOLDEM_REMOTE ? 'Share the room code: friends join the same way you did' : `server: ${url}` }));
+}
+
+function runDaily() {
+  for (const [title, text] of profile.dailyCheck()) { toast(title, text, T.green); sound.play('win', { gain: 0.6 }); }
 }
 
 function mainMenu() {
+  runDaily();
   setScreen(new Menu(null, [
     { label: '♠  Career mode', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games from The Basement to the Billionaire\'s Yacht. Your bankroll is saved', action: careerMenu },
     { label: '♥  Sit & Go tournament', right: () => `${profile.stats.sngWins} won`, hint: '6 players, rising blinds, top 3 get paid', action: sngMenu },
@@ -851,7 +868,9 @@ function run(argv) {
   if (nameFlag) { cfg.name = nameFlag.slice(0, 14); config.save(cfg); }
   const cmd = (args[0] || '').toLowerCase();
 
-  if (!process.stdout.isTTY || !process.stdin.isTTY) {
+  const REMOTE = !!process.env.HOLDEM_REMOTE;
+  if (REMOTE) { cfg.sound = false; if (!cfg.name && process.env.HOLDEM_SSH_USER && !/^(play|guest|root|poker)$/.test(process.env.HOLDEM_SSH_USER)) cfg.name = process.env.HOLDEM_SSH_USER.slice(0, 14); }
+  if (!REMOTE && (!process.stdout.isTTY || !process.stdin.isTTY)) {
     console.error('Mini Poker needs an interactive terminal. Run it directly in Terminal / iTerm / Windows Terminal.');
     process.exit(1);
   }
@@ -860,11 +879,14 @@ function run(argv) {
   sound.init(cfg);
   profile.onUnlock(e => {
     if (e.type === 'achievement') { toast('ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`); sound.play('achievement', { minGap: 0 }); }
-    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title}`, T.cyan); setTimeout(() => sound.play('achievement', { minGap: 0 }), 600); }
+    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
   });
   screen.enter();
   process.on('uncaughtException', e => { screen.leave(); if (profile) profile.save(); console.error(e); process.exit(1); });
   process.on('SIGTERM', quit);
+  process.on('SIGHUP', quit);
+  // autosave: every hand (career) plus a periodic safety net
+  setInterval(() => { try { profile.save(); config.save(cfg); } catch {} }, 20000).unref();
   process.stdout.on('resize', () => screen.invalidate());
   process.stdin.on('data', buf => {
     for (const k of parseKeys(buf)) {

@@ -105,7 +105,12 @@ function leave() {
 }
 process.on('exit', leave);
 
-function size() { return { w: Math.max(60, out.columns || 80), h: Math.max(20, out.rows || 24) }; }
+const remoteSize = { w: Number(process.env.COLUMNS) || 80, h: Number(process.env.LINES) || 24 };
+if (process.env.HOLDEM_REMOTE) process.on('message', m => { if (m && m.t === 'resize') { remoteSize.w = m.cols; remoteSize.h = m.rows; prev = null; } });
+function size() {
+  const w = out.columns || remoteSize.w, h = out.rows || remoteSize.h;
+  return { w: Math.max(60, Math.min(260, w)), h: Math.max(20, Math.min(90, h)) };
+}
 
 // Diff renderer: only send cells that changed since the last frame.
 let prev = null;

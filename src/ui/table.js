@@ -18,13 +18,14 @@ function chipColors(amount) {
 
 function layout(W, H) {
   const big = W >= 96 && H >= 32;
+  const huge = W >= 132 && H >= 42;
   const panelH = 8;
   const tH = H - panelH;
   return {
     big, W, H, tH, panelH,
     cx: W / 2, cy: tH / 2,
     rx: W / 2 - 1, ry: tH / 2 - 0.3,
-    boardSize: big ? 'lg' : 'md',
+    boardSize: huge ? 'xl' : big ? 'lg' : 'md', huge,
     seatW: big ? 22 : 18,
   };
 }

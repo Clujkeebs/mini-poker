@@ -2,11 +2,18 @@
 
 **The ultimate Texas Hold'em in your terminal.** Build a career from The Basement to the Billionaire's Yacht, grind Sit & Go tournaments, unlock achievements, or play your friends online with a room code.
 
+**Play right now with no install** (over SSH, which is built into Mac, Linux, and Windows 10+):
+
 ```
-npx mini-poker
+ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 ```
 
-You only need [Node.js](https://nodejs.org) 18 or newer. There's nothing else to install.
+**Or install it** (needs [Node.js](https://nodejs.org) 18+):
+
+```
+npx mini-poker                 # run it
+npm install -g mini-poker      # install once; then `mini-poker` works fully offline
+```
 
 ---
 
@@ -31,7 +38,8 @@ You only need [Node.js](https://nodejs.org) 18 or newer. There's nothing else to
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **32 achievements**
 - **TV-style all-in equity**, plus a live **win-odds meter** (`O`)
-- Saves are crash-safe: if the game quits mid-session, chips you had on the table go back to your bankroll
+- **Daily rewards**: a +$1,000 login bonus every day, and if you're broke, your bankroll refills to $10,000 once per day
+- **Autosave** after every hand and every 20 seconds. Saves are crash-safe: if the game quits mid-session, chips you had on the table go back to your bankroll
 - Works at 80×24 and scales up for bigger terminals
 
 ## Playing with friends
@@ -58,10 +66,14 @@ You only need [Node.js](https://nodejs.org) 18 or newer. There's nothing else to
 | `T` | Chat (online) |
 | `B` | Rebuy |
 
+## Offline play
+
+After `npm install -g mini-poker`, the `mini-poker` command needs no internet for Career, Sit & Go, or Quick Play. To play friends with no internet, put everyone on the same Wi-Fi or phone hotspot. One person picks **Host on my Wi-Fi** and the others pick **Join a LAN game**.
+
 ## Running your own server
 
 ```
-npx mini-poker server          # listens on $PORT or 7777
+npx mini-poker server          # WebSocket on $PORT (7777) + SSH on $SSH_PORT (2222)
 npx mini-poker --server ws://your-host:7777
 ```
 

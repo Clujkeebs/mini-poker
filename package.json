@@ -1,6 +1,6 @@
 {
   "name": "mini-poker",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Texas Hold'em in your terminal. Solo vs bots or online with friends.",
   "main": "bin/mini-poker.js",
   "bin": {
@@ -25,6 +25,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "ssh2": "^1.17.0",
     "ws": "^8.22.2"
   },
   "files": [

@@ -17,6 +17,16 @@ function corners(cv, x, y, w, h, top, bottom) {
   for (const [cx, cy, ch, col] of c) cv.set(cx, cy, ch, col, cv._under ? cv._under(cx, cy) : null);
 }
 
+// Paper face with grain and a soft bevel: lit top-left edge, shaded bottom-right.
+function paper(i, j, w, h, dim, card) {
+  let c = faceRow(j, h, dim);
+  const g = (((i * 73856093) ^ (j * 19349663) ^ ((card ? card.r * 31 + card.s : 7) * 83492791)) >>> 0) % 7 - 3;
+  c = c.map(v => v + g * 0.8);
+  if (i === w - 1 || j === h - 1) c = mix(c, [150, 148, 140], 0.22);
+  else if (i === 0 || j === 0) c = mix(c, [255, 255, 255], 0.35);
+  return c;
+}
+
 function faceRow(j, h, dim) {
   const c = mix(T.cardFace, T.cardFace2, h > 1 ? j / (h - 1) * 0.55 : 0);
   return dim ? mix(c, GRAY, 0.55) : c;
@@ -66,7 +76,7 @@ function drawCard(cv, x, y, card, size = 'lg', opts = {}) {
   const dim = !!opts.dim;
   const col = dim ? mix(T.suit[card.s], GRAY, 0.5) : T.suit[card.s];
   const rk = RANK_CHARS[card.r], st = SUIT_CHARS[card.s];
-  for (let j = 0; j < h; j++) cv.fill(x, y + j, w, 1, faceRow(j, h, dim));
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) cv.set(x + i, y + j, ' ', null, paper(i, j, w, h, dim, card));
   const bg = (j) => faceRow(j, h, dim);
 
   if (size === 'sm') { cv.text(x, y, rk.padStart(2) + st, col, bg(0), true); return; }
@@ -89,7 +99,10 @@ function drawCard(cv, x, y, card, size = 'lg', opts = {}) {
 
   const isXL = size === 'xl';
   if (card.r >= 11 && card.r <= 13) drawCourt(cv, x, y, card, isXL, col, dim, bg);
-  else if (card.r === 14) {
+  else if (card.r === 14 && isXL) {
+    const art = BIG_SUIT[card.s];
+    art.forEach((row, j) => [...row].forEach((chx, i) => { if (chx !== ' ') cv.set(x + 2 + i, y + 1 + j, chx, col, bg(1 + j)); }));
+  } else if (card.r === 14) {
     const cx = x + Math.floor(w / 2), cy = y + Math.floor(h / 2);
     const orn = mix(col, bg(h >> 1), 0.55);
     cv.set(cx, cy, st, col, bg(h >> 1), true);
@@ -114,18 +127,29 @@ function drawCourt(cv, x, y, card, isXL, col, dim, bg) {
     cv.text(x + 2, y + 3, '╱' + st + '╲', robe, pane, true);
     return;
   }
-  // XL portrait 5x5 framed
+  // XL: double-headed court card like a real deck (mirrored top/bottom)
   const px = x + 2, py = y + 1;
-  cv.fill(px, py, 5, 5, pane);
-  cv.text(px, py, '▗' + crown + '▖', gold, pane, true);
-  cv.text(px, py + 1, ' ▐' + letter + '▌ ', col, pane, true);
-  cv.set(px + 1, py + 1, '▐', gold, pane); cv.set(px + 3, py + 1, '▌', gold, pane);
-  cv.text(px, py + 2, '╱ ' + st + ' ╲', robe, pane, true);
-  cv.text(px, py + 3, '▐███▌', robe, pane);
-  cv.text(px + 1, py + 3, '█' + st + '█', mix(robe, pane, 0.0), pane);
-  cv.set(px + 2, py + 3, st, pane, robe, true);
-  cv.text(px, py + 4, ' ▀▀▀ ', gold, pane);
+  const pane2 = dim ? mix([228, 206, 150], GRAY, 0.5) : [232, 210, 150];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) cv.set(px + i, py + j, ' ', null, j === 2 ? pane2 : pane);
+  cv.set(px, py, '▗', gold, pane); cv.set(px + 4, py, '▖', gold, pane);
+  cv.text(px + 1, py, crown, gold, pane, true);
+  cv.text(px, py + 1, '▐', gold, pane); cv.set(px + 2, py + 1, letter, col, pane, true); cv.set(px + 4, py + 1, '▌', gold, pane);
+  cv.set(px + 1, py + 1, '◖', robe, pane); cv.set(px + 3, py + 1, '◗', robe, pane);
+  cv.text(px, py + 2, '═' + st + '═' + st + '═', gold, pane2, true);
+  cv.set(px + 1, py + 2, st, robe, pane2, true); cv.set(px + 3, py + 2, st, robe, pane2, true);
+  cv.text(px, py + 3, '▐', gold, pane); cv.set(px + 1, py + 3, '◖', robe, pane); cv.set(px + 2, py + 3, letter, col, pane, true); cv.set(px + 3, py + 3, '◗', robe, pane); cv.set(px + 4, py + 3, '▌', gold, pane);
+  const crownDown = card.r === 13 ? '▼▼▼' : card.r === 12 ? '▼◆▼' : ' ◆ ';
+  cv.set(px, py + 4, '▝', gold, pane); cv.set(px + 4, py + 4, '▘', gold, pane);
+  cv.text(px + 1, py + 4, crownDown, gold, pane, true);
 }
+
+// Big suit art for XL aces (5 wide × 3 tall)
+const BIG_SUIT = [
+  ['  ▄  ', ' ▟█▙ ', '▟███▙', '▀▀█▀▀', ' ▄█▄ '],   // ♠
+  ['▗▄ ▄▖', '█████', '▜███▛', ' ▜█▛ ', '  ▀  '],   // ♥
+  ['  ▄  ', ' ▟█▙ ', '▐███▌', ' ▜█▛ ', '  ▀  '],   // ♦
+  [' ▟█▙ ', '▄▜█▛▄', '█████', '▀▀█▀▀', ' ▄█▄ '],   // ♣
+];
 
 function drawBack(cv, x, y, size, opts = {}) {
   const [w, h] = SIZES[size];

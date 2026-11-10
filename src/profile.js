@@ -65,6 +65,8 @@ class Profile {
     this.stats = Object.assign(freshStats(), d.stats || {});
     this.achievements = d.achievements || {};
     this.history = d.history || [];
+    this.lastRefill = d.lastRefill || null;
+    this.lastBonus = d.lastBonus || null;
     this.listeners = [];
     this.restored = 0;
     // crash-safe: chips left on a table last session go back to the bankroll
@@ -72,7 +74,7 @@ class Profile {
   }
   onUnlock(fn) { this.listeners.push(fn); }
   save() {
-    writeJSON(PROFILE, { bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30) });
+    writeJSON(PROFILE, { bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -98,9 +100,29 @@ class Profile {
     if (b >= 250000) this.unlock('bank_250k');
     if (b >= 1000000) this.unlock('bank_1m');
   }
+  // Once per calendar day: a login bonus, and a full refill if you're broke.
+  dailyCheck() {
+    const today = new Date().toLocaleDateString('en-CA');
+    const out = [];
+    if (this.isBroke() && this.lastRefill !== today) {
+      this.lastRefill = today;
+      this.bankroll = Math.max(this.bankroll, START_BANKROLL);
+      out.push(['Daily refill', `You were broke: bankroll topped back up to $${START_BANKROLL.toLocaleString('en-US')}`]);
+    }
+    if (this.lastBonus !== today) {
+      const first = this.lastBonus === null;
+      this.lastBonus = today;
+      if (!first) { this.bankroll += 1000; out.push(['Daily bonus', '+$1,000 just for showing up today']); }
+    }
+    if (out.length) this.save();
+    return out;
+  }
+  isBroke() { return this.bankroll + this.inPlay < 1000; }
+  refillReady() { return this.lastRefill !== new Date().toLocaleDateString('en-CA'); }
+  msToMidnight() { const n = new Date(); const m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return m - n; }
   unlockedCount() { return Object.keys(this.achievements).length; }
   reset() {
-    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = [];
+    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.lastRefill = null;
     this.save();
   }
 }
