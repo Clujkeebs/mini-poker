@@ -59,7 +59,33 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
           if (acc) acc();
         });
         session.on('env', (acc) => { if (acc) acc(); });
+        // Guests without an SSH key who log in with a shared name (play@…) pick a
+        // player name first, so every friend gets their own save.
+        const askName = (stream, cb) => {
+          let buf = '';
+          const gold = '\x1b[1;38;2;255;204;92m', dim = '\x1b[38;2;150;155;170m', reset = '\x1b[0m';
+          stream.write(`\x1b[2J\x1b[H\r\n  ${gold}♠ ♥  MINI POKER  ♦ ♣${reset}\r\n\r\n  ${dim}Your saves are kept under your player name.${reset}\r\n  ${dim}Use the same name every time to keep your progress.${reset}\r\n\r\n  Player name: `);
+          const onData = d => {
+            for (const ch of String(d)) {
+              if (ch === '\r' || ch === '\n') {
+                const name = buf.trim();
+                if (!name) continue;
+                stream.removeListener('data', onData);
+                stream.write('\r\n');
+                return cb(name);
+              }
+              if (ch === '\x03' || ch === '\x04') { stream.write('\r\n'); stream.exit(0); stream.end(); return; }
+              if (ch === '\x7f' || ch === '\b') { if (buf.length) { buf = buf.slice(0, -1); stream.write('\b \b'); } continue; }
+              if (/^[\w .'-]$/.test(ch) && buf.length < 14) { buf += ch; stream.write(ch); }
+            }
+          };
+          stream.on('data', onData);
+        };
+        const GENERIC = new Set(['play', 'guest', 'poker', 'root', 'admin', 'user', 'ubuntu', 'pi']);
         const launch = (stream, args) => {
+          if (!keyId && GENERIC.has(safe(user)) && !stream._named) {
+            return askName(stream, name => { stream._named = true; user = name; launch(stream, args); });
+          }
           if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
           sessions++;
           const id = keyId ? `key-${keyId}` : `user-${safe(user)}`;
@@ -69,7 +95,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
             stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
             env: {
               PATH: process.env.PATH, HOME: home, TERM: pty.term || 'xterm-256color', COLORTERM: 'truecolor',
-              HOLDEM_REMOTE: '1', HOLDEM_SSH_USER: safe(user), HOLDEM_SHARE: process.env.PUBLIC_SSH || 'ssh -t -p ' + port + ' play@localhost', HOLDEM_SERVER: `ws://127.0.0.1:${wsPort}`,
+              HOLDEM_REMOTE: '1', HOLDEM_SSH_USER: safe(user), HOLDEM_SSH_NAME: String(user).replace(/[^\w .'-]/g, '').slice(0, 14), HOLDEM_SHARE: process.env.PUBLIC_SSH || 'ssh -t -p ' + port + ' play@localhost', HOLDEM_SERVER: `ws://127.0.0.1:${wsPort}`,
               COLUMNS: String(pty.cols || 80), LINES: String(pty.rows || 24),
             },
           });

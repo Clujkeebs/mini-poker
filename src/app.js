@@ -891,7 +891,7 @@ function run(argv) {
   const cmd = (args[0] || '').toLowerCase();
 
   const REMOTE = !!process.env.HOLDEM_REMOTE;
-  if (REMOTE) { cfg.sound = false; if (!cfg.name && process.env.HOLDEM_SSH_USER && !/^(play|guest|root|poker)$/.test(process.env.HOLDEM_SSH_USER)) cfg.name = process.env.HOLDEM_SSH_USER.slice(0, 14); }
+  if (REMOTE) { cfg.sound = false; const nm = process.env.HOLDEM_SSH_NAME || process.env.HOLDEM_SSH_USER; if (!cfg.name && nm && !/^(play|guest|root|poker)$/i.test(nm)) cfg.name = nm.slice(0, 14); }
   if (!REMOTE && (!process.stdout.isTTY || !process.stdin.isTTY)) {
     console.error('Mini Poker needs an interactive terminal. Run it directly in Terminal / iTerm / Windows Terminal.');
     process.exit(1);
