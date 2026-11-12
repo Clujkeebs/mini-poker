@@ -1,12 +1,14 @@
 'use strict';
 // SSH front door: `ssh play@host -p PORT` drops you straight into the game.
-// Each session runs the normal game in a child process; profiles are keyed by
-// the player's SSH public key (or username for key-less guests).
+// Everyone uses the same command; an account screen (username + PIN) picks whose
+// save to open. Each session runs the normal game in a child process with that
+// account's folder as HOME, so names, settings and bankrolls never mix.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { Server, utils } = require('ssh2');
+const { Accounts, slug, validUsername, validPin, RESERVED } = require('./accounts');
 
 const BIN = path.join(__dirname, '..', '..', 'bin', 'mini-poker.js');
 const MAX_SESSIONS = Number(process.env.MAX_SESSIONS || 80);
@@ -23,9 +25,91 @@ function hostKey(dataDir) {
 
 const safe = s => String(s || 'guest').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'guest';
 
+const GOLD = '\x1b[1;38;2;255;204;92m', DIM = '\x1b[38;2;150;155;170m', RED = '\x1b[38;2;255;110;110m', GREEN = '\x1b[38;2;120;220;140m', RESET = '\x1b[0m';
+
+// Read one line from a raw SSH stream (we are in pty mode, so we echo ourselves).
+// mask: show * instead of the characters; allow: regex a single character must match.
+function readLine(stream, { mask = false, max = 16, allow = /^[\w .'-]$/ } = {}, cb) {
+  let buf = '', esc = 0;
+  const onData = d => {
+    for (const ch of String(d)) {
+      if (esc) { if (esc === 1 && ch === '[') { esc = 2; continue; } if (esc === 2 && /[0-9;]/.test(ch)) continue; esc = 0; continue; }
+      if (ch === '\x1b') { esc = 1; continue; } // swallow arrow keys etc.
+      if (ch === '\x03' || ch === '\x04') { stream.removeListener('data', onData); stream.write('\r\n'); try { stream.exit(0); stream.end(); } catch {} return; }
+      if (ch === '\r' || ch === '\n') { stream.removeListener('data', onData); stream.write('\r\n'); return cb(buf.trim()); }
+      if (ch === '\x7f' || ch === '\b') { if (buf.length) { buf = buf.slice(0, -1); stream.write('\b \b'); } continue; }
+      if (allow.test(ch) && buf.length < max) { buf += ch; stream.write(mask ? '*' : ch); }
+    }
+  };
+  stream.on('data', onData);
+}
+
+// The account screen: log in with username + PIN, or create a new account.
+function login(stream, accounts, suggested, done) {
+  const w = s => stream.write(s);
+  const header = () => {
+    w(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n`);
+    w(`  ${DIM}Log in to your account, or type a new username to make one.${RESET}\r\n`);
+    w(`  ${DIM}You can change the name people see at the table in Settings.${RESET}\r\n\r\n`);
+  };
+  const bye = msg => { w(`\r\n  ${RED}${msg}${RESET}\r\n\r\n`); try { stream.exit(0); stream.end(); } catch {} };
+
+  const askUser = (note) => {
+    header();
+    if (note) w(`  ${RED}${note}${RESET}\r\n\r\n`);
+    w('  Username: ');
+    readLine(stream, { max: 16, allow: /^[A-Za-z0-9_-]$/ }, name => {
+      if (!name) return askUser();
+      const bad = validUsername(name);
+      if (bad) return askUser(bad);
+      if (accounts.exists(name)) return askPin(name, 3);
+      w(`\r\n  No account called ${GOLD}${slug(name)}${RESET} yet. Create it? (y/n) `);
+      readLine(stream, { max: 1, allow: /^[yYnN]$/ }, yn => {
+        if (!/^y$/i.test(yn)) return askUser();
+        newPin(name);
+      });
+    });
+  };
+  const askPin = (name, tries) => {
+    if (accounts.locked(name)) return bye('That account is locked for a few minutes after too many wrong PINs.');
+    w(`  PIN: `);
+    readLine(stream, { mask: true, max: 8, allow: /^\d$/ }, pin => {
+      if (accounts.check(name, pin)) { accounts.clearFails(name); return done(name); }
+      accounts.fail(name);
+      if (tries <= 1 || accounts.locked(name)) return bye('Too many wrong PINs. Try again later.');
+      w(`  ${RED}Wrong PIN.${RESET} ${tries - 1} ${tries - 1 === 1 ? 'try' : 'tries'} left.\r\n`);
+      askPin(name, tries - 1);
+    });
+  };
+  const newPin = (name) => {
+    w(`\r\n  Pick a PIN (4-8 digits). ${DIM}You'll need it every time you log in.${RESET}\r\n  PIN: `);
+    readLine(stream, { mask: true, max: 8, allow: /^\d$/ }, pin => {
+      const bad = validPin(pin);
+      if (bad) { w(`  ${RED}${bad}.${RESET}\r\n`); return newPin(name); }
+      w('  Type it again: ');
+      readLine(stream, { mask: true, max: 8, allow: /^\d$/ }, again => {
+        if (again !== pin) { w(`  ${RED}Those didn't match.${RESET}\r\n`); return newPin(name); }
+        if (!accounts.create(name, pin)) return askUser('Someone just took that username. Pick another.');
+        w(`\r\n  ${GREEN}Account created! Welcome, ${slug(name)}.${RESET}\r\n`);
+        setTimeout(() => done(name), 900);
+      });
+    });
+  };
+
+  if (suggested && !validUsername(suggested)) {
+    header();
+    w(`  Username: ${slug(suggested)}\r\n`);
+    if (accounts.exists(suggested)) return askPin(suggested, 3);
+    w(`\r\n  No account called ${GOLD}${slug(suggested)}${RESET} yet. Create it? (y/n) `);
+    return readLine(stream, { max: 1, allow: /^[yYnN]$/ }, yn => (/^y$/i.test(yn) ? newPin(suggested) : askUser()));
+  }
+  askUser();
+}
+
 function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
   dataDir = dataDir || path.join(require('os').homedir(), '.mini-poker-server');
   let sessions = 0;
+  const accounts = new Accounts(dataDir);
   const server = new Server({ hostKeys: [hostKey(dataDir)], banner: undefined, ident: 'mini-poker' }, client => {
     let user = 'guest', keyId = null;
     client.on('authentication', ctx => {
@@ -59,36 +143,17 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
           if (acc) acc();
         });
         session.on('env', (acc) => { if (acc) acc(); });
-        // Guests without an SSH key who log in with a shared name (play@…) pick a
-        // player name first, so every friend gets their own save.
-        const askName = (stream, cb) => {
-          let buf = '';
-          const gold = '\x1b[1;38;2;255;204;92m', dim = '\x1b[38;2;150;155;170m', reset = '\x1b[0m';
-          stream.write(`\x1b[2J\x1b[H\r\n  ${gold}♠ ♥  MINI POKER  ♦ ♣${reset}\r\n\r\n  ${dim}Your saves are kept under your player name.${reset}\r\n  ${dim}Use the same name every time to keep your progress.${reset}\r\n\r\n  Player name: `);
-          const onData = d => {
-            for (const ch of String(d)) {
-              if (ch === '\r' || ch === '\n') {
-                const name = buf.trim();
-                if (!name) continue;
-                stream.removeListener('data', onData);
-                stream.write('\r\n');
-                return cb(name);
-              }
-              if (ch === '\x03' || ch === '\x04') { stream.write('\r\n'); stream.exit(0); stream.end(); return; }
-              if (ch === '\x7f' || ch === '\b') { if (buf.length) { buf = buf.slice(0, -1); stream.write('\b \b'); } continue; }
-              if (/^[\w .'-]$/.test(ch) && buf.length < 14) { buf += ch; stream.write(ch); }
-            }
-          };
-          stream.on('data', onData);
-        };
-        const GENERIC = new Set(['play', 'guest', 'poker', 'root', 'admin', 'user', 'ubuntu', 'pi']);
+        // Everyone connects with the same command; the account screen decides whose
+        // save to open. Each account is a username + PIN (see accounts.js).
+        let account = null;
         const launch = (stream, args) => {
-          if (!keyId && GENERIC.has(safe(user)) && !stream._named) {
-            return askName(stream, name => { stream._named = true; user = name; launch(stream, args); });
+          if (!account) {
+            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; launch(stream, args); });
           }
           if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
           sessions++;
-          const id = keyId ? `key-${keyId}` : `user-${safe(user)}`;
+          const id = accounts.homeId(account);
+          user = accounts.display(account);
           const home = path.join(dataDir, 'players', id);
           fs.mkdirSync(home, { recursive: true });
           child = spawn(process.execPath, [BIN, ...args], {
