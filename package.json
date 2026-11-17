@@ -1,6 +1,6 @@
 {
   "name": "mini-poker",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "Texas Hold'em in your terminal. Solo vs bots or online with friends.",
   "main": "bin/mini-poker.js",
   "bin": {

@@ -7,6 +7,15 @@ function parseKeys(buf) {
     const c = s[i];
     if (c === '\x1b') {
       const rest = s.slice(i);
+      const ms = rest.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/);
+      if (ms) {
+        const b = +ms[1], x = +ms[2] - 1, y = +ms[3] - 1;
+        if (ms[4] === 'M' && (b & 3) === 0 && b < 32) keys.push(`click:${x},${y}`);
+        else if (ms[4] === 'M' && b === 64) keys.push('up');
+        else if (ms[4] === 'M' && b === 65) keys.push('down');
+        i += ms[0].length - 1;
+        continue;
+      }
       const m = rest.match(/^\x1b\[([0-9;]*)([A-Za-z~])/) || rest.match(/^\x1bO([A-Za-z])/);
       if (m) {
         const code = m[2] || m[1];

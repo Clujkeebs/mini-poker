@@ -65,7 +65,14 @@ const freshStats = () => ({
 
 class Profile {
   constructor() {
-    const d = readJSON(PROFILE) || {};
+    this.listeners = [];
+    this._load(readJSON(PROFILE) || {});
+    this.restored = 0;
+    // crash-safe: chips left on a table last session go back to the bankroll
+    if (this.inPlay > 0) { this.restored = this.inPlay; this.bankroll += this.inPlay; this.inPlay = 0; this.save(); }
+  }
+  _load(d) {
+    this.resetId = d.resetId || null;
     this.bankroll = d.bankroll != null ? d.bankroll : START_BANKROLL;
     this.inPlay = d.inPlay || 0;
     this.xp = d.xp || 0;
@@ -74,14 +81,17 @@ class Profile {
     this.history = d.history || [];
     this.lastRefill = d.lastRefill || null;
     this.lastBonus = d.lastBonus || null;
-    this.listeners = [];
-    this.restored = 0;
-    // crash-safe: chips left on a table last session go back to the bankroll
-    if (this.inPlay > 0) { this.restored = this.inPlay; this.bankroll += this.inPlay; this.inPlay = 0; this.save(); }
   }
   onUnlock(fn) { this.listeners.push(fn); }
   save() {
-    writeJSON(PROFILE, { bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, savedAt: Date.now() });
+    // If the save was reset elsewhere (another window, or a reset), adopt it
+    // instead of writing stale progress back over it.
+    const disk = readJSON(PROFILE);
+    if (disk && disk.resetId && disk.resetId !== this.resetId) { this._load(disk); return; }
+    this._write();
+  }
+  _write() {
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -134,8 +144,9 @@ class Profile {
   msToMidnight() { const n = new Date(); const m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return m - n; }
   unlockedCount() { return Object.keys(this.achievements).length; }
   reset() {
+    this.resetId = require('crypto').randomBytes(6).toString('hex');
     this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.lastRefill = null;
-    this.save();
+    this._write();
   }
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 const T = require('./ui/theme');
-const { Canvas, mix, shade, clamp } = require('./ui/screen');
+const { Canvas, mix, shade, clamp, addHot } = require('./ui/screen');
 const { drawCard, drawSlot, SIZES } = require('./ui/cards');
 const { button, fmt } = require('./ui/table');
 const { Blackjack, handValue, isBlackjack, basicStrategy } = require('./game/blackjack');
@@ -403,6 +403,7 @@ class BlackjackScreen {
       if (on) cv.text(x + 2, y + 2 + i, '▶', T.gold, b, true);
       const label = typeof it.label === 'function' ? it.label() : it.label;
       cv.text(x + 4, y + 2 + i, label, it.danger ? T.red : on ? T.white : T.gray, b, on);
+      addHot(x + 2, y + 2 + i, w - 4, null, () => { this.menu.sel = i; it.action(); });
     });
   }
 }

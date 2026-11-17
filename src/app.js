@@ -178,6 +178,7 @@ class Menu {
       const bg = on ? [40, 46, 84] : null;
       if (on) { cv.fill(x, y, w, 1, bg); cv.text(x + 1, y, '▶', T.gold, bg, true); }
       cv.text(x + 3, y, label.slice(0, w - 4), locked ? T.dim : on ? T.white : [170, 175, 190], bg, on);
+      screen.addHot(x, y, w, null, () => { this.sel = i; this.key('enter'); });
       const right = it.right ? (typeof it.right === 'function' ? it.right() : it.right) : '';
       if (right) cv.text(x + w - right.length - 1, y, right, locked ? T.dim : on ? T.gold : T.goldDim, bg, on);
       y += step;
@@ -232,6 +233,7 @@ class Message {
     });
     cv.center(y + this.lines.length + 3, this.opts.footer || 'press Enter', T.dim, BOX_BG, false, x + w / 2);
   }
+  click() { this.key('enter'); }
   key(k) {
     if (Date.now() - this.at < 300) return;
     if (this.opts.keys && this.opts.keys[k]) return this.opts.keys[k]();
@@ -274,6 +276,7 @@ function settingsRows(ctx = {}) {
   opt('Card backs', () => T.BACKS[cfg.back].label, d => { cfg.back = cycle(Object.keys(T.BACKS), cfg.back, d); T.applyTheme(cfg); }, 'Preview on the right');
   opt('Deck colors', () => (cfg.deck === 'four' ? '4-color (pro)' : 'Classic 2-color'), () => { cfg.deck = cfg.deck === 'four' ? 'two' : 'four'; T.applyTheme(cfg); }, '4-color: ♦ blue, ♣ green: easier to read flushes');
   opt('Animations', () => (cfg.animations ? 'On' : 'Off'), () => { cfg.animations = !cfg.animations; T.applyTheme(cfg); }, 'Card flips, chip slides, sheen');
+  opt('Mouse clicks', () => (cfg.mouse !== false ? 'On' : 'Off'), () => { cfg.mouse = cfg.mouse === false; screen.setMouse(cfg.mouse); }, 'Click buttons & menus. Hold Option/Shift to select text');
   if (!ctx.inGame) {
     H('Quick Play table');
     opt('Bots at the table', () => String(cfg.bots), d => { cfg.bots = clamp(cfg.bots + d, 1, 5); });
@@ -306,6 +309,7 @@ class Settings {
       const on = i === this.sel, bg = on ? [40, 46, 84] : BOX_BG;
       cv.fill(x + 2, yy, w - 4, 1, bg);
       cv.text(x + 4, yy, r.label, on ? T.white : T.gray, bg, on);
+      screen.addHot(x + 2, yy, w - 4, null, () => { if (this.sel === i) this.key(r.adj ? 'right' : 'enter'); else { this.sel = i; click(); } });
       const v = String(r.get());
       const shown = r.adj ? `◀ ${v} ▶` : v.length > 28 ? v.slice(0, 27) + '…' : v;
       cv.text(x + w - 3 - shown.length, yy, shown, T.gold, bg, true);
@@ -403,6 +407,7 @@ class Help {
       ['A', 'All-in (confirm with Enter)'], ['Space', 'Deal the next hand (when set to manual)'], ['O', 'Toggle the live win-odds meter'],
       ['H', 'Hand log'], ['T', 'Chat (online)'], ['B', 'Rebuy when busted'], ['Esc', 'Pause menu: speed, sound, leave table'],
       ['21', 'Blackjack: H hit · S stand · D double · P split · R surrender · C coach'],
+      ['Mouse', 'Click any button or menu item · scroll wheel moves up/down'],
     ];
     const w = Math.min(cv.w - 2, 66);
     const { x, y } = centerBox(cv, w, lines.length + 9, 'How to play');
@@ -525,10 +530,35 @@ class GameScreen {
     if (this.lobby && !this.lobby.started) this.drawLobby(cv, L);
     if (this.status) cv.center(1, ` ${this.status} `, [10, 10, 10], T.orange, true);
     if (this.notice && Date.now() - this.notice.at < 2500) cv.center(L.tH - 2, ` ${this.notice.msg} `, T.white, [120, 30, 40], true);
+    if (v && v.status === 'hand_done') this.drawBigHand(cv, L, v);
     if (v && v.finished && this.mode.drawFinish) this.mode.drawFinish(cv, L, v, this);
     if (this.showLog) this.drawLog(cv);
     if (this.pause) this.drawPause(cv);
     if (v && v.you >= 0 && cv.w < 80) cv.center(0, ' Tip: widen your terminal for the full table ', T.dim);
+  }
+  // Celebration banner for monster hands (full house+, or your own flush+)
+  drawBigHand(cv, L, v) {
+    const r = v.result;
+    if (!r || !r.showdown || !this.ui.payout) return;
+    const age = Date.now() - this.ui.payout.at;
+    if (age < 0 || age > 3800) return;
+    let best = null;
+    for (const w of r.winnerSeats.map(Number)) { const e = r.evals && r.evals[w]; if (e && (!best || e.cat > best.e.cat)) best = { seat: w, e }; }
+    if (!best) return;
+    const mine = best.seat === v.you;
+    if (!(best.e.cat >= 6 || (mine && best.e.cat >= 5))) return;
+    const TITLE = { 5: 'F L U S H', 6: 'F U L L   H O U S E', 7: 'F O U R   O F   A   K I N D', 8: /Royal/.test(best.e.name) ? 'R O Y A L   F L U S H' : 'S T R A I G H T   F L U S H' };
+    if (T.animations) confetti(cv, this.ui.payout.at);
+    const title = TITLE[best.e.cat] || best.e.name.toUpperCase();
+    const who = mine ? 'You' : (v.seats[best.seat] ? v.seats[best.seat].name : '');
+    const sub = `${who} · ${best.e.name}`;
+    const w = Math.min(cv.w - 4, Math.max(title.length, sub.length) + 8), h = 5;
+    const x = Math.round(cv.w / 2 - w / 2), y = Math.max(0, Math.round(L.cy - (L.big ? 9.5 : 7)));
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 140);
+    const bg = mix([40, 28, 6], [70, 50, 10], pulse);
+    cv.box(x, y, w, h, mix(T.gold, [255, 255, 255], pulse * 0.5), bg, 'double');
+    cv.center(y + 1, title, mix(T.gold, [255, 250, 220], pulse), bg, true, x + w / 2);
+    cv.center(y + 3, sub.slice(0, w - 4), T.white, bg, false, x + w / 2);
   }
   drawLobby(cv, L) {
     const w = Math.min(cv.w - 4, 58), h = 11;
@@ -541,7 +571,10 @@ class GameScreen {
     cv.text(x + 14, y + 2, ` ${this.lobby.code.split('').join(' ')} `, [10, 10, 10], T.gold, true);
     cv.text(x + 3, y + 4, 'Friends join with:', T.gray, bg);
     cv.text(x + 3, y + 5, `${SHARE_CMD} join ${this.lobby.code}`.slice(0, w - 6), T.cyan, bg, true);
-    cv.text(x + 3, y + 7, `Players seated: ${this.lobby.seated}/${this.lobby.max}`, T.white, bg);
+    cv.text(x + 3, y + 7, `Seated ${this.lobby.seated}/${this.lobby.max}:`, T.white, bg);
+    const names = (this.view ? this.view.seats.filter(Boolean) : []).map(s => s.name + (s.isBot ? ' (bot)' : ''));
+    let lx = x + 16;
+    for (const n of names) { if (lx + n.length + 2 > x + w - 2) { cv.text(lx, y + 7, '…', T.gray, bg); break; } lx += cv.text(lx, y + 7, n, T.cyan, bg, true) + 2; }
     if (this.lobby.isHost) {
       let bx = x + 3;
       bx += button(cv, bx, y + 9, 'S', 'Start', T.green, this.lobby.seated >= 2, bg);
@@ -589,6 +622,7 @@ class GameScreen {
       cv.fill(x + 2, yy, w - 4, 1, bg);
       if (on) cv.text(x + 2, yy, '▶', T.gold, bg, true);
       cv.text(x + 4, yy, it.label, it.danger ? (on ? T.red : [200, 110, 110]) : on ? T.white : T.gray, bg, on);
+      screen.addHot(x + 2, yy, w - 4, null, () => { if (P.sel === i || it.action) { P.sel = i; this.keyPause(it.action ? 'enter' : 'right'); } else { P.sel = i; click(); } });
       if (it.get) { const s = it.adj ? `◀ ${it.get()} ▶` : it.get(); cv.text(x + w - 3 - s.length, yy, s, T.gold, bg, true); }
     });
     cv.center(Math.min(cv.h - 1, y + h), ' ↑↓ choose · ←→ change · Enter select · Esc resume ', T.dim, BOX_BG);
@@ -903,6 +937,7 @@ function run(argv) {
     if (e.type === 'achievement') { toast('ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`); sound.play('achievement', { minGap: 0 }); }
     else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
   });
+  screen.setMouse(cfg.mouse !== false);
   screen.enter();
   process.on('uncaughtException', e => { screen.leave(); if (profile) profile.save(); console.error(e); process.exit(1); });
   process.on('SIGTERM', quit);
@@ -913,6 +948,13 @@ function run(argv) {
   process.stdin.on('data', buf => {
     for (const k of parseKeys(buf)) {
       if (k === 'ctrl-c') return quit();
+      if (k.startsWith('click:')) {
+        const [x, y] = k.slice(6).split(',').map(Number);
+        const h = screen.hitTest(x, y);
+        if (!h) { if (current && current.click) current.click(x, y); continue; }
+        if (h.action) h.action(); else if (h.key && current) current.key(h.key);
+        continue;
+      }
       if (current) current.key(k);
     }
   });
@@ -920,7 +962,9 @@ function run(argv) {
     if (!current) return;
     const { w, h } = screen.size();
     const cv = new Canvas(w, h, T.bg);
+    screen.beginFrame();
     current.draw(cv);
+    screen.endFrame();
     drawToasts(cv);
     screen.draw(cv);
   }, 50);

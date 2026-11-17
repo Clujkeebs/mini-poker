@@ -106,11 +106,18 @@ function login(stream, accounts, suggested, done) {
   askUser();
 }
 
+// Player data lives in <base>/season-N so a new season (SEASON env) is a clean
+// slate for everyone, while the SSH host key stays in <base> so clients never see
+// a 'host key changed' warning.
 function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
-  dataDir = dataDir || path.join(require('os').homedir(), '.mini-poker-server');
+  const base = dataDir || path.join(require('os').homedir(), '.mini-poker-server');
+  const season = String(process.env.SEASON || '1').replace(/[^\w-]/g, '') || '1';
+  dataDir = path.join(base, `season-${season}`);
+  fs.mkdirSync(dataDir, { recursive: true });
+  log(`mini-poker season ${season} · data in ${dataDir}`);
   let sessions = 0;
   const accounts = new Accounts(dataDir);
-  const server = new Server({ hostKeys: [hostKey(dataDir)], banner: undefined, ident: 'mini-poker' }, client => {
+  const server = new Server({ hostKeys: [hostKey(base)], banner: undefined, ident: 'mini-poker' }, client => {
     let user = 'guest', keyId = null;
     client.on('authentication', ctx => {
       user = ctx.username || 'guest';

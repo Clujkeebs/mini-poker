@@ -1,12 +1,20 @@
 'use strict';
 const T = require('./theme');
-const { Canvas, mix, shade, clamp } = require('./screen');
+const { Canvas, mix, shade, clamp, addHot } = require('./screen');
 const { drawCard, drawSlot, SIZES } = require('./cards');
 const { evaluate, handName, preflopName, equity, sameCard } = require('../game/cards');
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 const SEAT_ANGLES = [90, 148, 212, 270, 328, 32];
+
+function avatarColor(name, isYou, isBot) {
+  if (isYou) return [90, 220, 255];
+  const P = [[255, 170, 90], [140, 220, 120], [230, 130, 230], [120, 180, 255], [255, 220, 110], [255, 130, 140], [130, 230, 210], [200, 170, 255]];
+  let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const c = P[h % P.length];
+  return isBot ? mix(c, [170, 170, 180], 0.25) : c;
+}
 
 function chipColors(amount) {
   const D = [[5000, [255, 120, 30]], [1000, [240, 190, 50]], [500, [150, 90, 220]], [100, [35, 35, 40]], [25, [40, 170, 90]], [5, [210, 40, 50]], [1, [235, 235, 235]]];
@@ -240,13 +248,16 @@ function render(view, ui, W, H) {
     const edge = acting ? T.gold : winner ? T.gold : isYou ? T.cyan : mix(pbg, T.white, 0.25);
     for (let i = 0; i < sw; i++) cv.set(px + i, py, '▔', edge, pbg);
     // name
-    const nm = (isYou ? '★ ' : '') + s.name;
+    const nm = s.name;
     const nameColor = s.disconnected ? T.dim : isYou ? T.cyan : s.folded && s.inHand ? T.gray : T.white;
-    cv.text(px + 1, py + 1, nm.slice(0, sw - (seat === view.dealer || s.style && nm.length < sw - 7 ? 6 : 2)), nameColor, pbg, true);
+    const av = avatarColor(s.name, isYou, s.isBot);
+    const out = s.folded && s.inHand || s.disconnected;
+    cv.text(px + 1, py + 1, (s.isBot ? s.name[0] : s.name[0]).toUpperCase(), [12, 12, 16], out ? shade(av, 0.55) : av, true);
+    cv.text(px + 3, py + 1, nm.slice(0, sw - (seat === view.dealer || s.style && nm.length < sw - 9 ? 8 : 4)), nameColor, pbg, true);
     // dealer button
     if (seat === view.dealer && view.status !== 'waiting') {
       cv.text(px + sw - 4, py + 1, ' D ', [20, 20, 20], [245, 245, 240], true);
-    } else if (s.style && nm.length < sw - 7) cv.text(px + sw - 1 - Math.min(5, s.style.length), py + 1, s.style.slice(0, 5), T.dim, pbg);
+    } else if (s.style && nm.length < sw - 9) cv.text(px + sw - 1 - Math.min(5, s.style.length), py + 1, s.style.slice(0, 5), T.dim, pbg);
     // chips & status
     const chipStr = '$' + fmt(s.chips);
     cv.text(px + 1, py + 2, chipStr, s.chips === 0 && !s.allIn ? T.red : T.gold, pbg, true);
@@ -353,6 +364,9 @@ function button(cv, x, y, key, label, color, active = true, bg = T.bg2) {
   const kbg = active ? color : T.dim;
   const w1 = cv.text(x, y, ` ${key} `, [10, 10, 15], kbg, true);
   const w2 = cv.text(x + w1, y, ` ${label} `, active ? T.white : T.dim, mix(bg, kbg, 0.18), true);
+  const KEYMAP = { Space: 'space', '⏎': 'enter', Enter: 'enter', Esc: 'escape' };
+  const k = KEYMAP[key] || (key.length === 1 ? key.toLowerCase() : null);
+  if (active && k) addHot(x, y, w1 + w2, k);
   return w1 + w2 + 1;
 }
 
@@ -454,6 +468,13 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     x += button(cv, x, y0 + 3, 'F', 'Fold', T.action.FOLD);
     if (L2.canCheck) x += button(cv, x, y0 + 3, 'C', 'Check', T.cyan);
     else x += button(cv, x, y0 + 3, 'C', `Call ${fmt(L2.toCall)}`, T.green);
+    if (!L2.canCheck && L2.toCall > 0) {
+      const need = Math.round((L2.toCall / (view.pot + L2.toCall)) * 100);
+      const odds = (view.pot / L2.toCall).toFixed(1);
+      let line = `pot odds ${odds}:1 · need ${need}% to call`;
+      if (ui.showOdds && ui._odds != null) line += ui._odds * 100 >= need ? '  ✓ good price' : '  ✗ pricey';
+      cv.text(ax, y0 + 4, line.slice(0, W - ax - 1), ui._odds != null && ui.showOdds ? (ui._odds * 100 >= need ? T.green : T.orange) : T.gray);
+    }
     x = ax;
     if (L2.canRaise) x += button(cv, x, y0 + 5, 'R', L2.currentBet > 0 ? 'Raise' : 'Bet', T.orange);
     if (L2.canRaise || L2.toCall > 0) button(cv, x, y0 + 5, 'A', 'All-in', T.red);

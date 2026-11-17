@@ -90,17 +90,33 @@ class Canvas {
 }
 
 let active = false;
+// Clickable regions registered while drawing each frame.
+let mouse = true;
+let hot = [], building = [];
+function setMouse(on) {
+  mouse = !!on;
+  if (active) out.write(on ? '\x1b[?1000h\x1b[?1006h' : '\x1b[?1000l\x1b[?1006l');
+}
+function beginFrame() { building = []; }
+function endFrame() { hot = building; }
+function addHot(x, y, w, key, action) { building.push({ x: Math.round(x), y: Math.round(y), w: Math.max(1, Math.round(w)), key, action }); }
+function hitTest(x, y) {
+  for (let i = hot.length - 1; i >= 0; i--) { const h = hot[i]; if (y === h.y && x >= h.x && x < h.x + h.w) return h; }
+  return null;
+}
+
 function enter() {
   if (active) return;
   active = true;
   out.write('\x1b[?1049h\x1b[?25l\x1b[2J');
+  if (mouse) out.write('\x1b[?1000h\x1b[?1006h');
   if (process.stdin.isTTY) process.stdin.setRawMode(true);
   process.stdin.resume();
 }
 function leave() {
   if (!active) return;
   active = false;
-  out.write('\x1b[0m\x1b[2J\x1b[?25h\x1b[?1049l');
+  out.write('\x1b[?1000l\x1b[?1006l\x1b[0m\x1b[2J\x1b[?25h\x1b[?1049l');
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
 }
 process.on('exit', leave);
@@ -136,4 +152,4 @@ function draw(cv) {
 }
 function invalidate() { prev = null; }
 
-module.exports = { Canvas, enter, leave, size, draw, invalidate, mix, shade, clamp, TRUECOLOR };
+module.exports = { Canvas, enter, leave, size, draw, invalidate, mix, shade, clamp, TRUECOLOR, setMouse, beginFrame, endFrame, addHot, hitTest };
