@@ -148,7 +148,13 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         let account = null;
         const launch = (stream, args) => {
           if (!account) {
-            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; launch(stream, args); });
+            const remembered = accounts.byKey(keyId);
+            if (remembered) {
+              account = remembered;
+              stream.write(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n  Welcome back, ${GOLD}${accounts.display(remembered)}${RESET}! ${DIM}(this computer is remembered)${RESET}\r\n`);
+              return setTimeout(() => launch(stream, args), 900);
+            }
+            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; accounts.linkKey(keyId, name); launch(stream, args); });
           }
           if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
           sessions++;

@@ -61,6 +61,20 @@ class Accounts {
   display(name) { const a = this.data[slug(name)]; return a ? a.display : String(name); }
   // where this account's settings and bankroll live
   homeId(name) { return `acct-${slug(name)}`; }
+  // "Remember this computer": link an SSH public-key fingerprint to an account
+  _keys() {
+    if (!this.keyFile) { this.keyFile = path.join(this.dataDir, 'account_keys.json'); try { this.keys = JSON.parse(fs.readFileSync(this.keyFile, 'utf8')); } catch { this.keys = {}; } }
+    return this.keys;
+  }
+  byKey(keyId) { const k = keyId && this._keys()[keyId]; return k && this.exists(k) ? k : null; }
+  linkKey(keyId, name) {
+    if (!keyId) return;
+    this._keys()[keyId] = slug(name);
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    const tmp = this.keyFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.keys), { mode: 0o600 });
+    fs.renameSync(tmp, this.keyFile);
+  }
 }
 
 module.exports = { Accounts, slug, validUsername, validPin, RESERVED };
