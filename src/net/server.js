@@ -20,12 +20,35 @@ function cleanName(n) {
   return String(n || 'Player').replace(/[^\w .'\-]/g, '').trim().slice(0, 14) || 'Player';
 }
 
+let packed = null;
+function packGame() {
+  if (packed) return packed;
+  packed = new Promise((resolve, reject) => {
+    const path = require('path'), os = require('os'), { execFile } = require('child_process');
+    const root = path.join(__dirname, '..', '..');
+    const dest = require('fs').mkdtempSync(path.join(os.tmpdir(), 'mp-pack-'));
+    execFile('npm', ['pack', '--silent', '--pack-destination', dest], { cwd: root }, (err, out) => {
+      if (err) { packed = null; return reject(err); }
+      resolve(path.join(dest, String(out).trim().split('\n').pop()));
+    });
+  });
+  return packed;
+}
+
 function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const log = (...a) => { if (!quiet) console.log(new Date().toISOString(), ...a); };
   const rooms = new Map();
 
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
+    if (url === '/mini-poker.tgz') {
+      // the game itself, packed from this server's own copy (no npm needed)
+      packGame().then(file => {
+        res.writeHead(200, { 'content-type': 'application/gzip', 'cache-control': 'no-cache' });
+        require('fs').createReadStream(file).pipe(res);
+      }).catch(() => { res.writeHead(500); res.end('pack failed\n'); });
+      return;
+    }
     if (url === '/install' || url === '/install.sh' || url === '/install.ps1') {
       const file = require('path').join(__dirname, '..', '..', 'install', url === '/install.ps1' ? 'install.ps1' : 'install.sh');
       try {

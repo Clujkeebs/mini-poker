@@ -10,7 +10,7 @@ ROOT="$HOME/.mini-poker"
 APP="$ROOT/app"
 BIN="$ROOT/bin"
 NODE_VERSION="v22.12.0"
-PKG="${MINI_POKER_PKG:-mini-poker@latest}"
+PKG="${MINI_POKER_PKG:-https://mini-poker.up.railway.app/mini-poker.tgz}"
 GOLD="$(printf '\033[1;33m')"; DIM="$(printf '\033[2m')"; GREEN="$(printf '\033[32m')"; RED="$(printf '\033[31m')"; RESET="$(printf '\033[0m')"
 
 say() { printf '%s\n' "$*"; }
@@ -58,7 +58,8 @@ NPM="$NODE_DIR/npm"
 
 # ── the game itself ──
 say "  • Installing the game…"
-PATH="$NODE_DIR:$PATH" "$NPM" install --prefix "$APP" --no-audit --no-fund --loglevel=error "$PKG" >/dev/null \
+PATH="$NODE_DIR:$PATH" "$NPM" install --prefix "$APP" --no-audit --no-fund --loglevel=error "$PKG" >/dev/null 2>&1 \
+  || PATH="$NODE_DIR:$PATH" "$NPM" install --prefix "$APP" --no-audit --no-fund --loglevel=error mini-poker@latest >/dev/null \
   || fail "Couldn't install the game. Check your internet connection and try again."
 date +%s > "$ROOT/.last-update"
 
@@ -71,7 +72,7 @@ NODE="$NODE"
 NOW=\$(date +%s); LAST=\$(cat "\$ROOT/.last-update" 2>/dev/null || echo 0)
 if [ \$((NOW - LAST)) -gt 86400 ]; then
   echo "\$NOW" > "\$ROOT/.last-update"
-  ( PATH="\$(dirname "\$NODE"):\$PATH" "\$(dirname "\$NODE")/npm" install --prefix "\$ROOT/app" --no-audit --no-fund --loglevel=silent mini-poker@latest >/dev/null 2>&1 & )
+  ( PATH="\$(dirname "\$NODE"):\$PATH" "\$(dirname "\$NODE")/npm" install --prefix "\$ROOT/app" --no-audit --no-fund --loglevel=silent https://mini-poker.up.railway.app/mini-poker.tgz >/dev/null 2>&1 & )
 fi
 exec "\$NODE" "\$ROOT/app/node_modules/mini-poker/bin/mini-poker.js" "\$@"
 EOF

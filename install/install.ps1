@@ -45,7 +45,8 @@ if (-not (Test-Path $Npm)) { $Npm = (Get-Command npm.cmd -ErrorAction SilentlyCo
 
 Write-Host '  - Installing the game...'
 $env:Path = "$NodeDir;$env:Path"
-& $Npm install --prefix $App --no-audit --no-fund --loglevel=error mini-poker@latest | Out-Null
+& $Npm install --prefix $App --no-audit --no-fund --loglevel=error https://mini-poker.up.railway.app/mini-poker.tgz | Out-Null
+if ($LASTEXITCODE -ne 0) { & $Npm install --prefix $App --no-audit --no-fund --loglevel=error mini-poker@latest | Out-Null }
 if ($LASTEXITCODE -ne 0) { Write-Host "  Couldn't install the game. Check your internet connection." -ForegroundColor Red; return }
 [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() | Set-Content (Join-Path $Root '.last-update')
 
@@ -56,7 +57,7 @@ setlocal
 set "ROOT=%USERPROFILE%\.mini-poker"
 set "NODE=$Node"
 if not exist "%NODE%" set "NODE=node"
-powershell -NoProfile -WindowStyle Hidden -Command "`$f='%ROOT%\.last-update'; `$n=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); `$l=0; if (Test-Path `$f) { `$l=[int64](Get-Content `$f) }; if (`$n - `$l -gt 86400) { Set-Content `$f `$n; Start-Process -WindowStyle Hidden -FilePath '$Npm' -ArgumentList 'install','--prefix','%ROOT%\app','--no-audit','--no-fund','--loglevel=silent','mini-poker@latest' }" >nul 2>&1
+powershell -NoProfile -WindowStyle Hidden -Command "`$f='%ROOT%\.last-update'; `$n=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); `$l=0; if (Test-Path `$f) { `$l=[int64](Get-Content `$f) }; if (`$n - `$l -gt 86400) { Set-Content `$f `$n; Start-Process -WindowStyle Hidden -FilePath '$Npm' -ArgumentList 'install','--prefix','%ROOT%\app','--no-audit','--no-fund','--loglevel=silent','https://mini-poker.up.railway.app/mini-poker.tgz' }" >nul 2>&1
 "%NODE%" "%ROOT%\app\node_modules\mini-poker\bin\mini-poker.js" %*
 "@
 foreach ($name in 'mini-poker', 'minipoker', 'mini') { Set-Content -Encoding ASCII (Join-Path $Bin "$name.cmd") $launcher }
