@@ -2,17 +2,30 @@
 
 **The ultimate Texas Hold'em in your terminal.** Build a career from The Basement to the Billionaire's Yacht, grind Sit & Go tournaments, unlock achievements, or play your friends online with a room code.
 
-**Play right now with no install** (over SSH, which is built into Mac, Linux, and Windows 10+):
+**Install once** (Mac / Linux). No admin password needed, and it installs Node.js for you if it's missing:
+
+```
+curl -fsSL https://mini-poker.up.railway.app/install | sh
+```
+
+Windows (PowerShell):
+
+```
+irm https://mini-poker.up.railway.app/install.ps1 | iex
+```
+
+**Then, any time, in a new terminal:**
+
+```
+mini poker
+```
+
+It updates itself automatically, and solo modes work offline.
+
+**Or play instantly with no install at all** (over SSH, built into Mac, Linux, and Windows 10+):
 
 ```
 ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
-```
-
-**Or install it** (needs [Node.js](https://nodejs.org) 18+):
-
-```
-npx mini-poker                 # run it
-npm install -g mini-poker      # install once; then `mini-poker` works fully offline
 ```
 
 ---
@@ -38,6 +51,9 @@ npm install -g mini-poker      # install once; then `mini-poker` works fully off
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **38 achievements**
+- **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
+- **Accounts & leaderboard** on the shared server: everyone logs in with their own username and PIN
+- **Mouse support**: click buttons and menus
 - **TV-style all-in equity**, plus a live **win-odds meter** (`O`)
 - **Daily reset**: finish the day under $10,000 and you're topped back up to $10,000 after midnight, plus a +$1,000 login bonus each day
 - **Autosave** after every hand and every 20 seconds. Saves are crash-safe: if the game quits mid-session, chips you had on the table go back to your bankroll

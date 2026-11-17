@@ -8,7 +8,7 @@ const SETTINGS = path.join(DIR, 'settings.json');
 const PROFILE = path.join(DIR, 'profile.json');
 const LEGACY = path.join(os.homedir(), '.mini-poker.json');
 // Public server everyone shares by default. Override with --server or HOLDEM_SERVER.
-const DEFAULT_SERVER = 'wss://poker-server-production-6d56.up.railway.app';
+const DEFAULT_SERVER = 'wss://mini-poker.up.railway.app';
 
 const defaults = {
   name: '', bots: 5, startingChips: 2000, smallBlind: 10, server: '',

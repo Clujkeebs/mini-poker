@@ -25,9 +25,19 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const rooms = new Map();
 
   const server = http.createServer((req, res) => {
-    if (req.url === '/health' || req.url === '/') {
-      res.writeHead(200, { 'content-type': 'text/plain' });
-      res.end(`mini-poker server OK · ${rooms.size} room(s)\nPlay: npx mini-poker\n`);
+    const url = (req.url || '/').split('?')[0];
+    if (url === '/install' || url === '/install.sh' || url === '/install.ps1') {
+      const file = require('path').join(__dirname, '..', '..', 'install', url === '/install.ps1' ? 'install.ps1' : 'install.sh');
+      try {
+        const body = require('fs').readFileSync(file);
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+        res.end(body);
+      } catch { res.writeHead(500); res.end('installer missing\n'); }
+      return;
+    }
+    if (url === '/health' || url === '/') {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end(`mini-poker server OK · ${rooms.size} room(s)\n\nInstall (Mac/Linux):  curl -fsSL https://mini-poker.up.railway.app/install | sh\nInstall (Windows):    irm https://mini-poker.up.railway.app/install.ps1 | iex\nThen type:            mini poker\n`);
       return;
     }
     res.writeHead(404); res.end();

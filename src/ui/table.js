@@ -460,6 +460,18 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     button(cv, x, y0 + 6, 'Esc', 'Back', T.gray);
   } else if (myTurn) {
     cv.text(ax, y0 + 1, 'YOUR MOVE', T.gold, null, true);
+    if (ui.coach) {
+      const key = `${view.handNo}:${view.street}:${view.currentBet}:${view.pot}`;
+      if (ui._coachKey !== key) {
+        ui._coachKey = key;
+        try {
+          const a = require('../game/bot').decide(view, 'pro');
+          const toCall = L2.toCall;
+          ui._coachTip = a.type === 'fold' ? 'Fold' : a.type === 'check' ? 'Check' : a.type === 'call' ? (toCall ? 'Call' : 'Check') : a.type === 'allin' ? 'All-in' : `${view.currentBet > 0 ? 'Raise' : 'Bet'} ${fmt(a.amount)}`;
+        } catch { ui._coachTip = null; }
+      }
+      if (ui._coachTip) cv.text(ax + 12, y0 + 1, `coach: ${ui._coachTip}`.slice(0, W - ax - 13), T.cyan, null, true);
+    }
     if (view.turnDeadline) {
       const left = Math.max(0, Math.ceil((view.turnDeadline - (Date.now() - ui.clockSkew)) / 1000));
       cv.text(ax + 11, y0 + 1, `${left}s`, left <= 5 ? T.red : T.gray, null, true);
@@ -499,7 +511,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     else if (ui.preAction) cv.text(ax, y0 + 4, `Pre-selected: ${ui.preAction}`, T.cyan);
   }
   // help line
-  const help = ui.help || 'Esc menu · O odds · H log' + (ui.online ? ' · T chat' : '');
+  const help = ui.help || 'Esc menu · O odds · G coach · H log' + (ui.online ? ' · T chat' : '');
   cv.text(W - help.length - 1, L.H - 1, help, T.dim);
 }
 

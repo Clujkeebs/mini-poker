@@ -173,7 +173,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
             stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
             env: {
               PATH: process.env.PATH, HOME: home, TERM: pty.term || 'xterm-256color', COLORTERM: 'truecolor',
-              HOLDEM_REMOTE: '1', HOLDEM_SSH_USER: safe(user), HOLDEM_SSH_NAME: String(user).replace(/[^\w .'-]/g, '').slice(0, 14), HOLDEM_SHARE: process.env.PUBLIC_SSH || 'ssh -t -p ' + port + ' play@localhost', HOLDEM_SERVER: `ws://127.0.0.1:${wsPort}`,
+              HOLDEM_REMOTE: '1', HOLDEM_PLAYERS_DIR: path.join(dataDir, 'players'), HOLDEM_SSH_USER: safe(user), HOLDEM_SSH_NAME: String(user).replace(/[^\w .'-]/g, '').slice(0, 14), HOLDEM_SHARE: process.env.PUBLIC_SSH || 'ssh -t -p ' + port + ' play@localhost', HOLDEM_SERVER: `ws://127.0.0.1:${wsPort}`,
               COLUMNS: String(pty.cols || 80), LINES: String(pty.rows || 24),
             },
           });

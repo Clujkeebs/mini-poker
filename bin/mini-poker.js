@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 const args = process.argv.slice(2);
+// `mini poker` works like `mini-poker` (the word "poker" is just the name)
+if ((args[0] || '').toLowerCase() === 'poker') args.shift();
 const cmd = (args[0] || '').toLowerCase();
 
 if (cmd === 'server') {

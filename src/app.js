@@ -337,15 +337,41 @@ class Settings {
 }
 
 // ───────────────────────────── stats & achievements ─────────────────────────────
+// All players on this server (only when running as the hosted SSH game)
+let lbCache = { at: 0, rows: [] };
+function leaderboard() {
+  const dir = process.env.HOLDEM_PLAYERS_DIR;
+  if (!dir) return [];
+  if (Date.now() - lbCache.at < 5000) return lbCache.rows;
+  const fs = require('fs'), path = require('path');
+  const { levelFor, titleFor } = require('./profile');
+  const rows = [];
+  let entries = [];
+  try { entries = fs.readdirSync(dir); } catch {}
+  for (const id of entries) {
+    try {
+      const p = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'profile.json'), 'utf8'));
+      let name = id.replace(/^acct-/, '');
+      try { name = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'settings.json'), 'utf8')).name || name; } catch {}
+      const lvl = levelFor(p.xp || 0);
+      rows.push({ name, bank: (p.bankroll || 0) + (p.inPlay || 0), level: lvl, title: titleFor(lvl), hands: (p.stats && p.stats.hands || 0) + (p.stats && p.stats.bjHands || 0) });
+    } catch {}
+  }
+  rows.sort((a, b) => b.bank - a.bank || b.level - a.level);
+  lbCache = { at: Date.now(), rows };
+  return rows;
+}
+
 class StatsScreen {
   constructor(back) { this.back = back; this.tab = 0; this.scroll = 0; }
   draw(cv) {
     backdrop(cv);
     const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 1, 26);
     const { x, y } = centerBox(cv, w, h, 'Career');
-    const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`];
+    const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, ...(process.env.HOLDEM_PLAYERS_DIR ? ['Leaderboard'] : [])];
     let tx = x + 3;
-    tabs.forEach((t, i) => { tx += cv.text(tx, y + 1, ` ${t} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true) + 2; });
+    tabs.forEach((t, i) => { const tw = cv.text(tx, y + 1, ` ${t} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true); screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.scroll = 0; click(); }); tx += tw + 2; });
+    this.ntabs = tabs.length;
     const s = profile.stats;
     if (this.tab === 0) {
       const lp = profile.levelProgress();
@@ -374,6 +400,26 @@ class StatsScreen {
         const vs = String(v).slice(0, colW - k.length - 3);
         cv.text(cx + colW - 2 - vs.length, cy, vs, c || T.white, BOX_BG, true);
       });
+    } else if (this.tab === 2) {
+      const rows = leaderboard();
+      cv.text(x + 3, y + 3, 'RANK  PLAYER          LEVEL          BANKROLL     HANDS', T.goldDim, BOX_BG, true);
+      const me = (cfg.name || '').toLowerCase();
+      const visible = h - 6;
+      this.scroll = clamp(this.scroll, 0, Math.max(0, rows.length - visible));
+      rows.slice(this.scroll, this.scroll + visible).forEach((r, k) => {
+        const i = k + this.scroll, yy = y + 4 + k;
+        const mine = r.name.toLowerCase() === me;
+        const bg = mine ? [34, 40, 70] : BOX_BG;
+        cv.fill(x + 2, yy, w - 4, 1, bg);
+        const medal = ['🥇', '🥈', '🥉'][i] ? ['1st', '2nd', '3rd'][i] : `${i + 1}`.padStart(3);
+        cv.text(x + 3, yy, medal.padEnd(5), i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
+        cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
+        cv.text(x + 25, yy, `Lv ${r.level} ${r.title}`.slice(0, 14), T.gray, bg);
+        cv.text(x + 40, yy, ('$' + fmt(r.bank)).padStart(12), T.gold, bg, true);
+        cv.text(x + 55, yy, fmt(r.hands).padStart(6), T.gray, bg);
+      });
+      if (!rows.length) cv.text(x + 3, y + 5, 'No players yet this season. Be the first!', T.gray, BOX_BG);
+      cv.text(x + 3, y + h - 2, `${rows.length} player${rows.length === 1 ? '' : 's'} this season`, T.dim, BOX_BG);
     } else {
       const visible = h - 5;
       const list = ACHIEVEMENTS.map(a => ({ ...a, at: profile.achievements[a.id] }));
@@ -391,7 +437,9 @@ class StatsScreen {
     cv.center(cv.h - 1, '←→ switch tab · ↑↓ scroll · Esc back', T.dim);
   }
   key(k) {
-    if (k === 'left' || k === 'right' || k === 'tab') { this.tab = 1 - this.tab; click(); }
+    const n = this.ntabs || 2;
+    if (k === 'right' || k === 'tab') { this.tab = (this.tab + 1) % n; this.scroll = 0; click(); }
+    else if (k === 'left') { this.tab = (this.tab + n - 1) % n; this.scroll = 0; click(); }
     else if (k === 'up') this.scroll--;
     else if (k === 'down') this.scroll++;
     else if (k === 'escape' || k === 'q' || k === 'enter') this.back();
@@ -405,7 +453,7 @@ class Help {
     const lines = [
       ['F', 'Fold'], ['C', 'Check / Call (or Space)'], ['R', 'Bet / Raise: ←→ ±1 BB, ↑↓ ±5 BB, 1-4 presets, Enter'],
       ['A', 'All-in (confirm with Enter)'], ['Space', 'Deal the next hand (when set to manual)'], ['O', 'Toggle the live win-odds meter'],
-      ['H', 'Hand log'], ['T', 'Chat (online)'], ['B', 'Rebuy when busted'], ['Esc', 'Pause menu: speed, sound, leave table'],
+      ['G', 'Poker coach: suggests a move on your turn'], ['H', 'Hand log'], ['T', 'Chat (online)'], ['B', 'Rebuy when busted'], ['Esc', 'Pause menu: speed, sound, leave table'],
       ['21', 'Blackjack: H hit · S stand · D double · P split · R surrender · C coach'],
       ['Mouse', 'Click any button or menu item · scroll wheel moves up/down'],
     ];
@@ -425,7 +473,7 @@ class GameScreen {
   constructor(conn, mode) {
     this.conn = conn; this.mode = mode; this.online = mode.kind === 'online';
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
-    this.ui = { clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
+    this.ui = { coach: !!cfg.pokerCoach, clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
     this.pause = null; this.showLog = false;
     this.tracker = new Tracker(profile, { online: this.online });
     conn.on('view', (v, lobby) => this.onView(v, lobby));
@@ -652,6 +700,7 @@ class GameScreen {
     if (K === 'escape' && ui.raising) { ui.raising = false; return; }
     if (K === 'escape' || K === 'q' || K === 'p') return this.openPause();
     if (K === 'o') { ui.showOdds = !ui.showOdds; cfg.odds = ui.showOdds; config.save(cfg); return; }
+    if (K === 'g') { ui.coach = !ui.coach; cfg.pokerCoach = ui.coach; config.save(cfg); ui._coachKey = null; this.flash(ui.coach ? 'Coach on: suggestions appear on your turn' : 'Coach off'); return; }
     if (K === 'h') { this.showLog = true; return; }
     if (K === 't' && this.online) { ui.chat = ''; return; }
     if (v && v.awaitingDeal && (K === 'space' || K === 'enter' || K === 'd')) { this.conn.send({ t: 'deal' }); select(); return; }
@@ -884,6 +933,28 @@ function runDaily() {
   for (const [title, text] of profile.dailyCheck()) { toast(title, text, T.green); sound.play('win', { gain: 0.6 }); }
 }
 
+class Intro {
+  constructor(next) { this.next = next; this.at = Date.now(); this.done = false; setTimeout(() => this.finish(), T.animations ? 1900 : 0); setTimeout(() => sound.play('shuffle', { gain: 0.7 }), 150); }
+  finish() { if (this.done) return; this.done = true; this.next(); }
+  draw(cv) {
+    backdrop(cv);
+    const t = (Date.now() - this.at) / 1000;
+    const ty = Math.max(1, Math.floor(cv.h / 2 - 7));
+    if (t > 0.25) drawTitle(cv, ty);
+    const cards = [{ r: 14, s: 0 }, { r: 13, s: 1 }, { r: 12, s: 2 }, { r: 11, s: 3 }, { r: 10, s: 0 }];
+    cards.forEach((c, i) => {
+      const k = Math.min(1, Math.max(0, (t - 0.35 - i * 0.12) / 0.35));
+      if (k <= 0) return;
+      const e = 1 - Math.pow(1 - k, 3);
+      const x = Math.round(cv.w / 2 - 3 + (i - 2) * 8 * e), y = Math.round(ty + 7 + (1 - e) * 6);
+      drawCard(cv, x, y, k < 0.7 ? null : c, 'lg', { glow: k >= 1 && t > 1.3 });
+    });
+    if (t > 1.2) cv.center(ty + 14, 'R O Y A L   F L U S H', mix(T.gold, [255, 255, 255], 0.3 + 0.3 * Math.sin(t * 6)), null, true);
+  }
+  key() { this.finish(); }
+  click() { this.finish(); }
+}
+
 function mainMenu() {
   runDaily();
   setScreen(new Menu(null, [
@@ -892,7 +963,7 @@ function mainMenu() {
     { label: '♦  Blackjack', right: () => (profile.stats.bjHands ? `${fmt(profile.stats.bjHands)} hands` : 'new!'), hint: '6-deck shoe · blackjack pays 3:2 · double, split, surrender · strategy coach', action: startBlackjack },
     { label: '♣  Quick play', right: () => `${cfg.bots} bots`, hint: () => `Free chips, no pressure · ${fmt(cfg.startingChips)} chips · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
     { label: '◉  Play online with friends', hint: 'Private tables with room codes, or your Wi-Fi', action: onlineMenu },
-    { label: '★  Stats & achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(mainMenu)) },
+    { label: process.env.HOLDEM_PLAYERS_DIR ? '★  Stats, achievements & leaderboard' : '★  Stats & achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(mainMenu)) },
     { label: '⚙  Settings', hint: 'Name, speed, sound, felt, card backs, deck colors…', action: () => setScreen(new Settings(mainMenu)) },
     { label: '?  How to play', hint: 'Controls & hand rankings', action: () => setScreen(new Help(mainMenu)) },
     { label: '   Quit', action: quit },
@@ -985,7 +1056,8 @@ function run(argv) {
     } else if (cmd === 'lan') hostLan();
     else mainMenu();
   };
-  if (!cfg.name) askName(go); else go();
+  const start = () => (!cfg.name ? askName(go) : go());
+  if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
 module.exports = { run, _test: { Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; }, setProfile: p => { profile = p; } } };
