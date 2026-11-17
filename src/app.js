@@ -919,6 +919,7 @@ function joinPrompt(url, back) {
 function onlineMenu() {
   const url = config.serverUrl(cfg, cliServer);
   setScreen(new Menu('PLAY WITH FRIENDS', [
+    { label: 'Join the public table', hint: 'Sit down with anyone who is online right now · no code needed', action: () => startOnline(url, 'OPEN') },
     { label: 'Create a private table', hint: 'Get a room code to share with friends', action: () => startOnline(url, null) },
     { label: 'Join with a room code', hint: 'Your friend sees the code on their table', action: () => joinPrompt(url, onlineMenu) },
     ...(process.env.HOLDEM_REMOTE ? [] : [

@@ -52,8 +52,30 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     };
   }
 
-  function createRoom(settings = {}) {
-    const code = makeCode(rooms);
+  const PUBLIC = 'OPEN';
+  function publicRoom() {
+    let r = rooms.get(PUBLIC);
+    if (!r) {
+      r = createRoom({}, PUBLIC);
+      r.isPublic = true; r.started = true;
+      for (let i = 0; i < 4; i++) r.table.addBot();
+      r.table.setChat('Dealer', 'Welcome to the public table! Anyone online can sit down.');
+      r.table.start();
+    }
+    return r;
+  }
+  // keep 4+ players at the public table: bots step in and out around the humans
+  function balancePublic(r) {
+    if (!r || !r.isPublic) return;
+    const t = r.table;
+    const humans = t.humans().length;
+    while (t.seatCount() < Math.max(4, humans + 1) && t.seatCount() < MAX_SEATS) { if (!t.addBot()) break; }
+    r.table.paused = r.sockets.size === 0; // nobody watching: don't burn CPU
+    t._kick();
+  }
+
+  function createRoom(settings = {}, fixedCode) {
+    const code = fixedCode || makeCode(rooms);
     const sb = Math.max(1, Math.min(1000, Math.floor(settings.smallBlind || 10)));
     const table = new Table({
       smallBlind: sb, bigBlind: sb * 2,
@@ -97,7 +119,8 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         if (room) return;
         const name = cleanName(m.name);
         let r;
-        if (m.room) {
+        if (m.room && String(m.room).toUpperCase().trim() === PUBLIC) r = publicRoom();
+        else if (m.room) {
           r = rooms.get(String(m.room).toUpperCase().trim());
           if (!r) return err(`Room ${String(m.room).toUpperCase()} not found`);
         } else r = createRoom(m.settings);
@@ -121,10 +144,11 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         }
         room = r;
         room.sockets.set(pid, ws);
+        if (room.isPublic) { room.hostId = null; balancePublic(room); }
         room.emptySince = null;
         const token = m.token && room.tokens.get(m.token) === pid ? m.token : crypto.randomBytes(12).toString('hex');
         room.tokens.set(token, pid);
-        if (!room.hostId || !room.table.players.has(room.hostId)) room.hostId = pid;
+        if (!room.isPublic && (!room.hostId || !room.table.players.has(room.hostId))) room.hostId = pid;
         attachSend(room, pid);
         ws.send(JSON.stringify({ t: 'joined', code: room.code, token, protocol: PROTOCOL }));
         room.table.setDisconnected(pid, false);
@@ -189,6 +213,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       }, r.started ? 90000 : 15000));
       if (r.hostId === id) pickNewHost(r);
       if (r.sockets.size === 0) r.emptySince = Date.now();
+      if (r.isPublic) setTimeout(() => balancePublic(r), 100);
     });
   });
 
@@ -198,7 +223,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       ws.isAlive = false; ws.ping();
     }
     for (const [code, r] of rooms) {
-      if (r.sockets.size === 0 && r.emptySince && Date.now() - r.emptySince > 5 * 60000) {
+      if (!r.isPublic && r.sockets.size === 0 && r.emptySince && Date.now() - r.emptySince > 5 * 60000) {
         r.table.stop(); rooms.delete(code); log('room closed', code);
       }
     }
