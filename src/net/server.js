@@ -42,6 +42,11 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
 
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
+    if (url === '/version') {
+      res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' });
+      res.end(require('../../package.json').version + '\n');
+      return;
+    }
     if (url === '/mini-poker.tgz') {
       // the game itself, packed from this server's own copy (no npm needed)
       packGame().then(file => {

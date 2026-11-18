@@ -69,10 +69,14 @@ cat > "$BIN/mini-poker" <<EOF
 ROOT="\$HOME/.mini-poker"
 NODE="$NODE"
 [ -x "\$NODE" ] || NODE="\$(command -v node)"
-NOW=\$(date +%s); LAST=\$(cat "\$ROOT/.last-update" 2>/dev/null || echo 0)
-if [ \$((NOW - LAST)) -gt 86400 ]; then
-  echo "\$NOW" > "\$ROOT/.last-update"
-  ( PATH="\$(dirname "\$NODE"):\$PATH" "\$(dirname "\$NODE")/npm" install --prefix "\$ROOT/app" --no-audit --no-fund --loglevel=silent https://mini-poker.up.railway.app/mini-poker.tgz >/dev/null 2>&1 & )
+NPM="\$(dirname "\$NODE")/npm"
+PKG="\$ROOT/app/node_modules/mini-poker/package.json"
+HAVE=\$("\$NODE" -p "require('\$PKG').version" 2>/dev/null || echo 0)
+LATEST=\$(curl -fsS -m 2 https://mini-poker.up.railway.app/version 2>/dev/null | tr -d '[:space:]')
+if [ -n "\$LATEST" ] && [ "\$LATEST" != "\$HAVE" ]; then
+  printf '\\n  Updating Mini Poker %s → %s…\\n' "\$HAVE" "\$LATEST"
+  PATH="\$(dirname "\$NODE"):\$PATH" npm_config_update_notifier=false "\$NPM" install --prefix "\$ROOT/app" --no-audit --no-fund --loglevel=error --prefer-online "https://mini-poker.up.railway.app/mini-poker.tgz?v=\$LATEST" >/dev/null 2>&1 \\
+    && printf '  ✓ Updated!\\n' || printf '  (update failed, starting the version you have)\\n'
 fi
 exec "\$NODE" "\$ROOT/app/node_modules/mini-poker/bin/mini-poker.js" "\$@"
 EOF
