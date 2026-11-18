@@ -3,6 +3,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Table } = require('../game/table');
+const { BJTable } = require('./bjtable');
 const { MAX_SEATS } = require('../game/engine');
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -127,6 +128,17 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     if (next) room.table.setChat('Dealer', `${room.table.players.get(next).name} is now the host`);
   }
 
+  const BJ_PUBLIC = 'BJ21';
+  function bjRoom(code) {
+    const room = { code, kind: 'bj', sockets: new Map(), emptySince: null };
+    room.table = new BJTable(() => {
+      for (const [id, s] of room.sockets) if (s.readyState === 1) s.send(JSON.stringify({ t: 'view', view: room.table.viewFor(id), lobby: { code: room.code, started: true, kind: 'bj', public: room.code === BJ_PUBLIC } }));
+    });
+    rooms.set(code, room);
+    log('blackjack room created', code);
+    return room;
+  }
+
   wss.on('connection', (ws, req) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -137,6 +149,37 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m.t !== 'string') return;
+
+      if (m.t === 'hello' && m.game === 'bj') {
+        if (room) return;
+        const want = m.room ? String(m.room).toUpperCase().trim() : null;
+        let r = want ? rooms.get(want) : null;
+        if (want === BJ_PUBLIC && !r) r = bjRoom(BJ_PUBLIC);
+        if (want && !r) return err(`Table ${want} not found`);
+        if (r && r.kind !== 'bj') return err(`${want} is a poker table, not blackjack`);
+        if (!r) r = bjRoom(makeCode(rooms));
+        let nm = cleanName(m.name);
+        const taken = new Set(r.table.seats.filter(Boolean).map(s => s.name.toLowerCase()));
+        for (let k = 2; taken.has(nm.toLowerCase()); k++) nm = `${cleanName(m.name).slice(0, 12)}${k}`;
+        pid = 'bj' + crypto.randomBytes(5).toString('hex');
+        room = r;
+        room.sockets.set(pid, ws);
+        if (room.table.join(pid, nm) < 0) { room.sockets.delete(pid); room = null; return err('That blackjack table is full (5 players)'); }
+        room.emptySince = null;
+        ws.send(JSON.stringify({ t: 'joined', code: room.code, token: null, protocol: PROTOCOL }));
+        room.table.changed();
+        log(`${room.code}: ${nm} joined blackjack (${room.sockets.size} online)`);
+        return;
+      }
+      if (room && room.kind === 'bj') {
+        const t = room.table;
+        if (m.t === 'bj_bet') t.bet(pid, m.amount);
+        else if (m.t === 'bj_sitout') t.sitOut(pid);
+        else if (m.t === 'bj_act') t.act(pid, String(m.move || '').toUpperCase());
+        else if (m.t === 'rebuy') t.rebuy(pid);
+        else if (m.t === 'chat') { const text = String(m.text || '').replace(/[\x00-\x1f]/g, '').slice(0, 100).trim(); const s = t.seats[t.seatOf(pid)]; if (text && s) { t.say(`${s.name}: ${text}`); t.changed(); } }
+        return;
+      }
 
       if (m.t === 'hello') {
         if (room) return;
@@ -220,6 +263,12 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     });
 
     ws.on('close', () => {
+      if (room && room.kind === 'bj') {
+        room.sockets.delete(pid);
+        room.table.leave(pid);
+        if (room.sockets.size === 0) { if (room.code === 'BJ21') room.emptySince = null; else room.emptySince = Date.now(); }
+        return;
+      }
       if (!room || !pid) return;
       if (room.sockets.get(pid) !== ws) return; // replaced by a reconnect
       room.sockets.delete(pid);

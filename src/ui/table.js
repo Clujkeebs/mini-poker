@@ -166,7 +166,12 @@ function render(view, ui, W, H) {
   for (let i = 0; i < 5; i++) {
     const x = bx + i * (cw + gap);
     const c = view.board[i];
-    if (!c) { drawSlot(cv, x, by, bs); continue; }
+    if (!c) {
+      const rb = res && !res.showdown && res.rabbit && res.rabbit[i - view.board.length];
+      if (rb && now - (ui.payout ? ui.payout.at : 0) > 900) { drawCard(cv, x, by, rb, bs, { dim: true }); if (i === view.board.length) cv.text(x, by + ch, 'rabbit', [150, 160, 170], null); }
+      else drawSlot(cv, x, by, bs);
+      continue;
+    }
     const t0 = ui.boardReveal && ui.boardReveal[i];
     let frame = 'face';
     if (t0) {
@@ -276,7 +281,7 @@ function render(view, ui, W, H) {
       for (let i = 0; i < sw; i++) cv.set(px + i, py + sh - 1 + 1, i < n ? '▀' : ' ', c, null);
     }
     // hole cards
-    if (s.inHand && s.hole.length && !(s.folded)) {
+    if (s.inHand && s.hole.length) {
       const dealT = ui.dealStart ? now - ui.dealStart : 9999;
       const order = (seat - view.dealer + 6) % 6;
       const landAt = k => (k * nIn + order) * stagger + flight;
@@ -291,9 +296,9 @@ function render(view, ui, W, H) {
         const cy0 = top ? py + sh + 1 : py - 4;
         for (let k = 0; k < showN; k++) {
           const c = s.hole[k];
-          drawCard(cv, cx0 + k * 6, cy0, c, 'md', { glow: c && res && res.showdown && isHi(c), dim: c && res && res.showdown && highlight.length && !isHi(c) });
+          drawCard(cv, cx0 + k * 6, cy0, c, 'md', { glow: c && res && res.showdown && isHi(c) && !s.folded, dim: s.folded || (c && res && res.showdown && highlight.length && !isHi(c)) });
         }
-        if (handEv && res.showdown) {
+        if (handEv && res.showdown && !s.folded) {
           const t = handEv.name;
           const ty = top ? cy0 + 4 : cy0 - 1;
           cv.center(ty, t.length > 24 ? t.slice(0, 24) : t, winner ? T.gold : [220, 230, 220], null, true, pos.x);
@@ -304,9 +309,9 @@ function render(view, ui, W, H) {
         const cx0 = Math.round(pos.x - 3.5);
         for (let k = 0; k < showN; k++) {
           const c = s.hole[k];
-          drawCard(cv, cx0 + k * 4, cy0, c, 'sm', { glow: c && res && res.showdown && isHi(c), dim: c && res && res.showdown && highlight.length && !isHi(c) });
+          drawCard(cv, cx0 + k * 4, cy0, c, 'sm', { glow: c && res && res.showdown && isHi(c) && !s.folded, dim: s.folded || (c && res && res.showdown && highlight.length && !isHi(c)) });
         }
-        if (handEv && res.showdown && s.hole[0]) {
+        if (handEv && res.showdown && s.hole[0] && !s.folded) {
           let t = handEv.name; if (t.length > 18) t = t.split(',')[0];
           const ty = top ? cy0 + 1 : cy0 - 1;
           if (ty >= 0) cv.center(ty, t, winner ? T.gold : [200, 220, 205], null, true, pos.x);
@@ -350,6 +355,7 @@ function render(view, ui, W, H) {
     cv.text(10 + String(t.level).length, 0, ` ${fmt(t.sb)}/${fmt(t.bb)}`, T.white, null, true);
     cv.text(1, 1, `next ${fmt(t.next[0])}/${fmt(t.next[1])} in ${t.handsLeft}`, T.gray);
     cv.text(1, 2, `${t.alive}/${t.entrants} players left`, T.gray);
+    if (ui.hud) cv.text(1, 3, ui.hud.slice(0, Math.max(10, Math.round(L.W / 2) - 14)), T.gold);
   } else if (ui.tableName) {
     cv.text(1, 0, ui.tableName, T.feltText, null, true);
     cv.text(1, 1, `blinds ${fmt(view.sb)}/${fmt(view.bb)}`, T.gray);
@@ -511,7 +517,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     else if (ui.preAction) cv.text(ax, y0 + 4, `Pre-selected: ${ui.preAction}`, T.cyan);
   }
   // help line
-  const help = ui.help || 'Esc menu · O odds · G coach · H log' + (ui.online ? ' · T chat' : '');
+  const help = ui.help || 'Esc menu · O odds · G coach · ? hands · H log' + (ui.online ? ' · T chat' : '');
   cv.text(W - help.length - 1, L.H - 1, help, T.dim);
 }
 

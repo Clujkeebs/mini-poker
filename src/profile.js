@@ -1,6 +1,7 @@
 'use strict';
 // Persistent career: bankroll, XP/levels, stats, achievements.
-const { readJSON, writeJSON, PROFILE } = require('./config');
+const { readJSON, writeJSON, PROFILE, DIR } = require('./config');
+const GIFTS = require('path').join(DIR, 'gifts.json');
 
 const START_BANKROLL = 10000;
 
@@ -45,10 +46,41 @@ const ACHIEVEMENTS = [
   { id: 'bj_charlie', name: 'Five Card Charlie', desc: 'Make 21 with five or more cards', xp: 40 },
   { id: 'bj_streak', name: 'Hot Shoe', desc: 'Win 7 blackjack hands in a row', xp: 50 },
   { id: 'bj_whale', name: 'Whale', desc: 'Win $10,000+ on one blackjack hand', xp: 50 },
+  // hidden: secret until unlocked
+  { id: 'h_deadman', name: "Dead Man's Hand", desc: 'Win with two pair, Aces and Eights', xp: 60, hidden: true },
+  { id: 'h_bubble', name: 'Bubble Boy', desc: 'Finish 4th in a Sit & Go, one spot from the money', xp: 30, hidden: true },
+  { id: 'h_quadsbeat', name: 'Cooler', desc: 'Lose a hand while holding four of a kind', xp: 80, hidden: true },
+  { id: 'h_brick', name: 'Paper Thin', desc: 'Win a showdown with just a high card', xp: 40, hidden: true },
+  { id: 'h_insurance', name: 'Insurance Fraud', desc: 'Win an insurance bet at blackjack', xp: 30, hidden: true },
+  { id: 'h_dealerbust3', name: 'Dealer Meltdown', desc: 'See the dealer bust 3 hands in a row', xp: 40, hidden: true },
+  { id: 'h_zero', name: 'Green Zero', desc: 'Hit the zero at roulette', xp: 50, hidden: true },
+  { id: 'h_royalvp', name: 'Royal Treatment', desc: 'Hit a royal flush in video poker', xp: 300, hidden: true },
+  { id: 'h_tie', name: 'Tied Up', desc: 'Win a Tie bet at baccarat', xp: 40, hidden: true },
+  { id: 'h_broke', name: 'Rock Bottom', desc: 'Drop to under $100', xp: 20, hidden: true },
+  { id: 'h_comeback_sng', name: 'Phoenix', desc: 'Win a Sit & Go after falling under 300 chips', xp: 120, hidden: true },
+  { id: 'h_sidebet', name: 'Side Hustle', desc: 'Hit a 25:1 or better blackjack side bet', xp: 60, hidden: true },
+  { id: 'h_jackpot', name: 'Jackpot!', desc: 'Hit 7-7-7 or WILD-WILD-WILD on the slots', xp: 100, hidden: true },
+  { id: 'h_7deuce_ai', name: 'Hammer Time', desc: 'Win an all-in showdown holding 7-2', xp: 150, hidden: true },
   // social & misc
   { id: 'online', name: 'Social Butterfly', desc: 'Play a hand online', xp: 15 },
   { id: 'chat', name: 'Table Talk', desc: 'Send a chat message', xp: 5 },
   { id: 'night_owl', name: 'Night Owl', desc: 'Play a hand between 2am and 5am', xp: 15 },
+];
+
+const CHALLENGES = [
+  { id: 'pots5', desc: 'Win 5 poker pots', event: 'potWon', goal: 5, reward: 1500 },
+  { id: 'pots12', desc: 'Win 12 poker pots', event: 'potWon', goal: 12, reward: 4000 },
+  { id: 'hands25', desc: 'Play 25 poker hands', event: 'pokerHand', goal: 25, reward: 1500 },
+  { id: 'sd3', desc: 'Win 3 showdowns', event: 'showdownWon', goal: 3, reward: 2000 },
+  { id: 'bj10', desc: 'Play 10 blackjack hands', event: 'bjHand', goal: 10, reward: 1000 },
+  { id: 'bjwin5', desc: 'Win 5 blackjack hands', event: 'bjWin', goal: 5, reward: 2000 },
+  { id: 'slot20', desc: 'Spin the slots 20 times', event: 'slotRound', goal: 20, reward: 1000 },
+  { id: 'rou10', desc: 'Play 10 roulette spins', event: 'rouRound', goal: 10, reward: 1000 },
+  { id: 'bac10', desc: 'Play 10 baccarat coups', event: 'bacRound', goal: 10, reward: 1000 },
+  { id: 'vp15', desc: 'Play 15 video poker hands', event: 'vpRound', goal: 15, reward: 1000 },
+  { id: 'sng1', desc: 'Play a Sit & Go or Spin & Go', event: 'sngPlayed', goal: 1, reward: 1500 },
+  { id: 'itm1', desc: 'Finish in the money in a tournament', event: 'sngCash', goal: 1, reward: 3000 },
+  { id: 'casino3', desc: 'Win 3 rounds of any casino game', event: 'casinoWin', goal: 3, reward: 1500 },
 ];
 
 const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Poker God']];
@@ -81,6 +113,23 @@ class Profile {
     this.history = d.history || [];
     this.lastRefill = d.lastRefill || null;
     this.lastBonus = d.lastBonus || null;
+    this.gifts = d.gifts || [];
+    this.streak = d.streak || 0;
+    this.challenges = d.challenges || null;
+  }
+  // Chips granted from outside the game (gifts.json): applied once each, by id.
+  claimGifts() {
+    const list = readJSON(GIFTS);
+    if (!Array.isArray(list)) return 0;
+    let total = 0;
+    for (const g of list) {
+      if (!g || !g.id || this.gifts.includes(g.id) || !(g.amount > 0)) continue;
+      this.gifts.push(g.id);
+      this.bankroll += g.amount; total += g.amount;
+      for (const fn of this.listeners) fn({ type: 'gift', amount: g.amount, note: g.note || 'From the house' });
+    }
+    if (total) this._write();
+    return total;
   }
   onUnlock(fn) { this.listeners.push(fn); }
   save() {
@@ -89,9 +138,10 @@ class Profile {
     const disk = readJSON(PROFILE);
     if (disk && disk.resetId && disk.resetId !== this.resetId) { this._load(disk); return; }
     this._write();
+    this.claimGifts();
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -99,7 +149,33 @@ class Profile {
   addXp(n) {
     const before = this.level;
     this.xp += n;
-    if (this.level > before) for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title });
+    if (this.level > before) {
+      const reward = this.level * 500;
+      this.bankroll += reward;
+      for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title, reward });
+    }
+  }
+  // ── daily challenges: 3 per day, picked from the date ──
+  ensureChallenges() {
+    const today = new Date().toLocaleDateString('en-CA');
+    if (this.challenges && this.challenges.date === today) return this.challenges;
+    let h = 0; for (const c of today) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const pool = CHALLENGES.slice();
+    const list = [];
+    while (list.length < 3 && pool.length) { h = (h * 1103515245 + 12345) >>> 0; list.push(pool.splice(h % pool.length, 1)[0]); }
+    this.challenges = { date: today, list: list.map(c => ({ id: c.id, desc: c.desc, event: c.event, goal: c.goal, reward: c.reward, progress: 0, done: false })) };
+    return this.challenges;
+  }
+  event(name, n = 1) {
+    const ch = this.ensureChallenges();
+    for (const c of ch.list) {
+      if (c.done || c.event !== name) continue;
+      c.progress = Math.min(c.goal, c.progress + n);
+      if (c.progress >= c.goal) {
+        c.done = true; this.bankroll += c.reward; this.addXp(15);
+        for (const fn of this.listeners) fn({ type: 'challenge', c });
+      }
+    }
   }
   unlock(id) {
     if (this.achievements[id]) return false;
@@ -112,6 +188,7 @@ class Profile {
   }
   checkBankroll() {
     const b = this.bankroll + this.inPlay;
+    if (b < 100) this.unlock('h_broke');
     this.stats.maxBankroll = Math.max(this.stats.maxBankroll, b);
     if (b >= 50000) this.unlock('bank_50k');
     if (b >= 250000) this.unlock('bank_250k');
@@ -133,9 +210,16 @@ class Profile {
     }
     if (this.lastBonus !== today) {
       const first = this.lastBonus === null;
+      const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('en-CA');
+      this.streak = this.lastBonus === yesterday ? Math.min(30, (this.streak || 1) + 1) : 1;
       this.lastBonus = today;
-      if (!first) { this.bankroll += 1000; out.push(['Daily bonus', '+$1,000 just for showing up today']); }
+      if (!first) {
+        const bonus = 1000 * Math.min(7, this.streak);
+        this.bankroll += bonus;
+        out.push([this.streak > 1 ? `${this.streak}-day streak!` : 'Daily bonus', `+$${bonus.toLocaleString('en-US')} for showing up${this.streak < 7 ? ' · come back tomorrow for more' : ' · max streak bonus!'}`]);
+      }
     }
+    this.ensureChallenges();
     if (out.length) this.save();
     return out;
   }
@@ -150,4 +234,4 @@ class Profile {
   }
 }
 
-module.exports = { Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor };
+module.exports = { Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES };

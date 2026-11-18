@@ -4,9 +4,9 @@ const WebSocket = require('ws');
 
 // Online connection with auto-reconnect. Emits: view, joined, notice, status, fatal
 class OnlineConnection extends EventEmitter {
-  constructor(url, { name, room, settings }) {
+  constructor(url, { name, room, settings, game }) {
     super();
-    this.url = url; this.name = name; this.room = room || null; this.settings = settings;
+    this.url = url; this.name = name; this.room = room || null; this.settings = settings; this.game = game || null;
     this.token = null; this.closed = false; this.tries = 0;
     this._connect();
   }
@@ -17,7 +17,7 @@ class OnlineConnection extends EventEmitter {
     this.ws = ws;
     ws.on('open', () => {
       this.tries = 0;
-      ws.send(JSON.stringify({ t: 'hello', name: this.name, room: this.room, token: this.token, settings: this.settings }));
+      ws.send(JSON.stringify({ t: 'hello', name: this.name, room: this.room, token: this.token, settings: this.settings, game: this.game }));
     });
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }

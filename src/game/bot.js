@@ -10,13 +10,33 @@ const PERSONALITIES = {
   shark:   { label: 'TAG',    play: 6,   open: 6.5, call3: 6.5,   threeBet: 10.5, stick: 1.15, aggro: 0.75, bluff: 0.14, cbet: 0.7 },
   pro:     { label: 'Pro',    play: 5.5, open: 6,   call3: 6, threeBet: 10,   stick: 1.1,  aggro: 0.7,  bluff: 0.18, cbet: 0.65 },
   station: { label: 'Loose',  play: 3,   open: 10,  call3: 4,   threeBet: 13,   stick: 0.8,  aggro: 0.3,  bluff: 0.04, cbet: 0.3 },
+  nit:     { label: 'Nit',    play: 8.5, open: 9,   call3: 9.5, threeBet: 13,   stick: 1.35, aggro: 0.5,  bluff: 0.02, cbet: 0.4 },
+  bluffer: { label: 'Bluffer', play: 5,  open: 5.5, call3: 6.5, threeBet: 9,    stick: 1.05, aggro: 0.85, bluff: 0.45, cbet: 0.9 },
+  whale:   { label: 'Whale',  play: 3,   open: 6,   call3: 3.5, threeBet: 9,    stick: 0.7,  aggro: 0.6,  bluff: 0.15, cbet: 0.5 },
   maniac:  { label: 'Maniac', play: 4,   open: 5,   call3: 5, threeBet: 7.5,  stick: 0.92, aggro: 0.9,  bluff: 0.32, cbet: 0.85 },
 };
 
 const BOT_NAMES = [
-  ['Vinnie', 'maniac'], ['Rosa', 'shark'], ['Dmitri', 'rock'], ['Lucky Lou', 'station'], ['Kenji', 'pro'],
-  ['Marla', 'shark'], ['Big Tex', 'maniac'], ['Ivy', 'pro'], ['Grandpa Joe', 'rock'], ['Sasha', 'station'],
-  ['The Professor', 'pro'], ['Nikki', 'maniac'], ['Hank', 'rock'], ['Zara', 'shark'], ['Monty', 'station'],
+  ['Dmitri', 'rock'], ['Grandpa Joe', 'rock'], ['Hank', 'rock'], ['Mildred', 'rock'], ['Arthur', 'rock'],
+  ['Gus', 'rock'], ['Eleanor', 'rock'], ['Walter', 'rock'], ['Prudence', 'rock'], ['Bernard', 'rock'],
+  ['Agnes', 'rock'], ['Clyde', 'rock'], ['Doris', 'rock'], ['Stanley', 'rock'], ['Rosa', 'shark'],
+  ['Marla', 'shark'], ['Zara', 'shark'], ['Viktor', 'shark'], ['Selena', 'shark'], ['Dante', 'shark'],
+  ['Mako', 'shark'], ['Ingrid', 'shark'], ['Rafael', 'shark'], ['Nadia', 'shark'], ['Cobra', 'shark'],
+  ['Jax', 'shark'], ['Ruby Rae', 'shark'], ['Silas', 'shark'], ['Kenji', 'pro'], ['Ivy', 'pro'],
+  ['The Professor', 'pro'], ['Mei Lin', 'pro'], ['Theo', 'pro'], ['Anika', 'pro'], ['Doc Holiday', 'pro'],
+  ['Priya', 'pro'], ['Lars', 'pro'], ['Camille', 'pro'], ['Omar', 'pro'], ['Yuki', 'pro'],
+  ['Beatrix', 'pro'], ['Sol', 'pro'], ['Lucky Lou', 'station'], ['Sasha', 'station'], ['Monty', 'station'],
+  ['Barb', 'station'], ['Earl', 'station'], ['Tammy', 'station'], ['Dwayne', 'station'], ['Cookie', 'station'],
+  ['Benny', 'station'], ['Lulu', 'station'], ['Rusty', 'station'], ['Patsy', 'station'], ['Skip', 'station'],
+  ['Gloria', 'station'], ['Vinnie', 'maniac'], ['Big Tex', 'maniac'], ['Nikki', 'maniac'], ['Rocco', 'maniac'],
+  ['Blaze', 'maniac'], ['Moxie', 'maniac'], ['Tank', 'maniac'], ['Jolene', 'maniac'], ['Ziggy', 'maniac'],
+  ['Diesel', 'maniac'], ['Roxy', 'maniac'], ['Maverick', 'maniac'], ['Spike', 'maniac'], ['Kat', 'maniac'],
+  ['Ebenezer', 'nit'], ['Mabel', 'nit'], ['Herbert', 'nit'], ['Ursula', 'nit'], ['Norman', 'nit'],
+  ['Edna', 'nit'], ['Percy', 'nit'], ['Gertrude', 'nit'], ['Bartholomew', 'nit'], ['Winifred', 'nit'],
+  ['Slick Rick', 'bluffer'], ['Poker Face', 'bluffer'], ['Felix', 'bluffer'], ['Coco', 'bluffer'], ['Snake Eyes', 'bluffer'],
+  ['Velvet', 'bluffer'], ['Mirage', 'bluffer'], ['Bandit', 'bluffer'], ['Houdini', 'bluffer'], ['Smokey', 'bluffer'],
+  ['Sir Reginald', 'whale'], ['Duchess', 'whale'], ['Baron Von K', 'whale'], ['Goldie', 'whale'], ['Mr. Moneybags', 'whale'],
+  ['Countess', 'whale'], ['Tycoon Ted', 'whale'], ['Diamond Di', 'whale'], ['Lady Luck', 'whale'], ['Big Daddy D', 'whale'],
 ];
 
 function pickBots(n, exclude = []) {
@@ -71,8 +91,25 @@ function rangeEquity(hole, board, nOpp, bias, iters = 450) {
   return wins / iters;
 }
 
+const quirks = new Map();
+function personalityFor(style, name) {
+  const base = PERSONALITIES[style] || PERSONALITIES.pro;
+  if (!name) return base;
+  const key = style + '|' + name;
+  if (!quirks.has(key)) {
+    let h = 0; for (const c of name) h = (h * 131 + c.charCodeAt(0)) >>> 0;
+    const j = k => 1 + (((h >>> k) % 1000) / 1000 - 0.5) * 0.3; // ±15%
+    quirks.set(key, Object.assign({}, base, {
+      play: base.play * j(1), open: base.open * j(3), call3: base.call3 * j(5), threeBet: base.threeBet * j(7),
+      stick: base.stick * j(9), aggro: Math.min(0.97, base.aggro * j(11)), bluff: Math.min(0.6, base.bluff * j(13)), cbet: Math.min(0.97, base.cbet * j(15)),
+    }));
+  }
+  return quirks.get(key);
+}
+
 function decide(view, style = 'pro') {
-  const P = PERSONALITIES[style] || PERSONALITIES.pro;
+  const me0 = view.seats[view.you];
+  const P = personalityFor(style, me0 && me0.name);
   const me = view.seats[view.you];
   const L = view.legal;
   const bb = view.bb;
@@ -156,4 +193,4 @@ function thinkTime(view) {
   return view.legal && view.legal.toCall > view.pot * 0.5 ? base + 900 : base;
 }
 
-module.exports = { decide, pickBots, thinkTime, PERSONALITIES, chen };
+module.exports = { decide, pickBots, thinkTime, PERSONALITIES, chen, BOT_NAMES };

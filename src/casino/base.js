@@ -1,0 +1,154 @@
+'use strict';
+// Shared plumbing for single-player casino games (baccarat, roulette, video poker):
+// felt + rail, bottom panel, bet sizing, bankroll handling, pause menu, stats.
+const T = require('../ui/theme');
+const { mix, shade, clamp, addHot } = require('../ui/screen');
+const { button, fmt } = require('../ui/table');
+const sound = require('../sound');
+
+const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+
+function chipStack(cv, cx, baseY, amount, maxRows = 4) {
+  const chips = [];
+  let a = amount;
+  for (const [v, col, stripe] of CHIP_DENOMS) while (a >= v && chips.length < 30) { chips.push([col, stripe]); a -= v; }
+  chips.slice(0, maxRows).reverse().forEach(([col, stripe], k) => {
+    for (let i = 0; i < 5; i++) cv.set(cx - 2 + i, baseY - k, i % 2 ? '▐' : '▌', mix(stripe, col, 0.15), shade(col, 0.85 + k * 0.05));
+  });
+}
+
+class CasinoScreen {
+  constructor({ profile, cfg, onExit, toast, speed = 1, game, title }) {
+    Object.assign(this, { profile, cfg, onExit, toast, speed, game, title });
+    this.bet = Math.min(25, Math.max(5, profile.bankroll));
+    this.session = { start: profile.bankroll, rounds: 0, history: [profile.bankroll] };
+    this.menu = null; this.message = null;
+    this.tick = setInterval(() => { if (!this.menu && this.update) this.update(); }, 60);
+  }
+  maxBet() { return Math.min(100000, this.profile.bankroll); }
+  stepBet(d) {
+    let i = BET_STEPS.findIndex(s => s >= this.bet);
+    if (i < 0) i = BET_STEPS.length - 1;
+    i = clamp(i + d, 0, BET_STEPS.length - 1);
+    while (i > 0 && BET_STEPS[i] > Math.max(5, this.maxBet())) i--;
+    this.bet = BET_STEPS[i];
+    sound.play('chip', { gain: 0.5, minGap: 30 });
+  }
+  take(n) { if (n > this.profile.bankroll) return false; this.profile.bankroll -= n; this.profile.inPlay += n; this.profile.save(); return true; }
+  // Settle a round: staked chips leave inPlay, payout returns to the bankroll.
+  settle(staked, paid) {
+    const p = this.profile, s = p.stats;
+    p.inPlay = Math.max(0, p.inPlay - staked);
+    p.bankroll += paid;
+    const net = paid - staked;
+    s[this.game + 'Rounds'] = (s[this.game + 'Rounds'] || 0) + 1;
+    s[this.game + 'Net'] = (s[this.game + 'Net'] || 0) + net;
+    s.netWon += net;
+    p.addXp(1 + (net > 0 ? 1 : 0));
+    p.checkBankroll(); p.save();
+    this.session.rounds++;
+    this.session.history.push(p.bankroll);
+    p.event(this.game + 'Round');
+    if (net > 0) p.event('casinoWin');
+    if (net > 0) sound.play(net >= staked * 3 ? 'bigwin' : 'win');
+    else if (net < 0) sound.play('lose', { gain: 0.5 });
+    else sound.play('check');
+    return net;
+  }
+  flash(msg) { this.message = { msg, at: Date.now() }; }
+  leave() {
+    clearInterval(this.tick);
+    this.profile.bankroll += this.profile.inPlay; // chips still on the layout go back
+    this.profile.inPlay = 0;
+    this.profile.stats.sessions++;
+    this.profile.save();
+    this.onExit(this.profile.bankroll - this.session.start, this.session.rounds, this.session.history);
+  }
+  baseKey(K) {
+    if (this.menu) {
+      const items = this.menuItems();
+      if (K === 'up') this.menu.sel = (this.menu.sel + items.length - 1) % items.length;
+      else if (K === 'down') this.menu.sel = (this.menu.sel + 1) % items.length;
+      else if (K === 'enter' || K === 'space') items[this.menu.sel].action();
+      else if (K === 'escape' || K === 'q') this.menu = null;
+      return true;
+    }
+    if (K === 'escape' || K === 'q') { this.menu = { sel: 0 }; sound.play('select'); return true; }
+    return false;
+  }
+  menuItems() {
+    return [
+      { label: 'Resume', action: () => { this.menu = null; } },
+      { label: () => `Sound: ${this.cfg.sound ? this.cfg.volume + '%' : 'Off'}`, action: () => { this.cfg.sound = !this.cfg.sound; sound.init(this.cfg); } },
+      { label: 'How to play', action: () => { this.menu = null; this.showHelp = true; } },
+      { label: 'Leave table', action: () => this.leave(), danger: true },
+    ];
+  }
+  // ── drawing helpers ──
+  drawFelt(cv, tH, { shape = 'moon' } = {}) {
+    const W = cv.w, cx = W / 2;
+    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) {
+      let d;
+      if (shape === 'moon') { const dx = (x + 0.5 - cx) / (W / 2 - 1), dy = (y + 0.5) / (tH - 0.5); d = Math.sqrt(dx * dx + dy * dy); }
+      else { const dx = (x + 0.5 - cx) / (W / 2 - 1), dy = (y + 0.5 - tH / 2) / (tH / 2); d = Math.pow(Math.pow(Math.abs(dx), 2.6) + Math.pow(Math.abs(dy), 2.6), 1 / 2.6); }
+      let c;
+      if (d <= 0.965) {
+        const dx = (x + 0.5 - cx) / (W / 2), dy = (y + 0.5) / tH - 0.45;
+        c = mix(T.feltCenter, T.feltEdge, Math.pow(Math.min(1, Math.sqrt(dx * dx * 0.7 + dy * dy)), 1.6));
+        const n = (hash(x, y) - 0.5) * 4;
+        c = c.map(v => clamp(v + n, 0, 255));
+      } else if (d <= 1.04) c = shade(mix(T.railLight, T.railDark, Math.abs((d - 0.965) / 0.075 - 0.4) * 1.6), 0.95);
+      else c = mix([6, 7, 14], [16, 18, 32], 1 - y / tH);
+      cv.set(x, y, ' ', null, c);
+    }
+  }
+  ink() { return mix(T.feltCenter, T.gold, 0.55); }
+  ink2() { return mix(T.feltCenter, [255, 255, 255], 0.35); }
+  drawPanel(cv, y0, ph) {
+    const W = cv.w, p = this.profile;
+    for (let j = 0; j < ph; j++) for (let x = 0; x < W; x++) cv.set(x, y0 + j, ' ', null, mix([20, 24, 42], [10, 12, 22], j / ph));
+    for (let x = 0; x < W; x++) cv.set(x, y0, '▁', [60, 66, 100], null);
+    cv.text(2, y0 + 1, this.title.toUpperCase(), T.gold, null, true);
+    cv.text(4 + this.title.length, y0 + 1, `Bankroll $${fmt(p.bankroll)}`, T.white, null, true);
+    const sess = p.bankroll + p.inPlay - this.session.start;
+    cv.text(2, y0 + 2, `Session ${sess >= 0 ? '+' : ''}${fmt(sess)}`, sess >= 0 ? T.green : T.red, null, true);
+    const help = 'Esc menu' + (this.helpHint ? ' · ' + this.helpHint : '');
+    cv.text(W - help.length - 1, y0 + ph - 1, help, T.dim);
+  }
+  drawOverlays(cv, tH) {
+    if (this.message && Date.now() - this.message.at < 2600) cv.center(Math.max(0, tH - 1), ` ${this.message.msg} `, T.white, [120, 30, 40], true);
+    if (this.showHelp) this.drawHelp(cv);
+    if (this.menu) this.drawMenu(cv);
+  }
+  drawHelp(cv) {
+    const lines = this.helpLines ? this.helpLines() : [];
+    const w = Math.min(cv.w - 4, Math.max(40, ...lines.map(l => l.length + 6))), h = lines.length + 4;
+    const x = Math.round(cv.w / 2 - w / 2), y = Math.max(0, Math.round(cv.h / 2 - h / 2));
+    const bg = [16, 18, 32];
+    cv.box(x, y, w, h, T.gold, bg);
+    cv.center(y, ` ${this.title} · how to play `, T.gold, bg, true, x + w / 2);
+    lines.forEach((l, i) => cv.text(x + 3, y + 2 + i, l.slice(0, w - 6), i === 0 ? T.white : [190, 195, 210], bg, i === 0));
+    addHot(0, 0, cv.w * cv.h, null, () => { this.showHelp = false; });
+  }
+  drawMenu(cv) {
+    for (let j = 0; j < cv.h; j++) for (let i = 0; i < cv.w; i++) cv.set(i, j, null, null, shade(cv.getBg(i, j), 0.55));
+    const items = this.menuItems();
+    const w = 36, h = items.length + 4;
+    const x = Math.round(cv.w / 2 - w / 2), y = Math.round(cv.h / 2 - h / 2);
+    const bg = [16, 18, 32];
+    cv.box(x, y, w, h, T.gold, bg);
+    cv.center(y, ` ${this.title.toUpperCase()} `, T.gold, bg, true, x + w / 2);
+    items.forEach((it, i) => {
+      const on = i === this.menu.sel, b = on ? [40, 46, 84] : bg;
+      cv.fill(x + 2, y + 2 + i, w - 4, 1, b);
+      if (on) cv.text(x + 2, y + 2 + i, '▶', T.gold, b, true);
+      const label = typeof it.label === 'function' ? it.label() : it.label;
+      cv.text(x + 4, y + 2 + i, label, it.danger ? T.red : on ? T.white : T.gray, b, on);
+      addHot(x + 2, y + 2 + i, w - 4, null, () => { this.menu.sel = i; it.action(); });
+    });
+  }
+}
+
+module.exports = { CasinoScreen, chipStack, BET_STEPS, button, fmt };

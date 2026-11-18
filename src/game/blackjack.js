@@ -28,9 +28,10 @@ class Blackjack {
     shuffle(this.shoe, this.rand);
     this.cutCard = Math.floor(this.shoe.length * 0.25); // reshuffle at 75% penetration
     this.shuffled = true;
+    this.dealt = [];
   }
   penetration() { return 1 - this.shoe.length / (this.decks * 52); }
-  draw() { return this.shoe.pop(); }
+  draw() { const c = this.shoe.pop(); this.dealt.push(c); return c; }
 
   // Returns false if the round cannot start.
   deal(bet) {
@@ -192,4 +193,26 @@ function basicStrategy(cards, up, { canDouble = true, canSplit = true, canSurren
   return 'H';
 }
 
-module.exports = { Blackjack, handValue, isBlackjack, basicStrategy, cardValue };
+// Side bets, settled right after the deal.
+function perfectPairs(cards) {
+  const [a, b] = cards;
+  if (a.r !== b.r) return 0;
+  if (a.s === b.s) return 25;                                  // perfect pair
+  const red = s => s === 1 || s === 2;
+  return red(a.s) === red(b.s) ? 12 : 6;                       // colored / mixed pair
+}
+function twentyOnePlus3(cards) {
+  const rs = cards.map(c => c.r).sort((x, y) => x - y);
+  const flush = cards.every(c => c.s === cards[0].s);
+  const trips = rs[0] === rs[1] && rs[1] === rs[2];
+  const straight = !trips && ((rs[2] - rs[0] === 2 && rs[0] !== rs[1] && rs[1] !== rs[2]) || (rs[0] === 2 && rs[1] === 3 && rs[2] === 14));
+  if (trips && flush) return 100;
+  if (straight && flush) return 40;
+  if (trips) return 30;
+  if (straight) return 10;
+  if (flush) return 5;
+  return 0;
+}
+const hiLo = c => (c.r >= 2 && c.r <= 6 ? 1 : c.r >= 10 ? -1 : 0);
+
+module.exports = { Blackjack, handValue, isBlackjack, basicStrategy, cardValue, perfectPairs, twentyOnePlus3, hiLo };

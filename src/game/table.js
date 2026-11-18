@@ -246,6 +246,7 @@ class Table {
       const delay = this._d(e.revealAll ? 2000 : 1100, 'street');
       this._later(() => { e.advance(); this.broadcast(); this._step(); }, delay);
     } else if (e.status === 'hand_done') {
+      this._banter();
       this.broadcast();
       const delay = this._d(this.opts.nextHandDelay + (e.result && e.result.showdown ? 2000 : 0), 'handEnd');
       if (this.opts.waitForKey) {
@@ -255,6 +256,28 @@ class Table {
       this.broadcast();
       this._kick();
     }
+  }
+
+  _banter() {
+    const e = this.engine, r = e.result;
+    if (!r || Math.random() > 0.35) return;
+    const LINES = {
+      win: ['Ship it!', 'Thank you very much.', 'Read you like a book.', 'Too easy.', 'I knew it!', 'Come to papa.', 'Never in doubt.'],
+      bigwin: ['WHAT A POT!', 'Drinks are on me!', 'That is how it is done!', 'Retirement fund, here I come.'],
+      lose: ['Unbelievable.', 'Rigged, I tell you.', 'Nice hand.', 'I had to call…', 'One of these days.', 'Ugh, the river.', 'Well played.'],
+      bust: ['I will be back.', 'GG everyone.', 'That is poker, baby.', 'Off to the buffet.'],
+    };
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    const bots = [...this.players.values()].filter(p => p.isBot && e.seats[p.seat]);
+    const winners = new Set(r.winnerSeats.map(Number));
+    const pot = r.pots.reduce((a, p) => a + (p.uncalled ? 0 : p.amount), 0);
+    const w = bots.find(p => winners.has(p.seat));
+    const busted = bots.find(p => e.seats[p.seat].chips === 0 && e.seats[p.seat].inHand);
+    let who, line;
+    if (busted && Math.random() < 0.8) { who = busted; line = pick(LINES.bust); }
+    else if (w && r.showdown) { who = w; line = pick(pot >= e.bb * 40 ? LINES.bigwin : LINES.win); }
+    else { const l = bots.find(p => !winners.has(p.seat) && e.seats[p.seat].inHand && !e.seats[p.seat].folded); if (l && r.showdown) { who = l; line = pick(LINES.lose); } }
+    if (who && line) e._say(`${who.name}: ${line}`, 'chat');
   }
 
   _playerAt(seat) {

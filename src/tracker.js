@@ -41,7 +41,7 @@ class Tracker {
     this.counted = true;
     this._seen = null;
     const p = this.p, s = p.stats, r = v.result, you = v.you;
-    s.hands++; p.addXp(1);
+    s.hands++; p.addXp(1); p.event('pokerHand');
     if (this.online) { s.onlineHands++; p.unlock('online'); }
     if (s.hands >= 100) p.unlock('hands_100');
     if (s.hands >= 1000) p.unlock('hands_1000');
@@ -58,7 +58,7 @@ class Tracker {
     if (me.folded) s.folds++;
     const hole = this.hole;
     if (won) {
-      s.handsWon++; p.addXp(3);
+      s.handsWon++; p.addXp(3); p.event('potWon');
       p.unlock('first_pot');
       s.biggestPot = Math.max(s.biggestPot, potSize);
       if (potSize >= 50 * v.bb) p.unlock('big_pot');
@@ -67,7 +67,10 @@ class Tracker {
       if (hole && hole[0].r === 14 && hole[1].r === 14) p.unlock('win_aces');
       if (hole && hole[0].s !== hole[1].s && ((hole[0].r === 7 && hole[1].r === 2) || (hole[0].r === 2 && hole[1].r === 7))) p.unlock('seven_deuce');
       if (inShowdown) {
-        s.showdownsWon++;
+        s.showdownsWon++; p.event('showdownWon');
+        if (ev && ev.cat === 2 && ev.ranks[0] === 14 && ev.ranks[1] === 8) p.unlock('h_deadman');
+        if (ev && ev.cat === 0) p.unlock('h_brick');
+        if (me.allIn && hole && ((hole[0].r === 7 && hole[1].r === 2) || (hole[0].r === 2 && hole[1].r === 7))) p.unlock('h_7deuce_ai');
         if (me.allIn) { s.allInsWon++; p.unlock('allin_win'); }
         if (ev) {
           if (ev.cat === 4) { p.unlock('straight'); if (ev.best && ev.best.some(c => c.r === 14) && ev.best.some(c => c.r === 2)) p.unlock('wheel'); }
@@ -77,7 +80,7 @@ class Tracker {
       } else if (hole && this.lastAgg === you && v.board.length >= 3 && evaluate([...hole, ...v.board]).cat === 0) p.unlock('bluff');
       const ko = this.others.filter(i => v.seats[i] && v.seats[i].chips === 0);
       if (ko.length) { s.knockouts += ko.length; p.unlock('knockout'); }
-    } else if (inShowdown && ev && ev.cat >= 6) p.unlock('bad_beat');
+    } else if (inShowdown && ev && ev.cat >= 6) { p.unlock('bad_beat'); if (ev.cat === 7) p.unlock('h_quadsbeat'); }
     if (ev && inShowdown) {
       if (ev.cat === 7) p.unlock('quads');
       if (ev.cat === 8) { p.unlock('straight_flush'); if (ev.best && ev.best.some(c => c.r === 14) && ev.best.some(c => c.r === 13)) p.unlock('royal'); }

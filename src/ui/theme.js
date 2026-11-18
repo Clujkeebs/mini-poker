@@ -39,6 +39,10 @@ const FELTS = {
   violet:   { label: 'Violet Lounge', center: [104, 56, 160], edge: [38, 14, 70], text: [205, 175, 245], rail: [[150, 115, 50], [70, 48, 18]] },
   midnight: { label: 'Midnight', center: [44, 50, 66], edge: [14, 15, 24], text: [150, 160, 190], rail: [[120, 90, 40], [40, 28, 10]] },
   teal:     { label: 'Ocean Teal', center: [20, 128, 136], edge: [6, 48, 60], text: [150, 225, 225], rail: [[200, 180, 140], [100, 80, 50]] },
+  charcoal: { label: 'Charcoal', center: [62, 66, 72], edge: [22, 24, 28], text: [170, 175, 185], rail: [[90, 70, 50], [30, 22, 16]] },
+  sand:     { label: 'Desert Sand', center: [168, 136, 78], edge: [92, 66, 30], text: [250, 230, 180], rail: [[70, 40, 20], [24, 12, 6]] },
+  forest:   { label: 'Forest', center: [34, 96, 52], edge: [10, 40, 20], text: [160, 210, 170], rail: [[110, 80, 50], [40, 26, 14]] },
+  burgundy: { label: 'Burgundy', center: [112, 24, 44], edge: [44, 6, 16], text: [230, 160, 175], rail: [[200, 160, 80], [96, 66, 22]] },
 };
 
 const BACKS = {
@@ -48,6 +52,10 @@ const BACKS = {
   onyx:    { label: 'Onyx & Gold', a: [30, 30, 38], b: [12, 12, 16], line: [200, 150, 50], emblem: [255, 205, 80], pattern: 'diamond' },
   neon:    { label: 'Neon Synthwave', a: [170, 30, 190], b: [20, 170, 220], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient' },
   sunset:  { label: 'Sunset', a: [255, 140, 60], b: [170, 30, 100], line: [255, 230, 200], emblem: [255, 250, 230], pattern: 'gradient' },
+  gold:    { label: 'Gold Leaf', a: [196, 156, 64], b: [120, 88, 28], line: [255, 236, 170], emblem: [255, 250, 220], pattern: 'diamond' },
+  carbon:  { label: 'Carbon', a: [44, 44, 50], b: [22, 22, 26], line: [120, 125, 135], emblem: [200, 205, 215], pattern: 'checker' },
+  ruby:    { label: 'Ruby', a: [210, 30, 64], b: [92, 8, 36], line: [255, 200, 210], emblem: [255, 240, 245], pattern: 'gradient' },
+  ocean:   { label: 'Deep Ocean', a: [20, 150, 180], b: [8, 40, 96], line: [200, 240, 255], emblem: [240, 255, 255], pattern: 'gradient' },
 };
 
 function applyTheme(cfg) {
@@ -62,7 +70,36 @@ function applyTheme(cfg) {
 }
 applyTheme({});
 
+// Every venue has its own look; players don't pick it.
+const VENUES = {
+  menu:       { felt: 'emerald', back: 'crimson', deck: 'two' },
+  basement:   { felt: 'charcoal', back: 'carbon', deck: 'two' },
+  riverside:  { felt: 'emerald', back: 'royal', deck: 'two' },
+  goldcoast:  { felt: 'sand', back: 'gold', deck: 'two' },
+  montecarlo: { felt: 'burgundy', back: 'onyx', deck: 'four' },
+  yacht:      { felt: 'royal', back: 'neon', deck: 'four' },
+  'sng-0':    { felt: 'forest', back: 'emerald', deck: 'two' },
+  'sng-1':    { felt: 'violet', back: 'sunset', deck: 'two' },
+  'sng-2':    { felt: 'midnight', back: 'ocean', deck: 'two' },
+  'sng-3':    { felt: 'crimson', back: 'gold', deck: 'four' },
+  'sng-4':    { felt: 'royal', back: 'ruby', deck: 'four' },
+  freeroll:   { felt: 'teal', back: 'royal', deck: 'two' },
+  spin:       { felt: 'midnight', back: 'neon', deck: 'two' },
+  quick:      { felt: 'emerald', back: 'crimson', deck: 'two' },
+  blackjack:  { felt: 'royal', back: 'ruby', deck: 'two' },
+  baccarat:   { felt: 'burgundy', back: 'gold', deck: 'two' },
+  roulette:   { felt: 'forest', back: 'carbon', deck: 'two' },
+  videopoker: { felt: 'midnight', back: 'royal', deck: 'four' },
+  slots:      { felt: 'violet', back: 'gold', deck: 'two' },
+  bjonline:   { felt: 'teal', back: 'ocean', deck: 'two' },
+  public:     { felt: 'violet', back: 'sunset', deck: 'two' },
+  private:    { felt: 'teal', back: 'royal', deck: 'two' },
+};
+function useVenue(id, cfg = {}) { applyTheme(Object.assign({}, cfg, VENUES[id] || VENUES.menu)); }
+
 module.exports = T;
+module.exports.VENUES = VENUES;
+module.exports.useVenue = useVenue;
 module.exports.FELTS = FELTS;
 module.exports.BACKS = BACKS;
 module.exports.applyTheme = applyTheme;

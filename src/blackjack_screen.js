@@ -3,7 +3,7 @@ const T = require('./ui/theme');
 const { Canvas, mix, shade, clamp, addHot } = require('./ui/screen');
 const { drawCard, drawSlot, SIZES } = require('./ui/cards');
 const { button, fmt } = require('./ui/table');
-const { Blackjack, handValue, isBlackjack, basicStrategy } = require('./game/blackjack');
+const { Blackjack, handValue, isBlackjack, basicStrategy, perfectPairs, twentyOnePlus3, hiLo } = require('./game/blackjack');
 const sound = require('./sound');
 
 const BET_STEPS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000];
@@ -31,6 +31,8 @@ class BlackjackScreen {
     this.anim = new Map();
     this.lastAt = 0;
     this.coach = cfg.bjCoach !== false;
+    this.counting = !!cfg.bjCount;
+    this.sidePP = false; this.side21 = false;
     this.streak = 0;
     this.message = null;
     this.menu = null;
@@ -39,6 +41,7 @@ class BlackjackScreen {
     this.nextDealerStep = 0;
     this.tick = setInterval(() => this.update(), 60);
   }
+  sideAmount() { return Math.max(5, Math.round(this.bet / 5 / 5) * 5); }
   maxBet() { return Math.min(500000, this.profile.bankroll); }
   stepBet(d) {
     let i = BET_STEPS.findIndex(s => s >= this.bet);
@@ -90,10 +93,26 @@ class BlackjackScreen {
     }
     if (this.g.shoe.length < this.g.cutCard) { sound.play('shuffle'); this.flash('Shuffling a fresh 6-deck shoe…'); }
     this.anim.clear(); this.lastAt = Date.now();
+    const side = this.sideAmount();
+    const sides = (this.sidePP ? side : 0) + (this.side21 ? side : 0);
+    if (this.bet + sides > this.profile.bankroll) { this.flash('Not enough chips for the bet plus side bets'); return; }
     this.pay(this.bet);
     this.g.deal(this.bet);
     this.settled = false;
     this.lastBet = this.bet;
+    // side bets resolve immediately on the first two cards (+ dealer up-card)
+    this.sideResults = [];
+    if (sides) {
+      const cards = this.g.hands[0].cards, up = this.g.dealer[0];
+      let paid = 0;
+      if (this.sidePP) { const m = perfectPairs(cards); this.sideResults.push({ name: 'Perfect Pairs', mult: m, win: m ? side * m : -side }); paid += m ? side * (m + 1) : 0; }
+      if (this.side21) { const m = twentyOnePlus3([cards[0], cards[1], up]); this.sideResults.push({ name: '21+3', mult: m, win: m ? side * m : -side }); paid += m ? side * (m + 1) : 0; }
+      this.profile.bankroll += paid - sides;
+      this.profile.stats.bjNet = (this.profile.stats.bjNet || 0) + paid - sides;
+      this.profile.save();
+      if (paid > sides) setTimeout(() => sound.play(paid >= sides * 10 ? 'bigwin' : 'win'), 600);
+      if (this.sideResults.some(r => r.mult >= 25)) this.profile.unlock('h_sidebet');
+    }
     this.syncAnim();
   }
 
@@ -104,6 +123,7 @@ class BlackjackScreen {
     p.bankroll += paid; p.inPlay = 0;
     const net = paid - staked;
     s.bjHands = (s.bjHands || 0) + 1;
+    p.event('bjHand');
     s.bjNet = (s.bjNet || 0) + net;
     s.netWon += net;
     p.addXp(1);
@@ -116,7 +136,11 @@ class BlackjackScreen {
       if (h.cards.length >= 5 && handValue(h.cards).total === 21) p.unlock('bj_charlie');
     }
     if (g.hands.length > 1 && g.hands.every(h => h.result === 'win')) p.unlock('bj_split');
-    if (net > 0) { s.bjWins = (s.bjWins || 0) + 1; this.streak++; s.bjBiggestWin = Math.max(s.bjBiggestWin || 0, net); p.addXp(2); }
+    if (g.insuranceWin > 0) p.unlock('h_insurance');
+    const dv = handValue(g.dealer).total;
+    this.dealerBusts = dv > 21 ? (this.dealerBusts || 0) + 1 : 0;
+    if (this.dealerBusts >= 3) p.unlock('h_dealerbust3');
+    if (net > 0) { p.event('bjWin'); p.event('casinoWin'); s.bjWins = (s.bjWins || 0) + 1; this.streak++; s.bjBiggestWin = Math.max(s.bjBiggestWin || 0, net); p.addXp(2); }
     else if (net < 0) this.streak = 0;
     if (this.streak >= 7) p.unlock('bj_streak');
     if (net >= 10000) p.unlock('bj_whale');
@@ -160,11 +184,14 @@ class BlackjackScreen {
     if (this.menu) return this.menuKey(K);
     if (K === 'escape' || K === 'q') { this.menu = { sel: 0 }; sound.play('select'); return; }
     if (K === 'c' && g.state !== 'insurance') { this.coach = !this.coach; this.cfg.bjCoach = this.coach; return; }
+    if (K === 'k') { this.counting = !this.counting; this.cfg.bjCount = this.counting; this.flash(this.counting ? 'Card-count trainer on (Hi-Lo)' : 'Card-count trainer off'); return; }
     if (g.state === 'betting' || g.state === 'done') {
       if (!this.settled || this.busy()) return;
       if (K === 'left' || K === 'down') this.stepBet(-1);
       else if (K === 'right' || K === 'up') this.stepBet(1);
       else if (K === 'enter' || K === 'space' || K === 'd') this.deal();
+      else if (K === '1') { this.sidePP = !this.sidePP; sound.play('chip'); }
+      else if (K === '2') { this.side21 = !this.side21; sound.play('chip'); }
       else if (K === 'm') { this.bet = BET_STEPS.slice().reverse().find(b => b <= this.maxBet()) || 10; sound.play('bet'); }
       return;
     }
@@ -370,6 +397,10 @@ class BlackjackScreen {
       let x = ax;
       x += button(cv, x, y0 + 3, '←→', 'Bet size', T.orange);
       x += button(cv, x, y0 + 3, 'M', 'Max', T.orange);
+      let sx2 = ax + 0;
+      const side = this.sideAmount();
+      sx2 += button(cv, sx2, y0 + 2, '1', `Pairs $${fmt(side)}${this.sidePP ? ' ✓' : ''}`, this.sidePP ? T.purple : T.dim);
+      button(cv, sx2, y0 + 2, '2', `21+3${this.side21 ? ' ✓' : ''}`, this.side21 ? T.purple : T.dim);
       button(cv, ax, y0 + 4 + 0, 'Space', st === 'done' ? 'Deal again' : 'Deal', T.green);
     } else if (st === 'player' && !this.busy()) {
       const c = g.can(), h = g.hand();
@@ -385,7 +416,20 @@ class BlackjackScreen {
       const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(Date.now() / 90) % 10];
       cv.text(ax, y0 + 2, `${sp} ${st === 'dealer' ? 'Dealer plays…' : 'Dealing…'}`, T.gray, null, true);
     }
-    const help = 'Esc menu · C coach';
+    // card-count trainer
+    if (this.counting) {
+      const visible = g.dealt.filter((c, i) => !(g.holeHidden && g.dealer[1] === c));
+      const rc = visible.reduce((a, c) => a + hiLo(c), 0);
+      const decks = Math.max(0.5, g.shoe.length / 52);
+      const tc = rc / decks;
+      cv.text(2, y0 + 4, `Count ${rc >= 0 ? '+' : ''}${rc} · true ${tc >= 0 ? '+' : ''}${tc.toFixed(1)} · ${tc >= 2 ? 'bet bigger!' : tc <= -1 ? 'bet small' : 'neutral'}`, tc >= 2 ? T.green : tc <= -1 ? T.orange : T.gray, null, true);
+    }
+    // side bet results
+    if (this.sideResults && this.sideResults.length && g.state !== 'betting') {
+      let sx = 34;
+      for (const r of this.sideResults) { const t = `${r.name} ${r.win > 0 ? '+' + fmt(r.win) : '✗'}`; cv.text(sx, y0 + 2, t, r.win > 0 ? T.gold : T.dim, null, r.win > 0); sx += t.length + 2; if (sx > ax - 4) break; }
+    }
+    const help = 'Esc menu · C coach · K count';
     cv.text(W - help.length - 1, y0 + ph - 1, help, T.dim);
   }
 

@@ -301,7 +301,16 @@ class Engine {
     }
     const realPots = potResults.filter(p => !p.uncalled);
     const winnerSeats = new Set(realPots.flatMap(p => p.winners));
-    this.result = { showdown, winnings, pots: potResults, evals, winnerSeats: [...winnerSeats], at: Date.now() };
+    let rabbit = null;
+    if (!showdown && this.board.length < 5 && this.deck && this.deck.length > 6) {
+      const d = this.deck.slice(), out = [];
+      const need = 5 - this.board.length;
+      let burns = this.board.length === 0 ? 3 : this.board.length === 3 ? 2 : 1;
+      const take = () => d.pop();
+      for (let i = 0; i < need; i++) { if (i === 0 || (this.board.length + i === 3) || (this.board.length + i === 4)) take(); out.push(take()); }
+      rabbit = out; void burns;
+    }
+    this.result = { showdown, winnings, pots: potResults, evals, winnerSeats: [...winnerSeats], at: Date.now(), rabbit };
     this.status = 'hand_done';
     this.toAct = -1;
   }
@@ -311,7 +320,7 @@ class Engine {
     const showdownReveal = this.revealAll;
     const seats = this.seats.map((p, i) => {
       if (!p) return null;
-      const reveal = i === viewerSeat || (showdownReveal && p.inHand && !p.folded) || p.shown;
+      const reveal = i === viewerSeat || (showdownReveal && p.inHand && !p.folded) || p.shown || (p.inHand && p.folded && !p.leaving);
       return {
         name: p.name, chips: p.chips, bet: p.bet, isBot: p.isBot, avatar: p.avatar,
         folded: p.folded, allIn: p.allIn, inHand: p.inHand, sittingOut: p.sittingOut, disconnected: !!p.disconnected,
@@ -328,7 +337,7 @@ class Engine {
       log: this.log.slice(-40),
       result: r && {
         showdown: r.showdown, winnings: r.winnings, winnerSeats: r.winnerSeats, at: r.at,
-        pots: r.pots,
+        pots: r.pots, rabbit: r.rabbit,
         evals: Object.fromEntries(Object.entries(r.evals).filter(([i]) => showdownReveal || +i === viewerSeat).map(([i, e]) => [i, { name: e.name, best: e.best, cat: e.cat }])),
       },
     };
