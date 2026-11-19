@@ -34,6 +34,7 @@ class BlackjackScreen {
     this.counting = !!cfg.bjCount;
     this.sidePP = false; this.side21 = false;
     this.streak = 0;
+    this.live = true;
     this.message = null;
     this.menu = null;
     this.session = { start: profile.bankroll, rounds: 0 };
@@ -140,7 +141,7 @@ class BlackjackScreen {
     const dv = handValue(g.dealer).total;
     this.dealerBusts = dv > 21 ? (this.dealerBusts || 0) + 1 : 0;
     if (this.dealerBusts >= 3) p.unlock('h_dealerbust3');
-    if (net > 0) { p.event('bjWin'); p.event('casinoWin'); s.bjWins = (s.bjWins || 0) + 1; this.streak++; s.bjBiggestWin = Math.max(s.bjBiggestWin || 0, net); p.addXp(2); }
+    if (net > 0) { p.event('bjWin'); p.event('casinoWin'); s.bjWins = (s.bjWins || 0) + 1; this.streak++; s.bjBiggestWin = Math.max(s.bjBiggestWin || 0, net); s.casinoBiggest = Math.max(s.casinoBiggest || 0, net); p.addXp(2); }
     else if (net < 0) this.streak = 0;
     if (this.streak >= 7) p.unlock('bj_streak');
     if (net >= 10000) p.unlock('bj_whale');

@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Table } = require('../game/table');
 const { BJTable } = require('./bjtable');
+const { Leaderboard } = require('./leaderboard');
 const { MAX_SEATS } = require('../game/engine');
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -40,8 +41,26 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const log = (...a) => { if (!quiet) console.log(new Date().toISOString(), ...a); };
   const rooms = new Map();
 
+  const board = new Leaderboard();
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
+    if (url === '/leaderboard' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+      const me = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
+      res.end(JSON.stringify(board.top(50, me)));
+      return;
+    }
+    if (url === '/score' && req.method === 'POST') {
+      let body = '';
+      req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); });
+      req.on('end', () => {
+        let ok = false;
+        try { ok = board.submit(JSON.parse(body), req.socket.remoteAddress); } catch {}
+        res.writeHead(ok ? 200 : 429, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok }));
+      });
+      return;
+    }
     if (url === '/version') {
       res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' });
       res.end(require('../../package.json').version + '\n');

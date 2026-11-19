@@ -36,8 +36,8 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 |---|---|
 | **Career** | Cash games at 5 venues with rising stakes. Your bankroll, stats and level are saved between sessions. |
 | **Sit & Go** | 6-player tournaments where blinds rise every few hands and the top 3 get paid. Includes a free Turbo Freeroll. |
-| **Blackjack** | 6-deck shoe where blackjack pays 3:2. Double, split up to 4 hands, surrender, insurance, and a basic-strategy coach. Uses your career bankroll. |
-| **Quick Play** | Free chips with your own table settings (bots, stack, blinds). |
+| **Casino** | 13 games in two sections. **Table games**: Blackjack (coach, side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker. **Instant games**: Slots (3 machines), Crash, Plinko, Dice, Mines, Hi-Lo, Keno. All use your career bankroll. |
+| **Practice table** | Free chips with your own table settings (bots, stack, blinds). Nothing at stake. |
 | **Online** | Private tables with 4-letter room codes, chat, reconnect, and bots to fill seats. |
 | **LAN** | Host on your Wi-Fi with no internet server needed. |
 
@@ -50,9 +50,10 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Synthesized sound effects**: chip clicks, card flicks, a shuffle, knocks, a win fanfare, and an all-in rumble. Volume is adjustable
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
-- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **38 achievements**
+- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **60 achievements** (22 hidden)
 - **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
-- **Accounts & leaderboard** on the shared server: everyone logs in with their own username and PIN
+- **Global leaderboards**: everyone who plays (installed or over SSH) on one board, with your own world rank even outside the top 50. Boards: Richest, Level, Biggest pot, Tourney wins, Casino win
+- **Accounts** on the shared server: everyone logs in with their own username and PIN
 - **Mouse support**: click buttons and menus
 - **TV-style all-in equity**, plus a live **win-odds meter** (`O`)
 - **Daily reset**: finish the day under $10,000 and you're topped back up to $10,000 after midnight, plus a +$1,000 login bonus each day
@@ -85,7 +86,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 
 ## Offline play
 
-After `npm install -g mini-poker`, the `mini-poker` command needs no internet for Career, Sit & Go, or Quick Play. To play friends with no internet, put everyone on the same Wi-Fi or phone hotspot. One person picks **Host on my Wi-Fi** and the others pick **Join a LAN game**.
+After `npm install -g mini-poker`, the `mini-poker` command needs no internet for cash games, Sit & Go, the casino, or the practice table. To play friends with no internet, put everyone on the same Wi-Fi or phone hotspot. One person picks **Host on my Wi-Fi** and the others pick **Join a LAN game**.
 
 ## Running your own server
 

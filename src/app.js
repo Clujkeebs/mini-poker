@@ -18,6 +18,15 @@ const { RouletteScreen } = require('./casino/roulette');
 const { VideoPokerScreen } = require('./casino/videopoker');
 const { BJOnlineScreen } = require('./casino/bj_online');
 const { SlotsScreen } = require('./casino/slots');
+const { VideoSlotScreen, SlotLobby } = require('./casino/videoslots');
+const { MinesScreen } = require('./casino/mines');
+const { HiLoScreen } = require('./casino/hilo');
+const { KenoScreen } = require('./casino/keno');
+const { ThreeCardScreen } = require('./casino/threecard');
+const { CrashScreen } = require('./casino/crash');
+const { DiceScreen } = require('./casino/dice');
+const { PlinkoScreen } = require('./casino/plinko');
+const { WarScreen } = require('./casino/war');
 const pkg = require('../package.json');
 
 const SHARE_CMD = process.env.HOLDEM_SHARE || 'npx mini-poker';
@@ -340,38 +349,13 @@ class Settings {
 }
 
 // ───────────────────────────── stats & achievements ─────────────────────────────
-// All players on this server (only when running as the hosted SSH game)
-let lbCache = { at: 0, rows: [] };
-function leaderboard() {
-  const dir = process.env.HOLDEM_PLAYERS_DIR;
-  if (!dir) return [];
-  if (Date.now() - lbCache.at < 5000) return lbCache.rows;
-  const fs = require('fs'), path = require('path');
-  const { levelFor, titleFor } = require('./profile');
-  const rows = [];
-  let entries = [];
-  try { entries = fs.readdirSync(dir); } catch {}
-  for (const id of entries) {
-    try {
-      const p = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'profile.json'), 'utf8'));
-      let name = id.replace(/^acct-/, '');
-      try { name = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'settings.json'), 'utf8')).name || name; } catch {}
-      const lvl = levelFor(p.xp || 0);
-      rows.push({ name, bank: (p.bankroll || 0) + (p.inPlay || 0), level: lvl, title: titleFor(lvl), hands: (p.stats && p.stats.hands || 0) + (p.stats && p.stats.bjHands || 0) });
-    } catch {}
-  }
-  rows.sort((a, b) => b.bank - a.bank || b.level - a.level);
-  lbCache = { at: Date.now(), rows };
-  return rows;
-}
-
 class StatsScreen {
   constructor(back) { this.back = back; this.tab = 0; this.scroll = 0; }
   draw(cv) {
     backdrop(cv);
     const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 1, 26);
-    const { x, y } = centerBox(cv, w, h, 'Career');
-    const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, ...(process.env.HOLDEM_PLAYERS_DIR ? ['Leaderboard'] : [])];
+    const { x, y } = centerBox(cv, w, h, 'Profile');
+    const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`];
     let tx = x + 3;
     tabs.forEach((t, i) => { const tw = cv.text(tx, y + 1, ` ${t} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true); screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.scroll = 0; click(); }); tx += tw + 2; });
     this.ntabs = tabs.length;
@@ -403,26 +387,6 @@ class StatsScreen {
         const vs = String(v).slice(0, colW - k.length - 3);
         cv.text(cx + colW - 2 - vs.length, cy, vs, c || T.white, BOX_BG, true);
       });
-    } else if (this.tab === 2) {
-      const rows = leaderboard();
-      cv.text(x + 3, y + 3, 'RANK  PLAYER          LEVEL          BANKROLL     HANDS', T.goldDim, BOX_BG, true);
-      const me = (cfg.name || '').toLowerCase();
-      const visible = h - 6;
-      this.scroll = clamp(this.scroll, 0, Math.max(0, rows.length - visible));
-      rows.slice(this.scroll, this.scroll + visible).forEach((r, k) => {
-        const i = k + this.scroll, yy = y + 4 + k;
-        const mine = r.name.toLowerCase() === me;
-        const bg = mine ? [34, 40, 70] : BOX_BG;
-        cv.fill(x + 2, yy, w - 4, 1, bg);
-        const medal = ['🥇', '🥈', '🥉'][i] ? ['1st', '2nd', '3rd'][i] : `${i + 1}`.padStart(3);
-        cv.text(x + 3, yy, medal.padEnd(5), i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
-        cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
-        cv.text(x + 25, yy, `Lv ${r.level} ${r.title}`.slice(0, 14), T.gray, bg);
-        cv.text(x + 40, yy, ('$' + fmt(r.bank)).padStart(12), T.gold, bg, true);
-        cv.text(x + 55, yy, fmt(r.hands).padStart(6), T.gray, bg);
-      });
-      if (!rows.length) cv.text(x + 3, y + 5, 'No players yet this season. Be the first!', T.gray, BOX_BG);
-      cv.text(x + 3, y + h - 2, `${rows.length} player${rows.length === 1 ? '' : 's'} this season`, T.dim, BOX_BG);
     } else {
       const visible = h - 5;
       const list = ACHIEVEMENTS.map(a => ({ ...a, at: profile.achievements[a.id] }));
@@ -468,6 +432,108 @@ function drawRankings(cv) {
   cv.center(y + h - 1, ' ? / Esc close ', T.dim, BOX_BG, false, x + w / 2);
 }
 
+// Scores go to the shared server so everyone shows up on the leaderboards.
+let lastSubmit = 0;
+function httpBase() { return config.serverUrl(cfg, cliServer).replace(/^ws/, 'http'); }
+// SSH players are read from disk by the server and are keyed by their account folder.
+function myId() {
+  if (process.env.HOLDEM_REMOTE) return 'ssh-' + require('path').basename(os.homedir());
+  if (!cfg.clientId) { cfg.clientId = require('crypto').randomBytes(8).toString('hex'); config.save(cfg); }
+  return cfg.clientId;
+}
+let myRank = null; // { rank, players } on the Richest board, from the last server reply
+function submitScore(force) {
+  if (typeof fetch !== 'function') return;
+  if (!force && Date.now() - lastSubmit < 60000) return;
+  lastSubmit = Date.now();
+  if (process.env.HOLDEM_REMOTE) { refreshRank(); return; }
+  const s = profile.stats;
+  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0) };
+  fetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
+    .then(() => setTimeout(refreshRank, 300)).catch(() => {});
+}
+function fetchBoard() {
+  return fetch(httpBase() + '/leaderboard?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(d => {
+    if (d && d.me && d.me.bankroll) myRank = { rank: d.me.bankroll.rank, players: d.players };
+    return d;
+  });
+}
+function refreshRank() { fetchBoard().catch(() => {}); }
+
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Biggest pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourney wins', r => String(r.sngWins)], ['casinoBig', 'Casino win', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)]];
+class LeaderboardScreen {
+  constructor(back) {
+    this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
+    submitScore(true);
+    this.load = () => fetchBoard().then(d => { this.data = d; this.err = null; this.at = Date.now(); }).catch(() => { if (!this.data) this.err = "Couldn't reach the leaderboard (offline?)"; });
+    if (typeof fetch === 'function') setTimeout(this.load, 400);
+    else this.err = 'Leaderboards need a newer Node.js';
+  }
+  draw(cv) {
+    backdrop(cv);
+    const w = Math.min(cv.w - 2, 72), h = Math.min(cv.h - 1, 24);
+    const { x, y } = centerBox(cv, w, h, 'Leaderboards');
+    let tx = x + 2;
+    LB_TABS.forEach(([, label], i) => { const tw = cv.text(tx, y + 1, ` ${label} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true); screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.scroll = 0; click(); }); tx += tw + 1; });
+    if (!this.data) { cv.center(y + h / 2, this.err || 'Loading…', this.err ? T.red : T.gray, BOX_BG, false, x + w / 2); return; }
+    const [key, , val] = LB_TABS[this.tab];
+    const rows = this.data[key] || [];
+    const vis = h - 7;
+    if (Date.now() - (this.at || 0) > 15000 && !this.loading) { this.loading = true; this.load().finally(() => { this.loading = false; }); }
+    this.scroll = clamp(this.scroll, 0, Math.max(0, rows.length - vis));
+    rows.slice(this.scroll, this.scroll + vis).forEach((r, k) => {
+      const i = k + this.scroll, yy = y + 3 + k, mine = !!r.you;
+      const bg = mine ? [34, 40, 70] : BOX_BG;
+      cv.fill(x + 2, yy, w - 4, 1, bg);
+      const medal = i < 3 ? ['1st', '2nd', '3rd'][i] : String(i + 1).padStart(3);
+      cv.text(x + 3, yy, medal, i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
+      cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
+      cv.text(x + 25, yy, `Lv ${r.level}`, T.gray, bg);
+      const v = val(r); cv.text(x + w - 4 - v.length, yy, v, T.gold, bg, true);
+    });
+    if (!rows.length) cv.center(y + 5, 'No one here yet: go make history!', T.gray, BOX_BG, false, x + w / 2);
+    const mine = this.data.me && this.data.me[key];
+    if (mine) {
+      const yy = y + h - 3;
+      cv.fill(x + 2, yy, w - 4, 1, [34, 40, 70]);
+      cv.text(x + 3, yy, `#${mine.rank}`.padStart(4), T.cyan, [34, 40, 70], true);
+      cv.text(x + 9, yy, `${mine.row.name.slice(0, 14)} (you)`, T.cyan, [34, 40, 70], true);
+      const v = val(mine.row); cv.text(x + w - 4 - v.length, yy, v, T.gold, [34, 40, 70], true);
+    } else if (rows.length) cv.text(x + 3, y + h - 3, 'Play a hand to get on the board', T.dim, BOX_BG);
+    cv.text(x + 3, y + h - 2, `${fmt(this.data.players || rows.length)} players worldwide this season · live`, T.dim, BOX_BG);
+    cv.center(cv.h - 1, '←→ switch board · ↑↓ scroll · Esc back', T.dim);
+  }
+  key(k) {
+    if (k === 'right' || k === 'tab') { this.tab = (this.tab + 1) % LB_TABS.length; this.scroll = 0; click(); }
+    else if (k === 'left') { this.tab = (this.tab + LB_TABS.length - 1) % LB_TABS.length; this.scroll = 0; click(); }
+    else if (k === 'up') this.scroll--;
+    else if (k === 'down') this.scroll++;
+    else if (k === 'escape' || k === 'q' || k === 'enter') this.back();
+  }
+}
+
+class ChallengesScreen {
+  constructor(back) { this.back = back; }
+  draw(cv) {
+    backdrop(cv);
+    const ch = profile.ensureChallenges();
+    const w = Math.min(cv.w - 2, 60), h = 12;
+    const { x, y } = centerBox(cv, w, h, 'Daily challenges');
+    ch.list.forEach((c, i) => {
+      const yy = y + 2 + i * 3;
+      cv.text(x + 3, yy, c.done ? '✓' : '○', c.done ? T.green : T.gray, BOX_BG, true);
+      cv.text(x + 5, yy, c.desc, c.done ? T.green : T.white, BOX_BG, true);
+      cv.text(x + w - 4 - (`+$${fmt(c.reward)}`).length, yy, `+$${fmt(c.reward)}`, T.gold, BOX_BG, true);
+      bar(cv, x + 5, yy + 1, w - 20, c.progress / c.goal, T.cyan, T.green);
+      cv.text(x + w - 13, yy + 1, `${c.progress}/${c.goal}`, T.gray, BOX_BG);
+    });
+    const ms = profile.msToMidnight();
+    cv.text(x + 3, y + h - 2, `New challenges in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m · streak ${profile.streak || 1} day${(profile.streak || 1) === 1 ? '' : 's'}`, T.dim, BOX_BG);
+    cv.center(cv.h - 1, 'any key to go back', T.dim);
+  }
+  key() { this.back(); }
+}
+
 class Help {
   constructor(back) { this.back = back; }
   draw(cv) {
@@ -497,7 +563,7 @@ class GameScreen {
     T.useVenue(mode.venue || 'quick', cfg);
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
     this.ui = { coach: !!cfg.pokerCoach, clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
-    this.pause = null; this.showLog = false;
+    this.pause = null; this.showLog = false; this.live = true;
     this.tracker = new Tracker(profile, { online: this.online });
     conn.on('view', (v, lobby) => this.onView(v, lobby));
     conn.on('status', s => { this.status = s; });
@@ -779,6 +845,7 @@ function soloOpts(extra) {
 }
 
 function startBlackjack() {
+  remember('casino', 'blackjack', 'Blackjack');
   runDaily();
   if (profile.bankroll < 10) { setScreen(new Message('Out of chips', ['Your bankroll is empty.', '', 'It refills to $10,000 once a day. Come back tomorrow,', 'or try the free Turbo Freeroll in Sit & Go.'], mainMenu)); return; }
   T.useVenue('blackjack', cfg);
@@ -798,15 +865,19 @@ function startBlackjack() {
   setScreen(bj);
 }
 
-function startCasinoGame(Ctor, venue, label) {
+function remember(kind, id, label) { cfg.last = { kind, id, label }; config.save(cfg); }
+
+function startCasinoGame(Ctor, venue, label, extra = {}) {
   runDaily();
+  remember('casino', venue + (extra.machine ? ':' + extra.machine.id : ''), extra.machine ? extra.machine.name : label.replace(/^\w/, c => c.toUpperCase()));
   if (profile.bankroll < 5) { setScreen(new Message('Out of chips', ['Your bankroll is empty.', '', 'Finish the day under $10,000 and you are topped back up', 'after midnight. Or try the free Turbo Freeroll in Sit & Go.'], casinoMenu)); return; }
   T.useVenue(venue, cfg);
-  setScreen(new Ctor({
+  setScreen(new Ctor(Object.assign({
     profile, cfg, toast, speed: SPEEDS[cfg.speed],
     onExit: (delta, rounds, history) => {
       T.useVenue('menu', cfg);
       config.save(cfg);
+      submitScore(true);
       if (!rounds) return casinoMenu();
       setScreen(new Message(`Left the ${label} table`, [
         [`${rounds} round${rounds === 1 ? '' : 's'} played`, T.white, true],
@@ -815,7 +886,7 @@ function startCasinoGame(Ctor, venue, label) {
         ...(history && history.length > 2 ? [['', T.gray], [sparkline(history, 40), T.cyan]] : []),
       ], casinoMenu, { color: delta >= 0 ? T.green : T.gold }));
     },
-  }));
+  }, extra)));
 }
 
 function sparkline(vals, width) {
@@ -846,22 +917,109 @@ function bjOnlineMenu() {
   ], { back: casinoMenu, footer: 'Table chips: everyone starts with $5,000 · your career bankroll is never at risk' }));
 }
 
-function casinoMenu() {
-  const items = [
-    { label: '♠  Blackjack', right: () => (profile.stats.bjHands ? `${fmt(profile.stats.bjHands)} hands` : ''), hint: '6-deck shoe · 3:2 · side bets · strategy coach & card-count trainer', action: startBlackjack },
-    { label: '♥  Blackjack with friends', right: 'online', hint: 'Sit at the same blackjack table as your friends', action: () => bjOnlineMenu() },
-    { label: '♦  Baccarat', right: () => (profile.stats.bacRounds ? `${fmt(profile.stats.bacRounds)} coups` : 'new!'), hint: 'Player, Banker or Tie · punto banco rules · bead road', action: () => startCasinoGame(BaccaratScreen, 'baccarat', 'baccarat') },
-    { label: '♣  Roulette', right: () => (profile.stats.rouRounds ? `${fmt(profile.stats.rouRounds)} spins` : 'new!'), hint: 'European single-zero wheel · numbers, colors, dozens, columns', action: () => startCasinoGame(RouletteScreen, 'roulette', 'roulette') },
-    { label: '★  Lucky Sevens slots', right: () => (profile.stats.slotRounds ? `${fmt(profile.stats.slotRounds)} spins` : '98% payback!'), hint: '3 reels · 5 paylines · wilds · autospin · one of the best-paying slots anywhere', action: () => startCasinoGame(SlotsScreen, 'slots', 'slot machine') },
-    { label: '◆  Video Poker', right: () => (profile.stats.vpRounds ? `${fmt(profile.stats.vpRounds)} hands` : 'new!'), hint: 'Jacks or Better 9/6 · hold coach · 4,000-credit royal', action: () => startCasinoGame(VideoPokerScreen, 'videopoker', 'video poker') },
-    { label: 'Back', action: mainMenu },
-  ];
-  setScreen(new Menu('CASINO', items, { back: mainMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)}` }));
+const CASINO_GAMES = [
+  { id: 'blackjack', cat: 0, name: 'Blackjack', icon: '♠ 21', tag: 'coach · side bets', stat: () => profile.stats.bjHands, unit: 'hands', go: () => startBlackjack() },
+  { id: 'roulette', cat: 0, name: 'Roulette', icon: '◉ 0', tag: 'single-zero wheel', stat: () => profile.stats.rouRounds, unit: 'spins', go: () => startCasinoGame(RouletteScreen, 'roulette', 'roulette') },
+  { id: 'baccarat', cat: 0, name: 'Baccarat', icon: 'P · B', tag: 'player or banker', stat: () => profile.stats.bacRounds, unit: 'coups', go: () => startCasinoGame(BaccaratScreen, 'baccarat', 'baccarat') },
+  { id: 'threecard', cat: 0, name: 'Three Card', icon: '♦♦♦', tag: 'ante · pair plus', stat: () => profile.stats.tcpRounds, unit: 'hands', go: () => startCasinoGame(ThreeCardScreen, 'threecard', 'three card poker') },
+  { id: 'war', cat: 0, name: 'Casino War', icon: 'A > K', tag: 'high card · war', stat: () => profile.stats.warRounds, unit: 'hands', go: () => startCasinoGame(WarScreen, 'war', 'casino war') },
+  { id: 'videopoker', cat: 0, name: 'Video Poker', icon: 'J+', tag: 'jacks or better 9/6', stat: () => profile.stats.vpRounds, unit: 'hands', go: () => startCasinoGame(VideoPokerScreen, 'videopoker', 'video poker') },
+  { id: 'slots', cat: 1, name: 'Slots', icon: '7 7 7', tag: '3 machines · jackpot', stat: () => profile.stats.slotRounds, unit: 'spins', go: () => slotLobby() },
+  { id: 'crash', cat: 1, name: 'Crash', icon: '➚ 2.0×', tag: 'cash out in time', stat: () => profile.stats.crashRounds, unit: 'rounds', go: () => startCasinoGame(CrashScreen, 'crash', 'crash') },
+  { id: 'plinko', cat: 1, name: 'Plinko', icon: '• ● •', tag: 'drop balls · 170×', stat: () => profile.stats.plinkoRounds, unit: 'balls', go: () => startCasinoGame(PlinkoScreen, 'plinko', 'plinko') },
+  { id: 'dice', cat: 1, name: 'Dice', icon: '⚀ ⚅', tag: 'pick your odds', stat: () => profile.stats.diceRounds, unit: 'rolls', go: () => startCasinoGame(DiceScreen, 'dice', 'dice') },
+  { id: 'mines', cat: 1, name: 'Mines', icon: '◆ ✸', tag: 'cash out before boom', stat: () => profile.stats.minesRounds, unit: 'rounds', go: () => startCasinoGame(MinesScreen, 'mines', 'mines') },
+  { id: 'hilo', cat: 1, name: 'Hi-Lo', icon: '▲ ▼', tag: 'higher or lower', stat: () => profile.stats.hiloRounds, unit: 'rounds', go: () => startCasinoGame(HiLoScreen, 'hilo', 'hi-lo') },
+  { id: 'keno', cat: 1, name: 'Keno', icon: '80', tag: 'pick up to 10', stat: () => profile.stats.kenoRounds, unit: 'draws', go: () => startCasinoGame(KenoScreen, 'keno', 'keno') },
+];
+const CASINO_CATS = ['Table games', 'Instant games'];
+
+class CasinoLobby {
+  constructor() {
+    this.cat = cfg.casinoCat === 1 ? 1 : 0;
+    this.sel = 0;
+    const last = this.games().findIndex(g => g.id === cfg.casinoLast);
+    if (last > 0) this.sel = last;
+  }
+  games() { return CASINO_GAMES.filter(g => g.cat === this.cat); }
+  setCat(c) { this.cat = c; this.sel = 0; cfg.casinoCat = c; click(); }
+  extras() { return [['Blackjack with friends', () => bjOnlineMenu()], ['Back', () => mainMenu()]]; }
+  draw(cv) {
+    backdrop(cv);
+    const W = cv.w, H = cv.h, now = Date.now(), games = this.games();
+    cv.center(1, 'C  A  S  I  N  O', T.gold, null, true);
+    // section tabs
+    const labels = CASINO_CATS.map((c, i) => ` ${i + 1} ${c} (${CASINO_GAMES.filter(g => g.cat === i).length}) `);
+    let tx = Math.round(W / 2 - (labels.reduce((a, l) => a + l.length, 0) + 3) / 2);
+    labels.forEach((l, i) => {
+      const on = i === this.cat;
+      const w = cv.text(tx, 2, l, on ? [10, 10, 10] : T.gray, on ? T.gold : [26, 30, 50], true);
+      screen.addHot(tx, 2, w, null, () => this.setCat(i));
+      tx += w + 3;
+    });
+    const cols = W >= 100 ? 4 : 3, gap = 2;
+    const tw = Math.floor((Math.min(W, 120) - 4 - gap * (cols - 1)) / cols);
+    const rows = Math.ceil(games.length / cols), y0 = 4;
+    const th = Math.max(3, Math.min(6, Math.floor((H - y0 - 3) / rows) - 1));
+    const x0 = Math.round(W / 2 - (cols * tw + gap * (cols - 1)) / 2);
+    games.forEach((g, i) => {
+      const c = i % cols, r = Math.floor(i / cols), x = x0 + c * (tw + gap), y = y0 + r * (th + 1);
+      if (y + th > H - 2) return;
+      const on = i === this.sel, bg = on ? [40, 46, 84] : [18, 22, 38];
+      cv.fill(x, y, tw, th, bg);
+      cv.box(x, y, tw, th, on ? mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 170)) : [50, 56, 86], bg, 'round');
+      cv.text(x + 2, y + 1, g.name, on ? T.white : [200, 205, 220], bg, true);
+      cv.text(x + tw - 2 - g.icon.length, y + 1, g.icon, on ? T.gold : T.goldDim, bg, true);
+      if (th >= 4) cv.text(x + 2, y + 2, g.tag.slice(0, tw - 4), T.gray, bg);
+      const st = g.stat();
+      if (th >= 5) cv.text(x + 2, y + th - 2, st ? `${fmt(st)} ${g.unit}` : 'new', st ? T.dim : T.green, bg);
+      for (let j = 0; j < th; j++) screen.addHot(x, y + j, tw, null, () => { this.sel = i; this.key('enter'); });
+    });
+    const by = Math.min(H - 2, y0 + rows * (th + 1));
+    const extra = this.extras();
+    let bx = Math.round(W / 2 - extra.reduce((a, [l]) => a + l.length + 5, 0) / 2);
+    extra.forEach(([label, fn], k) => {
+      const on = this.sel === games.length + k;
+      const w = cv.text(bx, by, ` ${label} `, on ? [10, 10, 10] : T.white, on ? T.gold : [30, 34, 56], true);
+      screen.addHot(bx, by, w, null, fn);
+      bx += w + 3;
+    });
+    cv.center(H - 1, `Bankroll $${fmt(profile.bankroll)} · Tab section · arrows choose · Enter play · Esc back`, T.dim);
+    this.cols = cols;
+  }
+  key(k) {
+    const games = this.games(), n = games.length + this.extras().length, c = this.cols || 3;
+    if (k === 'tab') return this.setCat(1 - this.cat);
+    if (k === '1' || k === '2') return this.setCat(+k - 1);
+    if (k === 'right') this.sel = (this.sel + 1) % n;
+    else if (k === 'left') this.sel = (this.sel + n - 1) % n;
+    else if (k === 'down') this.sel = this.sel >= games.length ? this.sel : Math.min(games.length, this.sel + c);
+    else if (k === 'up') this.sel = this.sel >= games.length ? games.length - 1 : Math.max(0, this.sel - c);
+    else if (k === 'escape' || k === 'q') return mainMenu();
+    else if (k === 'home') this.sel = 0;
+    else if (k === 'enter' || k === 'space') {
+      select();
+      if (this.sel < games.length) { cfg.casinoLast = games[this.sel].id; return games[this.sel].go(); }
+      return this.extras()[this.sel - games.length][1]();
+    } else return;
+    click();
+  }
+}
+
+function casinoMenu() { setScreen(new CasinoLobby()); }
+
+function slotLobby() {
+  setScreen(new SlotLobby({
+    profile,
+    onBack: casinoMenu,
+    onPick: m => (m.kind === 'classic' ? startCasinoGame(SlotsScreen, 'slots', 'slot machine') : startCasinoGame(VideoSlotScreen, 'slots', 'slot machine', { machine: m })),
+  }));
 }
 
 function startQuick() {
+  remember('quick', 'quick', 'Practice table');
   const conn = new SoloConnection(soloOpts({ bots: cfg.bots, startingChips: cfg.startingChips, smallBlind: cfg.smallBlind }));
-  setScreen(new GameScreen(conn, { kind: 'quick', venue: 'quick', tableName: 'Quick Play', leaveLabel: 'Back to main menu' }));
+  setScreen(new GameScreen(conn, { kind: 'quick', venue: 'quick', tableName: 'Practice Table', leaveLabel: 'Back to main menu' }));
 }
 
 function careerMenu() {
@@ -878,11 +1036,12 @@ function careerMenu() {
     const ms = profile.msToMidnight();
     items.push({ label: 'Daily top-up to $10,000', right: () => `in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`, hint: 'Under $10,000 at midnight? You get topped back up to $10,000 the next day', locked: () => true, lockText: () => 'Tops up after midnight. Meanwhile, try the free Turbo Freeroll', action() {} });
   }
-  items.push({ label: 'Back', action: mainMenu });
-  setScreen(new Menu('CAREER MODE · CASH GAMES', items, { back: mainMenu, width: 60, footer: () => `Bankroll $${fmt(profile.bankroll)} · winnings are saved automatically` }));
+  items.push({ label: 'Back', action: pokerMenu });
+  setScreen(new Menu('CASH GAMES', items, { back: pokerMenu, width: 60, footer: () => `Bankroll $${fmt(profile.bankroll)} · winnings are saved automatically` }));
 }
 
 function startCareer(t) {
+  remember('career', t.id, t.name);
   const buy = t.buyIn;
   profile.bankroll -= buy; profile.inPlay = buy; profile.save();
   if (t.id === 'yacht') profile.unlock('yacht');
@@ -932,8 +1091,8 @@ function sngMenu() {
   }));
   items.push({ label: 'Spin & Go jackpot', right: () => 'buy-in $1,000 · up to $1,000,000', hint: '3 players · hyper-turbo · winner takes a random 2x to 1000x prize!', locked: () => profile.bankroll < 1000, lockText: () => 'Need $1,000', action: () => startSpin() });
   items.push({ label: 'Turbo Freeroll', right: 'free · 1st $1,000', hint: 'No buy-in. Blinds rise every 4 hands. Great when you are broke', action: () => startSng({ name: 'Turbo Freeroll', venue: 'freeroll', buyIn: 0, freeroll: 1000 }, 4) });
-  items.push({ label: 'Back', action: mainMenu });
-  setScreen(new Menu('SIT & GO TOURNAMENTS', items, { back: mainMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)} · prizes 1st ×3 · 2nd ×1.8 · 3rd ×1.2` }));
+  items.push({ label: 'Back', action: pokerMenu });
+  setScreen(new Menu('TOURNAMENTS', items, { back: pokerMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)} · prizes 1st ×3 · 2nd ×1.8 · 3rd ×1.2` }));
 }
 
 function bestTable() {
@@ -1060,12 +1219,13 @@ function onlineMenu() {
     { label: 'Join the public table', hint: 'Sit down with anyone who is online right now · no code needed', action: () => startOnline(url, 'OPEN') },
     { label: 'Create a private table', hint: 'Get a room code to share with friends', action: () => startOnline(url, null) },
     { label: 'Join with a room code', hint: 'Your friend sees the code on their table', action: () => joinPrompt(url, onlineMenu) },
+    { label: 'Blackjack with friends', hint: 'Public or private blackjack tables', action: () => bjOnlineMenu() },
     ...(process.env.HOLDEM_REMOTE ? [] : [
       { label: 'Host on my Wi-Fi (LAN)', hint: 'No internet needed: friends on your network connect to you', action: hostLan },
       { label: 'Join a LAN game by IP', hint: "Use the address shown on the host's screen", action: () => setScreen(new Prompt('Host IP address (e.g. 192.168.1.20)', '', ip => joinPrompt(config.serverUrl(cfg, ip), onlineMenu), onlineMenu, { title: 'LAN game', spaces: false })) },
     ]),
     { label: 'Back', action: mainMenu },
-  ], { back: mainMenu, footer: process.env.HOLDEM_REMOTE ? 'Share the room code: friends join the same way you did' : `server: ${url}` }));
+  ], { back: mainMenu, width: 52, footer: process.env.HOLDEM_REMOTE ? 'Share the room code: friends join the same way you did' : `server: ${url}` }));
 }
 
 function runDaily() {
@@ -1094,20 +1254,55 @@ class Intro {
   click() { this.finish(); }
 }
 
+function pokerMenu() {
+  setScreen(new Menu('POKER', [
+    { label: 'Cash games', right: () => `$${fmt(profile.bankroll)}`, hint: "Career: The Basement up to the Billionaire's Yacht. Your bankroll is saved", action: careerMenu },
+    { label: 'Tournaments', right: () => `${profile.stats.sngWins} won`, hint: 'Sit & Go, Spin & Go jackpots and the free Turbo Freeroll', action: sngMenu },
+    { label: 'Practice table', right: 'free chips', hint: () => `Nothing at stake: learn or test ideas · ${cfg.bots} bots · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
+    { label: 'How to play poker', hint: 'Controls & hand rankings', action: () => setScreen(new Help(pokerMenu)) },
+    { label: 'Back', action: mainMenu },
+  ], { back: mainMenu, width: 52, footer: 'Cash games use your saved bankroll · Practice never does' }));
+}
+
+function profileMenu() {
+  setScreen(new Menu('PROFILE', [
+    { label: 'Leaderboards', right: () => (myRank ? `#${fmt(myRank.rank)} of ${fmt(myRank.players)}` : 'worldwide'), hint: 'Everyone who plays, worldwide: richest, highest level, biggest wins', action: () => setScreen(new LeaderboardScreen(profileMenu)) },
+    { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
+    { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Including hidden ones…', action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
+    { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
+    { label: 'Back', action: mainMenu },
+  ], { back: mainMenu, width: 52 }));
+}
+
+function continueLast() {
+  const L = cfg.last;
+  if (!L) return false;
+  if (L.kind === 'career') { const t = CAREER_TABLES.find(x => x.id === L.id); if (t && profile.bankroll >= t.buyIn) { startCareer(t); return true; } }
+  if (L.kind === 'quick') { startQuick(); return true; }
+  if (L.kind === 'casino') {
+    const [venue, mid] = L.id.split(':');
+    if (venue === 'slots' && mid) { const { MACHINES } = require('./casino/machines'); const m = MACHINES.find(x => x.id === mid); if (m) { if (m.kind === 'classic') startCasinoGame(SlotsScreen, 'slots', 'slot machine'); else startCasinoGame(VideoSlotScreen, 'slots', 'slot machine', { machine: m }); return true; } }
+    if (venue === 'blackjack') { startBlackjack(); return true; }
+    const g = CASINO_GAMES.find(x => x.id === venue);
+    if (g) { g.go(); return true; }
+  }
+  return false;
+}
+
 function mainMenu() {
   runDaily();
-  setScreen(new Menu(null, [
-    { label: '»  Play now', right: () => { const t = bestTable(); return t ? t.name : ''; }, hint: 'Jump straight into the best cash game for your bankroll', action: () => { const t = bestTable(); if (t) startCareer(t); else careerMenu(); } },
-    { label: '♠  Career mode', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games from The Basement to the Billionaire\'s Yacht. Your bankroll is saved', action: careerMenu },
-    { label: '♥  Sit & Go tournament', right: () => `${profile.stats.sngWins} won`, hint: '6 players, rising blinds, top 3 get paid', action: sngMenu },
-    { label: '♦  Casino games', right: () => '6 games', hint: 'Blackjack (solo or with friends), Baccarat, Roulette, Slots and Video Poker', action: casinoMenu },
-    { label: '♣  Quick play', right: () => `${cfg.bots} bots`, hint: () => `Free chips, no pressure · ${fmt(cfg.startingChips)} chips · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
-    { label: '◉  Play online with friends', hint: 'Private tables with room codes, or your Wi-Fi', action: onlineMenu },
-    { label: process.env.HOLDEM_PLAYERS_DIR ? '★  Stats, achievements & leaderboard' : '★  Stats & achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(mainMenu)) },
-    { label: '⚙  Settings', hint: 'Name, speed, sound, felt, card backs, deck colors…', action: () => setScreen(new Settings(mainMenu)) },
-    { label: '?  How to play', hint: 'Controls & hand rankings', action: () => setScreen(new Help(mainMenu)) },
+  submitScore();
+  const items = [];
+  if (cfg.last) items.push({ label: `»  Continue: ${cfg.last.label}`, hint: 'Jump back into what you played last', action: () => { if (!continueLast()) careerMenu(); } });
+  items.push(
+    { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
+    { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, plinko, dice, mines and more', action: casinoMenu },
+    { label: '♣  Play with friends', right: 'online', hint: 'Poker and blackjack tables with your friends', action: onlineMenu },
+    { label: '★  Leaderboards & profile', right: () => (myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Global leaderboards, stats, achievements, daily challenges', action: profileMenu },
+    { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
-  ], { back: quit }));
+  );
+  setScreen(new Menu(null, items, { back: quit }));
 }
 
 function askName(next) {
@@ -1170,9 +1365,15 @@ function run(argv) {
       }
       if (current) current.key(k);
     }
+    lastInput = Date.now();
   });
+  let lastInput = Date.now(), lastDraw = 0;
   setInterval(() => {
     if (!current) return;
+    const now = Date.now();
+    const busy = current.live || toasts.length || now - lastInput < 2500;
+    if (!busy && now - lastDraw < (process.env.HOLDEM_REMOTE ? 500 : 200)) return;
+    lastDraw = now;
     const { w, h } = screen.size();
     const cv = new Canvas(w, h, T.bg);
     screen.beginFrame();
@@ -1203,4 +1404,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; }, setProfile: p => { profile = p; } } };
+module.exports = { run, _test: { CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; }, setProfile: p => { profile = p; } } };

@@ -24,7 +24,7 @@ class CasinoScreen {
     Object.assign(this, { profile, cfg, onExit, toast, speed, game, title });
     this.bet = Math.min(25, Math.max(5, profile.bankroll));
     this.session = { start: profile.bankroll, rounds: 0, history: [profile.bankroll] };
-    this.menu = null; this.message = null;
+    this.menu = null; this.message = null; this.live = true;
     this.tick = setInterval(() => { if (!this.menu && this.update) this.update(); }, 60);
   }
   maxBet() { return Math.min(100000, this.profile.bankroll); }
@@ -46,6 +46,7 @@ class CasinoScreen {
     s[this.game + 'Rounds'] = (s[this.game + 'Rounds'] || 0) + 1;
     s[this.game + 'Net'] = (s[this.game + 'Net'] || 0) + net;
     s.netWon += net;
+    if (net > (s.casinoBiggest || 0)) s.casinoBiggest = net;
     p.addXp(1 + (net > 0 ? 1 : 0));
     p.checkBankroll(); p.save();
     this.session.rounds++;
@@ -110,8 +111,12 @@ class CasinoScreen {
     const W = cv.w, p = this.profile;
     for (let j = 0; j < ph; j++) for (let x = 0; x < W; x++) cv.set(x, y0 + j, ' ', null, mix([20, 24, 42], [10, 12, 22], j / ph));
     for (let x = 0; x < W; x++) cv.set(x, y0, '▁', [60, 66, 100], null);
-    cv.text(2, y0 + 1, this.title.toUpperCase(), T.gold, null, true);
-    cv.text(4 + this.title.length, y0 + 1, `Bankroll $${fmt(p.bankroll)}`, T.white, null, true);
+    const ax = Math.max(32, W - 46);
+    let title = this.title.toUpperCase(), bank = `Bankroll $${fmt(p.bankroll)}`;
+    if (4 + title.length + bank.length >= ax) bank = `$${fmt(p.bankroll)}`;
+    if (4 + title.length + bank.length >= ax) title = title.slice(0, Math.max(6, ax - bank.length - 6)) + '…';
+    cv.text(2, y0 + 1, title, T.gold, null, true);
+    cv.text(4 + title.length, y0 + 1, bank, T.white, null, true);
     const sess = p.bankroll + p.inPlay - this.session.start;
     cv.text(2, y0 + 2, `Session ${sess >= 0 ? '+' : ''}${fmt(sess)}`, sess >= 0 ? T.green : T.red, null, true);
     const help = 'Esc menu' + (this.helpHint ? ' · ' + this.helpHint : '');

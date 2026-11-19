@@ -20,7 +20,7 @@ function parseKeys(buf) {
       if (m) {
         const code = m[2] || m[1];
         const map = { A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end' };
-        keys.push(map[code] || (m[1] === '3' && code === '~' ? 'delete' : 'unknown'));
+        keys.push(map[code] || (code === '~' ? ({ 3: 'delete', 5: 'pageup', 6: 'pagedown' })[m[1]] || 'unknown' : 'unknown'));
         i += m[0].length - 1;
       } else keys.push('escape');
       continue;
