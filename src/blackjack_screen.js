@@ -5,6 +5,7 @@ const { drawCard, drawSlot, SIZES } = require('./ui/cards');
 const { button, fmt } = require('./ui/table');
 const { Blackjack, handValue, isBlackjack, basicStrategy, perfectPairs, twentyOnePlus3, hiLo } = require('./game/blackjack');
 const sound = require('./sound');
+const tutorial = require('./ui/tutorial');
 
 const BET_STEPS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000];
 const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
@@ -37,6 +38,7 @@ class BlackjackScreen {
     this.live = true;
     this.message = null;
     this.menu = null;
+    this.tutorialId = 'blackjack';
     this.session = { start: profile.bankroll, rounds: 0 };
     this.settled = true;
     this.nextDealerStep = 0;
@@ -184,6 +186,7 @@ class BlackjackScreen {
     const g = this.g;
     if (this.menu) return this.menuKey(K);
     if (K === 'escape' || K === 'q') { this.menu = { sel: 0 }; sound.play('select'); return; }
+    if (K === '?') { tutorial.open('blackjack'); return; }
     if (K === 'c' && g.state !== 'insurance') { this.coach = !this.coach; this.cfg.bjCoach = this.coach; return; }
     if (K === 'k') { this.counting = !this.counting; this.cfg.bjCount = this.counting; this.flash(this.counting ? 'Card-count trainer on (Hi-Lo)' : 'Card-count trainer off'); return; }
     if (g.state === 'betting' || g.state === 'done') {
@@ -215,6 +218,7 @@ class BlackjackScreen {
       { label: 'Resume', action: () => { this.menu = null; } },
       { label: () => `Strategy coach: ${this.coach ? 'On' : 'Off'}`, action: () => { this.coach = !this.coach; this.cfg.bjCoach = this.coach; } },
       { label: () => `Sound: ${this.cfg.sound ? this.cfg.volume + '%' : 'Off'}`, action: () => { this.cfg.sound = !this.cfg.sound; sound.init(this.cfg); } },
+      { label: 'How to play', action: () => { this.menu = null; tutorial.open('blackjack'); } },
       { label: 'Leave table', action: () => this.leave(), danger: true },
     ];
   }

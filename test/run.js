@@ -90,4 +90,49 @@ test('chip conservation over 3000 random hands', () => {
   }
 });
 
+test('stats tracker survives 2000 hands of showdowns (no crash on any hand type)', () => {
+  const { Tracker } = require('../src/tracker');
+  const fake = { stats: { hands: 0, onlineHands: 0, netWon: 0, showdowns: 0, allIns: 0, bestHandCat: -1, folds: 0, handsWon: 0, biggestPot: 0, showdownsWon: 0, allInsWon: 0, knockouts: 0 }, unlock() {}, addXp() {}, event() {}, save() {} };
+  let hands = 0;
+  for (let g = 0; g < 400 && hands < 2000; g++) {
+    const tr = new Tracker(fake);
+    const e = new Engine();
+    for (let i = 0; i < 4; i++) e.addPlayer({ id: i, name: 'P' + i, chips: 500 });
+    while (e.canStart() && hands < 2000) {
+      e.startHand(); hands++;
+      tr.view(e.viewFor(0));
+      playOut(e, () => ({ type: 'call' }));
+      const v = e.viewFor(0);
+      tr.view(v);
+      for (const ev of Object.values(v.result.evals)) assert(Array.isArray(ev.ranks), 'view evals must carry ranks');
+    }
+  }
+  assert(fake.stats.hands > 200, 'counted ' + fake.stats.hands);
+});
+
+test('casino games pay back what they claim', () => {
+  const { rollCrash } = require('../src/casino/crash');
+  let ret = 0; const N = 400000;
+  for (let i = 0; i < N; i++) if (rollCrash() >= 2) ret += 2;
+  assert(ret / N > 0.95 && ret / N < 0.99, 'crash 2x payback ' + ret / N);
+  for (let i = 0; i < 10000; i++) assert(rollCrash() <= 100);
+  const wheel = require('../src/casino/wheel');
+  for (const sp of wheel.SPOTS) if (sp.mult) assert(Math.abs(wheel.rtp(sp.id) - 0.96) < 0.001, sp.id);
+  const sic = require('../src/casino/sicbo');
+  for (const id of Object.keys(sic.BETS)) { const r = sic.rtp(id); assert(r > 0.8 && r < 1, id + ' ' + r); }
+  const scratch = require('../src/casino/scratch');
+  assert(scratch.rtp() > 0.9 && scratch.rtp() < 1);
+  for (let i = 0; i < 2000; i++) {
+    const t = scratch.makeTicket(), counts = {};
+    t.cells.forEach(c => { counts[c] = (counts[c] || 0) + 1; });
+    const triples = Object.entries(counts).filter(([, n]) => n >= 3).map(([m]) => +m);
+    assert.strictEqual(t.cells.length, 9);
+    assert.deepStrictEqual(triples, t.win ? [t.win] : [], 'ticket shows exactly its own prize');
+  }
+  const { multiplier, LEVELS } = require('../src/casino/tower');
+  for (const L of LEVELS) { const p = (L.doors - L.traps) / L.doors; assert(Math.abs(Math.pow(p, 3) * multiplier(L, 3) - 0.97) < 0.01, L.id); }
+  const derby = require('../src/casino/derby');
+  for (let i = 0; i < 200; i++) { const card = derby.newCard(); const r = card.reduce((a, h) => a + h.p * h.odds, 0) / card.length; assert(r > 0.9 && r <= 0.97, 'derby ' + r); }
+});
+
 console.log(`\n  ${passed} tests passed\n`);

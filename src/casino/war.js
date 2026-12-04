@@ -56,6 +56,7 @@ class WarScreen extends CasinoScreen {
     if (this.streak >= 10) this.profile.unlock('h_war');
     this.state = 'done'; this.finishedAt = Date.now();
   }
+  finishNow() { if (this.state === 'tie') this.surrender(); super.finishNow(); }
   key(k) {
     const K = k.length === 1 ? k.toLowerCase() : k;
     if (this.showHelp) { this.showHelp = false; return; }

@@ -54,6 +54,7 @@ class MinesScreen extends CasinoScreen {
     if (multiplier(this.mines, this.revealed.size) >= 50) this.profile.unlock('h_mines');
     this.state = 'over'; this.finishedAt = Date.now();
   }
+  finishNow() { this.cashout(); }
   key(k) {
     const K = k.length === 1 ? k.toLowerCase() : k;
     if (this.showHelp) { this.showHelp = false; return; }

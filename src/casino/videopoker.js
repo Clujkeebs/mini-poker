@@ -90,6 +90,7 @@ class VideoPokerScreen extends CasinoScreen {
     this.state = 'drawing';
     this.settleAt = now + 200 + k * 120 * this.speed;
   }
+  finishNow() { if (this.state === 'holding') this.drawCards(); super.finishNow(); }
   update() {
     if (this.state === 'drawing' && Date.now() >= this.settleAt) {
       const c = classify(this.hand);

@@ -7,6 +7,7 @@ const { parseKeys } = require('./ui/input');
 const { render, button, fmt } = require('./ui/table');
 const { drawCard } = require('./ui/cards');
 const config = require('./config');
+const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
 const { Profile, ACHIEVEMENTS, START_BANKROLL } = require('./profile');
 const { Tracker } = require('./tracker');
@@ -27,6 +28,11 @@ const { CrashScreen } = require('./casino/crash');
 const { DiceScreen } = require('./casino/dice');
 const { PlinkoScreen } = require('./casino/plinko');
 const { WarScreen } = require('./casino/war');
+const { WheelScreen } = require('./casino/wheel');
+const { TowerScreen } = require('./casino/tower');
+const { SicBoScreen } = require('./casino/sicbo');
+const { DerbyScreen } = require('./casino/derby');
+const { ScratchScreen } = require('./casino/scratch');
 const pkg = require('../package.json');
 
 const SHARE_CMD = process.env.HOLDEM_SHARE || 'npx mini-poker';
@@ -34,6 +40,7 @@ const BOX_BG = [16, 18, 32];
 
 let current = null;
 let cfg = config.load();
+tutorial.init(cfg, c => config.save(c));
 let profile = null;
 let cliServer = null;
 const toasts = [];
@@ -56,7 +63,11 @@ const SNG_TIERS = [
 ];
 const SNG_PAYOUT = [3, 1.8, 1.2];
 
-function setScreen(s) { current = s; screen.invalidate(); }
+function setScreen(s) {
+  current = s; screen.invalidate();
+  if (tutorial.active()) tutorial.close();
+  if (s && s.tutorialId) tutorial.openFirstTime(s.tutorialId);
+}
 function click() { sound.play('click', { gain: 0.6, minGap: 20 }); }
 function select() { sound.play('select', { gain: 0.7 }); }
 
@@ -564,6 +575,7 @@ class GameScreen {
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
     this.ui = { coach: !!cfg.pokerCoach, clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
     this.pause = null; this.showLog = false; this.live = true;
+    this.tutorialId = 'poker';
     this.tracker = new Tracker(profile, { online: this.online });
     conn.on('view', (v, lobby) => this.onView(v, lobby));
     conn.on('status', s => { this.status = s; });
@@ -630,7 +642,8 @@ class GameScreen {
     if (myTurnNow && !wasMyTurn) { this.ui.raising = false; if (cfg.turnAlert) sound.play('turn', { gain: 0.7 }); }
     if (!myTurnNow) this.ui.raising = false;
     this.view = v; this.lobby = lobby;
-    this.tracker.view(v);
+    try { this.tracker.view(v); } catch (e) { // stats/achievements must never stop the game
+      if (process.env.MINI_DEBUG) throw e; }
     if (this.mode.onView) this.mode.onView(v, this);
     if (process.env.HOLDEM_AUTOPLAY && myTurnNow && !wasMyTurn) {
       setTimeout(() => { const cur = this.view; if (cur && cur.toAct === cur.you && cur.legal) this.send(require('./game/bot').decide(cur, 'pro')); }, 1200);
@@ -655,6 +668,9 @@ class GameScreen {
   }
   draw(cv) {
     const ui = this.ui;
+    // solo tables wait while a tutorial is open
+    const tut = tutorial.active();
+    if (tut !== !!this._tutPaused && this.conn.pause && !this.pause) { this._tutPaused = tut; this.conn.pause(tut); }
     ui.waitingText = this.lobby && !this.lobby.started ? ' ' : null;
     ui.overlay = (c, L) => this.overlay(c, L);
     ui.help = this.mode.help || null;
@@ -746,6 +762,7 @@ class GameScreen {
     items.push({ label: 'Win-odds meter', get: () => (cfg.odds ? 'On' : 'Off'), adj: () => { cfg.odds = !cfg.odds; } });
     items.push({ label: 'More settings…', action: () => { const self = this; setScreen(new Settings(() => { self.applyLive(); setScreen(self); }, { inGame: true, underlay: c => { const f = render(self.view, self.ui, c.w, c.h); c.ch = f.ch; c.fg = f.fg; c.bg = f.bg; c.bold = f.bold; } })); } });
     items.push({ label: 'Hand log', action: () => { this.closePause(); this.showLog = true; } });
+    items.push({ label: 'How to play', action: () => { this.closePause(); tutorial.open('poker'); } });
     items.push({ label: this.mode.leaveLabel || 'Leave table', action: () => this.exit(false), danger: true });
     items.push({ label: 'Quit game', action: () => { this.exit(true); quit(); }, danger: true });
     return items;
@@ -924,6 +941,9 @@ const CASINO_GAMES = [
   { id: 'threecard', cat: 0, name: 'Three Card', icon: '♦♦♦', tag: 'ante · pair plus', stat: () => profile.stats.tcpRounds, unit: 'hands', go: () => startCasinoGame(ThreeCardScreen, 'threecard', 'three card poker') },
   { id: 'war', cat: 0, name: 'Casino War', icon: 'A > K', tag: 'high card · war', stat: () => profile.stats.warRounds, unit: 'hands', go: () => startCasinoGame(WarScreen, 'war', 'casino war') },
   { id: 'videopoker', cat: 0, name: 'Video Poker', icon: 'J+', tag: 'jacks or better 9/6', stat: () => profile.stats.vpRounds, unit: 'hands', go: () => startCasinoGame(VideoPokerScreen, 'videopoker', 'video poker') },
+  { id: 'sicbo', cat: 0, name: 'Sic Bo', icon: '⚂⚄⚅', tag: 'three dice · big/small', stat: () => profile.stats.sicboRounds, unit: 'rolls', go: () => startCasinoGame(SicBoScreen, 'sicbo', 'sic bo') },
+  { id: 'wheel', cat: 0, name: 'Big Wheel', icon: '★48×', tag: 'spin for up to 48×', stat: () => profile.stats.wheelRounds, unit: 'spins', go: () => startCasinoGame(WheelScreen, 'wheel', 'big wheel') },
+  { id: 'derby', cat: 0, name: 'Derby', icon: '▟▀ 1', tag: 'horse racing · new odds', stat: () => profile.stats.derbyRounds, unit: 'races', go: () => startCasinoGame(DerbyScreen, 'derby', 'derby') },
   { id: 'slots', cat: 1, name: 'Slots', icon: '7 7 7', tag: '3 machines · jackpot', stat: () => profile.stats.slotRounds, unit: 'spins', go: () => slotLobby() },
   { id: 'crash', cat: 1, name: 'Crash', icon: '➚ 2.0×', tag: 'cash out in time', stat: () => profile.stats.crashRounds, unit: 'rounds', go: () => startCasinoGame(CrashScreen, 'crash', 'crash') },
   { id: 'plinko', cat: 1, name: 'Plinko', icon: '• ● •', tag: 'drop balls · 170×', stat: () => profile.stats.plinkoRounds, unit: 'balls', go: () => startCasinoGame(PlinkoScreen, 'plinko', 'plinko') },
@@ -931,6 +951,8 @@ const CASINO_GAMES = [
   { id: 'mines', cat: 1, name: 'Mines', icon: '◆ ✸', tag: 'cash out before boom', stat: () => profile.stats.minesRounds, unit: 'rounds', go: () => startCasinoGame(MinesScreen, 'mines', 'mines') },
   { id: 'hilo', cat: 1, name: 'Hi-Lo', icon: '▲ ▼', tag: 'higher or lower', stat: () => profile.stats.hiloRounds, unit: 'rounds', go: () => startCasinoGame(HiLoScreen, 'hilo', 'hi-lo') },
   { id: 'keno', cat: 1, name: 'Keno', icon: '80', tag: 'pick up to 10', stat: () => profile.stats.kenoRounds, unit: 'draws', go: () => startCasinoGame(KenoScreen, 'keno', 'keno') },
+  { id: 'tower', cat: 1, name: 'Tower', icon: '▦ ▲', tag: 'climb · dodge the traps', stat: () => profile.stats.towerRounds, unit: 'climbs', go: () => startCasinoGame(TowerScreen, 'tower', 'tower') },
+  { id: 'scratch', cat: 1, name: 'Scratchers', icon: '░$░', tag: 'match 3 · 500× top prize', stat: () => profile.stats.scratchRounds, unit: 'tickets', go: () => startCasinoGame(ScratchScreen, 'scratch', 'scratchers') },
 ];
 const CASINO_CATS = ['Table games', 'Instant games'];
 
@@ -1296,7 +1318,7 @@ function mainMenu() {
   if (cfg.last) items.push({ label: `»  Continue: ${cfg.last.label}`, hint: 'Jump back into what you played last', action: () => { if (!continueLast()) careerMenu(); } });
   items.push(
     { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
-    { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, plinko, dice, mines and more', action: casinoMenu },
+    { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
     { label: '♣  Play with friends', right: 'online', hint: 'Poker and blackjack tables with your friends', action: onlineMenu },
     { label: '★  Leaderboards & profile', right: () => (myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Global leaderboards, stats, achievements, daily challenges', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
@@ -1363,6 +1385,7 @@ function run(argv) {
         if (h.action) h.action(); else if (h.key && current) current.key(h.key);
         continue;
       }
+      if (tutorial.active()) { tutorial.key(k); continue; }
       if (current) current.key(k);
     }
     lastInput = Date.now();
@@ -1378,6 +1401,7 @@ function run(argv) {
     const cv = new Canvas(w, h, T.bg);
     screen.beginFrame();
     current.draw(cv);
+    tutorial.draw(cv);
     screen.endFrame();
     drawToasts(cv);
     screen.draw(cv);
@@ -1404,4 +1428,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; }, setProfile: p => { profile = p; } } };
+module.exports = { run, _test: { CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; } } };

@@ -36,7 +36,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 |---|---|
 | **Career** | Cash games at 5 venues with rising stakes. Your bankroll, stats and level are saved between sessions. |
 | **Sit & Go** | 6-player tournaments where blinds rise every few hands and the top 3 get paid. Includes a free Turbo Freeroll. |
-| **Casino** | 13 games in two sections. **Table games**: Blackjack (coach, side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker. **Instant games**: Slots (3 machines), Crash, Plinko, Dice, Mines, Hi-Lo, Keno. All use your career bankroll. |
+| **Casino** | 18 games in two sections. **Table games**: Blackjack (coach, side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel, Derby (horse racing). **Instant games**: Slots (3 machines), Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower, Scratchers. All use your career bankroll. |
 | **Practice table** | Free chips with your own table settings (bots, stack, blinds). Nothing at stake. |
 | **Online** | Private tables with 4-letter room codes, chat, reconnect, and bots to fill seats. |
 | **LAN** | Host on your Wi-Fi with no internet server needed. |
@@ -50,7 +50,8 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Synthesized sound effects**: chip clicks, card flicks, a shuffle, knocks, a win fanfare, and an all-in rumble. Volume is adjustable
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
-- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **60 achievements** (22 hidden)
+- **Tutorials for every game**: a step-by-step guide opens the first time you play anything; press `?` (or *How to play* in the pause menu) to see it again
+- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **65 achievements** (27 hidden)
 - **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
 - **Global leaderboards**: everyone who plays (installed or over SSH) on one board, with your own world rank even outside the top 50. Boards: Richest, Level, Biggest pot, Tourney wins, Casino win
 - **Accounts** on the shared server: everyone logs in with their own username and PIN

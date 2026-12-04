@@ -42,6 +42,7 @@ class HiLoScreen extends CasinoScreen {
   }
   skip() { if (this.state === 'playing' && this.skips > 0) { this.skips--; this.card = drawRandom(); this.flipAt = Date.now(); sound.play('card'); } }
   cashout() { if (this.state === 'playing' && this.trail.length) { this.net = this.settle(this.bet, Math.floor(this.bet * this.m)); this.state = 'over'; this.finishedAt = Date.now(); } }
+  finishNow() { this.cashout(); }
   key(k) {
     const K = k.length === 1 ? k.toLowerCase() : k;
     if (this.showHelp) { this.showHelp = false; return; }

@@ -19,6 +19,7 @@ class VideoSlotScreen extends CasinoScreen {
   constructor(o) {
     super(Object.assign({ game: 'slot', title: o.machine.name }, o));
     this.m = o.machine; this.sm = new SlotMachine(this.m.def);
+    this.tutorialId = 'videoslot';
     this.lineBet = 1;
     while (this.lineBet * 20 * 20 > o.profile.bankroll && this.lineBet > 1) this.lineBet = BETS[BETS.indexOf(this.lineBet) - 1];
     if (o.profile.bankroll >= 2000) this.lineBet = 5;

@@ -5,6 +5,7 @@ const T = require('../ui/theme');
 const { mix, shade, clamp, addHot } = require('../ui/screen');
 const { button, fmt } = require('../ui/table');
 const sound = require('../sound');
+const tutorial = require('../ui/tutorial');
 
 const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
@@ -25,8 +26,13 @@ class CasinoScreen {
     this.bet = Math.min(25, Math.max(5, profile.bankroll));
     this.session = { start: profile.bankroll, rounds: 0, history: [profile.bankroll] };
     this.menu = null; this.message = null; this.live = true;
-    this.tick = setInterval(() => { if (!this.menu && this.update) this.update(); }, 60);
+    this.tutorialId = this.tutorialId || game;
+    // Real-time games (crash) keep running while a menu or tutorial is open, so pausing can't be used to cheat the clock.
+    this.tick = setInterval(() => { if (this.update && (this.realtime || (!this.menu && !tutorial.active()))) this.update(); }, 60);
   }
+  // '?' and "How to play" open the step-by-step tutorial for this game.
+  get showHelp() { return false; }
+  set showHelp(v) { if (v) tutorial.open(this.tutorialId); }
   maxBet() { return Math.min(100000, this.profile.bankroll); }
   stepBet(d) {
     let i = BET_STEPS.findIndex(s => s >= this.bet);
@@ -36,7 +42,13 @@ class CasinoScreen {
     this.bet = BET_STEPS[i];
     sound.play('chip', { gain: 0.5, minGap: 30 });
   }
-  take(n) { if (n > this.profile.bankroll) return false; this.profile.bankroll -= n; this.profile.inPlay += n; this.profile.save(); return true; }
+  // Play out anything already in motion (spins, rolls, draws) by fast-forwarding the clock.
+  finishNow() {
+    if (!this.update) return;
+    const real = Date.now; let t = real();
+    try { Date.now = () => (t += 5000); for (let i = 0; i < 400; i++) this.update(); } finally { Date.now = real; }
+  }
+  take(n) { if (!this.live || n > this.profile.bankroll) return false; this.profile.bankroll -= n; this.profile.inPlay += n; this.profile.save(); return true; }
   // Settle a round: staked chips leave inPlay, payout returns to the bankroll.
   settle(staked, paid) {
     const p = this.profile, s = p.stats;
@@ -60,7 +72,11 @@ class CasinoScreen {
   }
   flash(msg) { this.message = { msg, at: Date.now() }; }
   leave() {
+    // A round whose result is already decided (ball rolling, dice in the air) is settled first,
+    // so walking away can't be used to take back a losing bet.
+    if (this.finishNow) { try { this.finishNow(); } catch (e) { /* never block leaving */ } }
     clearInterval(this.tick);
+    this.live = false; // stops stray autospin / auto-roll timers from betting after we've gone
     this.profile.bankroll += this.profile.inPlay; // chips still on the layout go back
     this.profile.inPlay = 0;
     this.profile.stats.sessions++;

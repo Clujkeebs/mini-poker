@@ -1,28 +1,31 @@
 'use strict';
 // Crash: a multiplier climbs from 1.00× until it crashes at a random point. Cash out before it does.
-// Crash point: P(crash ≥ x) = 0.99 / x, so every cash-out target has a 99% payback.
+// Crash point: P(crash ≥ x) = EDGE / x (capped at MAX×), so every cash-out target pays back ~97%.
 const T = require('../ui/theme');
 const { mix, addHot } = require('../ui/screen');
 const { CasinoScreen, button, fmt } = require('./base');
 const sound = require('../sound');
 
 const RATE = 0.00011; // multiplier = e^(RATE·ms): 2× ≈ 6.3s, 10× ≈ 21s
-const AUTOS = [0, 1.5, 2, 3, 5, 10, 25, 100];
-function rollCrash(r = Math.random()) { return Math.max(1, Math.floor((0.99 / (1 - r)) * 100) / 100); }
+const EDGE = 0.97, MAX = 100, MAX_BET = 10000;
+const AUTOS = [0, 1.2, 1.5, 2, 3, 5, 10, 25, 50];
+function rollCrash(r = Math.random()) { return Math.min(MAX, Math.max(1, Math.floor((EDGE / (1 - r)) * 100) / 100)); }
 const multAt = ms => Math.floor(Math.exp(RATE * Math.max(0, ms)) * 100) / 100;
 const msFor = m => Math.log(m) / RATE;
 
 class CrashScreen extends CasinoScreen {
   constructor(o) {
     super(Object.assign({ game: 'crash', title: 'Crash' }, o));
-    this.state = 'betting'; this.auto = this.cfg.crashAuto || 0; this.past = [];
+    this.realtime = true; // the flight keeps going while menus are open
+    this.state = 'betting'; this.auto = AUTOS.includes(this.cfg.crashAuto) ? this.cfg.crashAuto : 0; this.past = [];
+    this.bet = Math.min(this.bet, MAX_BET);
     this.helpHint = 'Space launch / cash out · ↑↓ auto · ? help';
   }
   helpLines() {
     return ['Crash: the multiplier climbs from 1.00× and can crash at any moment.',
       'Cash out before it crashes to win your bet × the multiplier.',
-      'If it crashes first, you lose the bet. 1% of rounds crash instantly at 1.00×.',
-      'Set an auto cash-out with ↑↓ so you never miss your target. Payback 99%.', '',
+      'If it crashes first, you lose the bet. 3% of rounds crash instantly at 1.00×.',
+      `Flights top out at ${MAX}×. Max bet $${MAX_BET.toLocaleString()}. Payback 97%.`, '',
       '←→ bet · ↑↓ auto cash-out · Space launch · Space / C cash out'];
   }
   launch() {
@@ -30,14 +33,22 @@ class CrashScreen extends CasinoScreen {
     this.crashAt = rollCrash(); this.t0 = Date.now(); this.state = 'flying'; this.out = null; this.net = null;
     sound.play('deal');
   }
+  maxBet() { return Math.min(MAX_BET, this.profile.bankroll); }
   cur() { return Math.min(this.crashAt, multAt(Date.now() - this.t0)); }
   cashout(at) {
+    if (!at) this.update(); // settle a crash that already happened before honouring a manual click
     if (this.state !== 'flying' || this.out) return;
     const m = at || this.cur();
+    if (m > this.crashAt) return;
     this.out = m;
     this.net = this.settle(this.bet, Math.floor(this.bet * m));
     const s = this.profile.stats; s.crashBest = Math.max(s.crashBest || 0, m);
     if (m >= 20) this.profile.unlock('h_crash');
+  }
+  leave() {
+    // walking away mid-flight counts as cashing out right now (or losing, if it already crashed)
+    if (this.state === 'flying') { this.update(); if (this.state === 'flying' && !this.out) this.cashout(); }
+    super.leave();
   }
   update() {
     if (this.state !== 'flying') return;
@@ -116,4 +127,4 @@ class CrashScreen extends CasinoScreen {
   }
 }
 
-module.exports = { CrashScreen, rollCrash, multAt };
+module.exports = { CrashScreen, rollCrash, multAt, EDGE, MAX };

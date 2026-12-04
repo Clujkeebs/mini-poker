@@ -73,6 +73,7 @@ class ThreeCardScreen extends CasinoScreen {
     this.net = this.settle(staked, paid);
     this.outcome = lines; this.state = 'done'; this.finishedAt = Date.now();
   }
+  finishNow() { if (this.state === 'deciding') this.decide(false); super.finishNow(); }
   key(k) {
     const K = k.length === 1 ? k.toLowerCase() : k;
     if (this.showHelp) { this.showHelp = false; return; }

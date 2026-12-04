@@ -338,7 +338,7 @@ class Engine {
       result: r && {
         showdown: r.showdown, winnings: r.winnings, winnerSeats: r.winnerSeats, at: r.at,
         pots: r.pots, rabbit: r.rabbit,
-        evals: Object.fromEntries(Object.entries(r.evals).filter(([i]) => showdownReveal || +i === viewerSeat).map(([i, e]) => [i, { name: e.name, best: e.best, cat: e.cat }])),
+        evals: Object.fromEntries(Object.entries(r.evals).filter(([i]) => showdownReveal || +i === viewerSeat).map(([i, e]) => [i, { name: e.name, best: e.best, cat: e.cat, ranks: e.ranks }])),
       },
     };
   }

@@ -68,7 +68,7 @@ class Tracker {
       if (hole && hole[0].s !== hole[1].s && ((hole[0].r === 7 && hole[1].r === 2) || (hole[0].r === 2 && hole[1].r === 7))) p.unlock('seven_deuce');
       if (inShowdown) {
         s.showdownsWon++; p.event('showdownWon');
-        if (ev && ev.cat === 2 && ev.ranks[0] === 14 && ev.ranks[1] === 8) p.unlock('h_deadman');
+        if (ev && ev.cat === 2 && ev.ranks && ev.ranks[0] === 14 && ev.ranks[1] === 8) p.unlock('h_deadman');
         if (ev && ev.cat === 0) p.unlock('h_brick');
         if (me.allIn && hole && ((hole[0].r === 7 && hole[1].r === 2) || (hole[0].r === 2 && hole[1].r === 7))) p.unlock('h_7deuce_ai');
         if (me.allIn) { s.allInsWon++; p.unlock('allin_win'); }

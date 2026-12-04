@@ -38,6 +38,7 @@ class KenoScreen extends CasinoScreen {
     if (this.state === 'drawing') return;
     if (!this.picks.size) return this.flash('Pick at least one number (or Q for quick pick)');
     if (!this.take(this.bet)) return this.flash('Not enough chips');
+    this.staked = this.bet;
     const balls = shuffle([...Array(80).keys()].map(i => i + 1)).slice(0, 20);
     this.drawn = []; this.toDraw = balls; this.state = 'drawing'; this.nextAt = Date.now() + 200;
   }
@@ -51,7 +52,7 @@ class KenoScreen extends CasinoScreen {
       const hits = this.drawn.filter(n => this.picks.has(n)).length;
       const m = (PAY[this.picks.size] && PAY[this.picks.size][hits]) || 0;
       this.hits = hits;
-      this.net = this.settle(this.bet, Math.floor(this.bet * m));
+      this.net = this.settle(this.staked, Math.floor(this.staked * m));
       if (this.picks.size >= 7 && hits === this.picks.size) this.profile.unlock('h_keno');
       this.state = 'picking'; this.finishedAt = Date.now();
     }
@@ -76,8 +77,8 @@ class KenoScreen extends CasinoScreen {
     else if (K === 'enter') this.toggle(this.cur + 1);
     else if (K === 'q') this.quick();
     else if (K === 'x') { if (this.state !== 'drawing') { this.picks.clear(); this.drawn = []; } }
-    else if (K === '[' || K === '-') this.stepBet(-1);
-    else if (K === ']' || K === '=') this.stepBet(1);
+    else if ((K === '[' || K === '-') && this.state !== 'drawing') this.stepBet(-1);
+    else if ((K === ']' || K === '=') && this.state !== 'drawing') this.stepBet(1);
     else if (K === 'space') this.play();
   }
   draw(cv) {
