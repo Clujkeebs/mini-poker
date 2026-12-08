@@ -22,16 +22,30 @@ function cleanName(n) {
   return String(n || 'Player').replace(/[^\w .'\-]/g, '').trim().slice(0, 14) || 'Player';
 }
 
+// Chat text: drop control characters (C0, DEL, C1 incl. the 8-bit CSI \x9b) and
+// invisible bidi/zero-width marks so nobody can inject terminal escape sequences.
+function cleanChat(t) {
+  return String(t == null ? '' : t).replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').slice(0, 100).trim();
+}
+
+// room codes are echoed back in errors: keep them to plain letters/digits
+function roomCode(c) { return String(c).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); }
+
+// settings come straight from the client: anything that isn't a finite number falls back
+function num(v, dflt) { const n = Math.floor(Number(v)); return Number.isFinite(n) ? n : dflt; }
+
 let packed = null;
 function packGame() {
   if (packed) return packed;
   packed = new Promise((resolve, reject) => {
-    const path = require('path'), os = require('os'), { execFile } = require('child_process');
+    const path = require('path'), os = require('os'), fs = require('fs'), { execFile } = require('child_process');
     const root = path.join(__dirname, '..', '..');
-    const dest = require('fs').mkdtempSync(path.join(os.tmpdir(), 'mp-pack-'));
-    execFile('npm', ['pack', '--silent', '--pack-destination', dest], { cwd: root }, (err, out) => {
-      if (err) { packed = null; return reject(err); }
-      resolve(path.join(dest, String(out).trim().split('\n').pop()));
+    let dest;
+    try { dest = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-pack-')); } catch (e) { packed = null; return reject(e); }
+    execFile('npm', ['pack', '--silent', '--pack-destination', dest], { cwd: root, timeout: 120000 }, (err, out) => {
+      const file = !err && path.join(dest, String(out).trim().split('\n').pop().trim());
+      if (err || !file || !file.endsWith('.tgz') || !fs.existsSync(file)) { packed = null; return reject(err || new Error('npm pack produced no file')); }
+      resolve(file);
     });
   });
   return packed;
@@ -69,9 +83,13 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     if (url === '/mini-poker.tgz') {
       // the game itself, packed from this server's own copy (no npm needed)
       packGame().then(file => {
-        res.writeHead(200, { 'content-type': 'application/gzip', 'cache-control': 'no-cache' });
-        require('fs').createReadStream(file).pipe(res);
-      }).catch(() => { res.writeHead(500); res.end('pack failed\n'); });
+        const fs = require('fs');
+        let size;
+        try { size = fs.statSync(file).size; } catch { packed = null; throw new Error('packed file vanished'); }
+        res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': size, 'cache-control': 'no-cache' });
+        // an unhandled stream error would crash the whole server
+        fs.createReadStream(file).on('error', () => { packed = null; res.destroy(); }).pipe(res);
+      }).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end('pack failed\n'); } else res.destroy(); });
       return;
     }
     if (url === '/install' || url === '/install.sh' || url === '/install.ps1') {
@@ -91,6 +109,9 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     res.writeHead(404); res.end();
   });
   const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+  // ws re-emits the http server's errors (e.g. EADDRINUSE for LAN hosting); the
+  // listen() promise below reports those, this just keeps them from being fatal
+  wss.on('error', () => {});
 
   function lobbyInfo(room, pid) {
     return {
@@ -122,12 +143,13 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     t._kick();
   }
 
-  function createRoom(settings = {}, fixedCode) {
+  function createRoom(settings, fixedCode) {
+    if (!settings || typeof settings !== 'object') settings = {};
     const code = fixedCode || makeCode(rooms);
-    const sb = Math.max(1, Math.min(1000, Math.floor(settings.smallBlind || 10)));
+    const sb = Math.max(1, Math.min(1000, num(settings.smallBlind, 10)));
     const table = new Table({
       smallBlind: sb, bigBlind: sb * 2,
-      startingChips: Math.max(sb * 20, Math.min(1e6, Math.floor(settings.startingChips || 2000))),
+      startingChips: Math.max(sb * 20, Math.min(1e6, num(settings.startingChips, 2000))),
       actionTimeout: 30000, nextHandDelay: 4500, autoRefillBots: false,
     });
     const room = { code, table, started: false, hostId: null, sockets: new Map(), tokens: new Map(), dropTimers: new Map(), emptySince: null };
@@ -166,17 +188,24 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   wss.on('connection', (ws, req) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
+    // without a listener, a bad frame or an oversized message (> maxPayload) is
+    // thrown as an uncaught error and takes every room down with it
+    ws.on('error', () => {});
     let room = null, pid = null;
-    const err = msg => ws.send(JSON.stringify({ t: 'error', msg }));
+    const err = msg => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'error', msg })); };
 
     ws.on('message', raw => {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m.t !== 'string') return;
+      // one client's bad message must never crash the server for everybody
+      try { onMessage(m); } catch (e) { log('message error:', e && e.stack || e); }
+    });
 
+    function onMessage(m) {
       if (m.t === 'hello' && m.game === 'bj') {
         if (room) return;
-        const want = m.room ? String(m.room).toUpperCase().trim() : null;
+        const want = m.room ? roomCode(m.room) : null;
         let r = want ? rooms.get(want) : null;
         if (want === BJ_PUBLIC && !r) r = bjRoom(BJ_PUBLIC);
         if (want && !r) return err(`Table ${want} not found`);
@@ -201,7 +230,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         else if (m.t === 'bj_sitout') t.sitOut(pid);
         else if (m.t === 'bj_act') t.act(pid, String(m.move || '').toUpperCase());
         else if (m.t === 'rebuy') t.rebuy(pid);
-        else if (m.t === 'chat') { const text = String(m.text || '').replace(/[\x00-\x1f]/g, '').slice(0, 100).trim(); const s = t.seats[t.seatOf(pid)]; if (text && s) { t.say(`${s.name}: ${text}`); t.changed(); } }
+        else if (m.t === 'chat') { const text = cleanChat(m.text); const s = t.seats[t.seatOf(pid)]; if (text && s) { t.say(`${s.name}: ${text}`); t.changed(); } }
         return;
       }
 
@@ -209,10 +238,12 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         if (room) return;
         const name = cleanName(m.name);
         let r;
-        if (m.room && String(m.room).toUpperCase().trim() === PUBLIC) r = publicRoom();
+        if (m.room && roomCode(m.room) === PUBLIC) r = publicRoom();
         else if (m.room) {
-          r = rooms.get(String(m.room).toUpperCase().trim());
-          if (!r) return err(`Room ${String(m.room).toUpperCase()} not found`);
+          const want = roomCode(m.room);
+          r = rooms.get(want);
+          if (!r) return err(`Room ${want} not found`);
+          if (r.kind === 'bj') return err(`${want} is a blackjack table, not poker`);
         } else r = createRoom(m.settings);
         // reconnect with token
         if (m.token && r.tokens.has(m.token) && r.table.players.has(r.tokens.get(m.token))) {
@@ -256,7 +287,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
           break;
         }
         case 'chat': {
-          const text = String(m.text || '').replace(/[\x00-\x1f]/g, '').slice(0, 100).trim();
+          const text = cleanChat(m.text);
           if (text) t.setChat(t.players.get(pid).name, text);
           break;
         }
@@ -281,10 +312,10 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
           t.rebuy(pid);
           break;
         case 'ping':
-          ws.send(JSON.stringify({ t: 'pong', at: m.at }));
+          if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'pong', at: Number(m.at) || 0 }));
           break;
       }
-    });
+    }
 
     ws.on('close', () => {
       if (room && room.kind === 'bj') {
@@ -306,6 +337,8 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
           r.table.setChat('Dealer', `${r.table.players.get(id).name} left the table`);
           r.table.remove(id);
         }
+        // forget their reconnect tokens (the public room lives forever, so these would pile up)
+        if (!r.table.players.has(id)) for (const [tok, p] of r.tokens) if (p === id) r.tokens.delete(tok);
       }, r.started ? 90000 : 15000));
       if (r.hostId === id) pickNewHost(r);
       if (r.sockets.size === 0) r.emptySince = Date.now();
@@ -326,10 +359,16 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   }, 25000);
 
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', e => { clearInterval(sweeper); reject(e); }); // e.g. LAN port busy: don't leave the sweeper running
     server.listen(port, host, () => {
       log(`mini-poker server listening on ${host}:${server.address().port}`);
-      resolve({ server, wss, rooms, port: server.address().port, close: () => { clearInterval(sweeper); for (const r of rooms.values()) r.table.stop(); wss.close(); server.close(); } });
+      resolve({ server, wss, rooms, port: server.address().port, close: () => {
+        clearInterval(sweeper);
+        for (const r of rooms.values()) { r.table.stop(); if (r.dropTimers) for (const t of r.dropTimers.values()) clearTimeout(t); }
+        // wss.close() leaves open sockets alone: drop them so LAN guests notice the host left
+        for (const c of wss.clients) c.terminate();
+        wss.close(); server.close();
+      } });
     });
   });
 }

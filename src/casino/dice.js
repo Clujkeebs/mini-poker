@@ -2,7 +2,7 @@
 // Dice: roll 0.00–99.99. Pick a target and roll under (or over) it. Payout = 99 / win chance.
 const T = require('../ui/theme');
 const { mix, addHot } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const chanceOf = (target, over) => (over ? 100 - target : target);
@@ -34,7 +34,7 @@ class DiceScreen extends CasinoScreen {
     this.rollingAt = Date.now();
     sound.play('card', { gain: 0.6 });
     this.pending = () => {
-      this.net = this.settle(this.bet, win ? Math.floor(this.bet * payoutFor(chance)) : 0);
+      this.net = this.settle(this.bet, win ? payout(this.bet, payoutFor(chance)) : 0);
       this.history.unshift({ r, win }); this.history.length = Math.min(this.history.length, 14);
       if (win && chance <= 2) this.profile.unlock('h_dice');
     };
@@ -49,7 +49,8 @@ class DiceScreen extends CasinoScreen {
   key(k) {
     const K = k.length === 1 ? k.toLowerCase() : k;
     if (this.showHelp) { this.showHelp = false; return; }
-    if (this.autoLeft > 0 && K !== 'escape') { this.autoLeft = 0; return; }
+    // any key stops auto-roll; Escape also stops it (the timer won't roll under the menu) and opens the menu
+    if (this.autoLeft > 0) { this.autoLeft = 0; if (K !== 'escape') return; }
     if (this.baseKey(K)) return;
     if (K === '?') { this.showHelp = true; return; }
     if (this.state === 'rolling') return;
@@ -92,7 +93,7 @@ class DiceScreen extends CasinoScreen {
       if (!rolling && this.net != null) cv.center(by - 4, this.result.win ? `WIN +$${fmt(this.net)}` : 'no luck', this.result.win ? T.green : T.red, null, true);
     } else cv.center(by - 5, ' --.-- ', T.gray, [30, 34, 50], true);
     // stats row
-    const info = `win chance ${chance}%   ·   payout ×${pay.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}   ·   win $${fmt(Math.floor(this.bet * pay) - this.bet)}`;
+    const info = `win chance ${chance}%   ·   payout ×${pay.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}   ·   win $${fmt(payout(this.bet, pay) - this.bet)}`;
     cv.center(by + 3, info, T.white, null, true);
     // history
     let hx = Math.round(W / 2 - this.history.length * 3.5);

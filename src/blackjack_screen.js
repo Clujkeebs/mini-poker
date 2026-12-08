@@ -231,6 +231,8 @@ class BlackjackScreen {
   }
   leave() {
     const g = this.g;
+    // Your hands are finished once the dealer is playing: finish the dealer's hand and pay out
+    if (g.state === 'dealer') while (g.dealerStep());
     // Leaving mid-hand forfeits the hand (chips already on the table stay there)
     if (g.state !== 'betting' && g.state !== 'done') { this.profile.inPlay = 0; }
     if (!this.settled && g.state === 'done') this.settle();

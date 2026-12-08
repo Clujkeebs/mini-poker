@@ -3,7 +3,7 @@
 // from its true win chance with a 4% margin, so every horse pays back 96%.
 const T = require('../ui/theme');
 const { mix, shade, addHot } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const MARGIN = 0.96;
@@ -69,7 +69,7 @@ class DerbyScreen extends CasinoScreen {
     if (el >= Math.max(...this.times)) {
       this.order = this.card.map((_, i) => i).sort((a, b) => this.times[a] - this.times[b]);
       const won = this.pick === this.winner, h = this.card[this.pick];
-      this.net = this.settle(this.staked, won ? Math.floor(this.staked * h.odds) : 0);
+      this.net = this.settle(this.staked, won ? payout(this.staked, h.odds) : 0);
       if (won && h.odds >= 15) this.profile.unlock('h_derby');
       this.results.unshift({ name: this.card[this.winner].name, col: this.card[this.winner].col, won });
       this.results.length = Math.min(this.results.length, 6);
@@ -128,7 +128,7 @@ class DerbyScreen extends CasinoScreen {
     if (this.state === 'done') {
       const w = this.card[this.winner];
       cv.center(Math.min(tH - 1, by), `${w.name} wins!  ${this.pick === this.winner ? `You win +$${fmt(this.net)}` : `you lost $${fmt(this.staked)}`}`, this.pick === this.winner ? T.green : T.red, null, true);
-    } else if (this.state === 'betting') cv.center(Math.min(tH - 1, by), `$${fmt(this.bet)} on ${this.card[this.sel].name} pays $${fmt(Math.floor(this.bet * this.card[this.sel].odds))}`, T.white, null, true);
+    } else if (this.state === 'betting') cv.center(Math.min(tH - 1, by), `$${fmt(this.bet)} on ${this.card[this.sel].name} pays $${fmt(payout(this.bet, this.card[this.sel].odds))}`, T.white, null, true);
     if (this.results.length && by + 1 < tH) {
       let rx = Math.round(W / 2 - this.results.length * 8);
       for (const r of this.results) { const s = r.name.split(' ')[0]; cv.text(rx, by + 1, s, r.won ? T.gold : r.col, null, r.won); rx += 16; }

@@ -51,7 +51,7 @@ class ThreeCardScreen extends CasinoScreen {
     const d = shuffle(fullDeck());
     this.you = [d.pop(), d.pop(), d.pop()]; this.dealer = [d.pop(), d.pop(), d.pop()];
     this.side = side; this.state = 'deciding'; this.dealtAt = Date.now();
-    [0, 1, 2].forEach(i => setTimeout(() => sound.play('deal'), i * 120));
+    [0, 1, 2].forEach(i => setTimeout(() => { if (this.live) sound.play('deal'); }, i * 120));
   }
   decide(play) {
     if (this.state !== 'deciding') return;
@@ -106,7 +106,9 @@ class ThreeCardScreen extends CasinoScreen {
     cv.center(1 + ch + 1, big ? 'D E A L E R   P L A Y S   Q U E E N   H I G H   O R   B E T T E R' : 'DEALER QUALIFIES WITH QUEEN HIGH', this.ink(), null, true);
     if (this.you) cv.center(tH - ch - (big ? 5 : 3), ` ${NAMES[rank3(this.you)[0]]} `, [10, 10, 14], T.white, true);
     if (showDealer) cv.text(hx + handW + 2, 2, ` ${NAMES[rank3(this.dealer)[0]]} `, [10, 10, 14], T.white, true);
-    if (this.state === 'done' && this.outcome) this.outcome.forEach((l, i) => cv.center(Math.round(tH / 2) + i, l, i === 0 ? (this.net > 0 ? T.gold : this.net < 0 ? T.red : T.cyan) : T.gray, null, i === 0));
+    // outcome lines sit between the dealer's caption and your cards (up to 3 lines: result, Pair Plus, Ante bonus)
+    const oy = this.outcome ? Math.min(Math.round(tH / 2), tH - ch - (big ? 5 : 3) - this.outcome.length + 1) : 0;
+    if (this.state === 'done' && this.outcome) this.outcome.forEach((l, i) => cv.center(oy + i, l, i === 0 ? (this.net > 0 ? T.gold : this.net < 0 ? T.red : T.cyan) : T.gray, null, i === 0));
     this.drawPanel(cv, tH, ph);
     const ax = Math.max(32, W - 46);
     cv.text(ax, tH + 1, `ANTE $${fmt(this.bet)}${this.pairPlus ? ` · PAIR+ $${fmt(this.bet)}` : ''}`, T.gold, null, true);

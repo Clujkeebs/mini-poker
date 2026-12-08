@@ -2,7 +2,7 @@
 // Plinko: drop balls through 12 rows of pegs into multiplier slots. Payback ≈ 99% at every risk level.
 const T = require('../ui/theme');
 const { mix } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const ROWS = 12;
@@ -53,7 +53,7 @@ class PlinkoScreen extends CasinoScreen {
       if (step >= ROWS + 1 && !b.done) {
         b.done = true;
         const k = b.path.reduce((a, v) => a + v, 0), m = PAYS[b.risk][k];
-        const pay = Math.floor(b.bet * m);
+        const pay = payout(b.bet, m);
         this.net = this.settle(b.bet, pay);
         this.lastWin = { m, pay, at: now };
         this.hits.unshift({ k, m, at: now }); this.hits.length = Math.min(this.hits.length, 10);

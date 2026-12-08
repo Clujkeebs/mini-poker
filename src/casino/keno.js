@@ -2,7 +2,7 @@
 // Keno: pick 1–10 numbers from 80; 20 balls are drawn. Paytable tuned to ~95% payback.
 const T = require('../ui/theme');
 const { mix, shade, addHot } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 const { shuffle } = require('../game/cards');
 
@@ -52,7 +52,7 @@ class KenoScreen extends CasinoScreen {
       const hits = this.drawn.filter(n => this.picks.has(n)).length;
       const m = (PAY[this.picks.size] && PAY[this.picks.size][hits]) || 0;
       this.hits = hits;
-      this.net = this.settle(this.staked, Math.floor(this.staked * m));
+      this.net = this.settle(this.staked, payout(this.staked, m));
       if (this.picks.size >= 7 && hits === this.picks.size) this.profile.unlock('h_keno');
       this.state = 'picking'; this.finishedAt = Date.now();
     }

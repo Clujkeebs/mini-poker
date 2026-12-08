@@ -59,7 +59,7 @@ const TUTORIALS = {
   crash: { name: 'Crash', pages: [
     { title: 'The goal', body: ['A multiplier climbs from 1.00× and can CRASH at any moment.', 'Cash out before it crashes to win your bet × the multiplier.', 'If it crashes first, you lose your bet.'] },
     { title: 'Controls', body: ['› ←→ set your bet · Space launch', '› Space / C / click cash out while it climbs', '› ↑↓ auto cash-out: the game cashes out for you at that target'], tip: 'Set an auto cash-out before you launch so you never freeze up.' },
-    { title: 'The odds', body: ['About 4% of rounds crash instantly at 1.00×. Every flight tops out at 100×.', 'Low targets win often but pay little. High targets rarely hit.', 'Pausing does not stop the flight: the round keeps running in real time.'] },
+    { title: 'The odds', body: ['About 3% of rounds crash instantly at 1.00×. Every flight tops out at 100×.', 'Low targets win often but pay little. High targets rarely hit.', 'Pausing does not stop the flight: the round keeps running in real time.'] },
   ] },
   plinko: { name: 'Plinko', pages: [
     { title: 'The goal', body: ['Drop a ball through rows of pegs. It bounces left or right on every row and lands in a slot.', 'Your bet is multiplied by the slot it lands in.'] },
@@ -67,7 +67,7 @@ const TUTORIALS = {
   ] },
   dice: { name: 'Dice', pages: [
     { title: 'The goal', body: ['A number from 0.00 to 99.99 is rolled.', 'Pick a target and bet it rolls UNDER (or OVER) that number.'] },
-    { title: 'Pick your odds', body: ['Lower win chance = bigger payout.', '50% pays about 1.9×, 10% pays about 9.6×, 2% pays about 48×.'] },
+    { title: 'Pick your odds', body: ['Lower win chance = bigger payout.', '50% pays 1.98×, 10% pays 9.9×, 2% pays 49.5×.'] },
     { title: 'Controls', body: ['› ←→ bet · ↑↓ target ±1 · [ ] ±10 · O flip over/under', '› Space roll · A auto-roll 10 times (any key stops)'] },
   ] },
   mines: { name: 'Mines', pages: [
@@ -80,7 +80,7 @@ const TUTORIALS = {
   ] },
   keno: { name: 'Keno', pages: [
     { title: 'The goal', body: ['Pick 1 to 10 numbers from 80. The machine draws 20 balls.', 'The more of your numbers get drawn, the more you win (paytable on the right).'] },
-    { title: 'Controls', body: ['› Arrows move · Enter or click toggles a number · Q quick pick · X clear', '› Space play a round · ←→ bet'] },
+    { title: 'Controls', body: ['› Arrows move · Enter or click toggles a number · Q quick pick · X clear', '› Space play a round · [ ] or - = bet'] },
   ] },
   wheel: { name: 'Big Wheel', pages: [
     { title: 'The goal', body: ['A big wheel with 50 segments: 2×, 4×, 8×, 16×, one ★48× and a few blanks (✕).', 'Put chips on the symbols you think will land. The wheel spins and stops on one.'] },

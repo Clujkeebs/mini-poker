@@ -2,7 +2,7 @@
 // Mines: 5×5 grid. Reveal safe tiles to grow the multiplier; cash out before you hit a mine. 99% payback.
 const T = require('../ui/theme');
 const { mix, shade, addHot } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 const { shuffle } = require('../game/cards');
 
@@ -49,7 +49,7 @@ class MinesScreen extends CasinoScreen {
   }
   cashout() {
     if (this.state !== 'playing' || !this.revealed.size) return;
-    const pay = Math.floor(this.bet * multiplier(this.mines, this.revealed.size));
+    const pay = payout(this.bet, multiplier(this.mines, this.revealed.size));
     this.net = this.settle(this.bet, pay);
     if (multiplier(this.mines, this.revealed.size) >= 50) this.profile.unlock('h_mines');
     this.state = 'over'; this.finishedAt = Date.now();
@@ -64,7 +64,7 @@ class MinesScreen extends CasinoScreen {
       if (K === 'left') this.stepBet(-1);
       else if (K === 'right') this.stepBet(1);
       else if (K === 'up' || K === 'down') { let i = MINE_OPTS.indexOf(this.mines); i = Math.max(0, Math.min(MINE_OPTS.length - 1, i + (K === 'up' ? 1 : -1))); this.mines = MINE_OPTS[i]; sound.play('click'); }
-      else if (K === 'space' || K === 'enter') this.start();
+      else if ((K === 'space' || K === 'enter') && !this.justFinished()) this.start();
       return;
     }
     const r = Math.floor(this.cur / 5), c = this.cur % 5;
@@ -108,7 +108,7 @@ class MinesScreen extends CasinoScreen {
       if (this.state === 'playing') {
         cv.text(ix, gy + 4, `Now:  ×${mult.toFixed(2)}`, T.gold, null, true);
         cv.text(ix, gy + 5, `Next: ×${nextM.toFixed(2)}`, T.gray);
-        cv.text(ix, gy + 7, `Cash out $${fmt(Math.floor(this.bet * mult))}`, T.green, null, true);
+        cv.text(ix, gy + 7, `Cash out $${fmt(payout(this.bet, mult))}`, T.green, null, true);
       }
     }
     this.drawPanel(cv, tH, ph);
@@ -116,7 +116,7 @@ class MinesScreen extends CasinoScreen {
     if (this.state === 'playing') {
       let x = ax;
       x += button(cv, x, tH + 2, '⏎', 'Reveal', T.cyan);
-      button(cv, x, tH + 2, 'C', `Cash out $${fmt(Math.floor(this.bet * mult))}`, T.green, this.revealed.size > 0);
+      button(cv, x, tH + 2, 'C', `Cash out $${fmt(payout(this.bet, mult))}`, T.green, this.revealed.size > 0);
       cv.text(ax, tH + 1, `BET $${fmt(this.bet)} · ${this.mines} mines`, T.gold, null, true);
       cv.text(2, tH + 3, `×${mult.toFixed(2)} now · next gem ×${nextM.toFixed(2)}`, T.cyan, null, true);
     } else {

@@ -364,7 +364,7 @@ class StatsScreen {
   constructor(back) { this.back = back; this.tab = 0; this.scroll = 0; }
   draw(cv) {
     backdrop(cv);
-    const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 1, 26);
+    const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 2, 26);
     const { x, y } = centerBox(cv, w, h, 'Profile');
     const tabs = ['Stats', `Achievements ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`];
     let tx = x + 3;
@@ -482,7 +482,7 @@ class LeaderboardScreen {
   }
   draw(cv) {
     backdrop(cv);
-    const w = Math.min(cv.w - 2, 72), h = Math.min(cv.h - 1, 24);
+    const w = Math.min(cv.w - 2, 72), h = Math.min(cv.h - 2, 24);
     const { x, y } = centerBox(cv, w, h, 'Leaderboards');
     let tx = x + 2;
     LB_TABS.forEach(([, label], i) => { const tw = cv.text(tx, y + 1, ` ${label} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true); screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.scroll = 0; click(); }); tx += tw + 1; });
@@ -1084,6 +1084,8 @@ function startCareer(t) {
     onRebuy(g) {
       const me = g.me();
       if (!me || me.chips > 0) return;
+      // all-in mid-hand also shows 0 chips: the table would refuse, so don't take the money
+      if (me.inHand && g.view.status !== 'hand_done') { g.flash('You can rebuy once this hand is over'); return; }
       if (profile.bankroll < buy) { g.flash('Not enough bankroll. Cash out to the career menu'); return; }
       profile.bankroll -= buy; profile.inPlay = buy; lastSaved = buy; profile.save();
       g.conn.send({ t: 'rebuy' });

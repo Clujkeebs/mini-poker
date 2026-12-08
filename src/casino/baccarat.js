@@ -75,7 +75,7 @@ class BaccaratScreen extends CasinoScreen {
     this.revealAt = [];
     const now = Date.now();
     let t = now + 200;
-    this.result.seq.forEach((s, i) => { t += i >= 4 ? 1100 * this.speed : 550 * this.speed; this.revealAt.push(t); setTimeout(() => sound.play(i >= 4 ? 'card' : 'deal'), t - now); });
+    this.result.seq.forEach((s, i) => { t += i >= 4 ? 1100 * this.speed : 550 * this.speed; this.revealAt.push(t); setTimeout(() => { if (this.live) sound.play(i >= 4 ? 'card' : 'deal'); }, t - now); });
     this.doneAt = t + 500;
     this.state = 'dealing';
   }
@@ -164,12 +164,16 @@ class BaccaratScreen extends CasinoScreen {
       if (this.bets[k]) { chipStack(cv, x + Math.floor(spotW / 2), spotY - 1, this.bets[k], 2); cv.text(x + Math.floor(spotW / 2) + 4, spotY - 1, '$' + fmt(this.bets[k]), T.gold, null, true); }
     });
     // bead road (top right)
-    const cols = big ? 12 : 8, rows = 6;
+    // shrink the road so it never covers the Banker hand (its third card and total) on narrow screens
+    const handRight = Math.round(cx + 3) + handW;
+    const cols = Math.min(big ? 12 : 8, Math.floor((W - 3 - handRight - 2) / 2)), rows = 6;
     const rx = W - cols * 2 - 3, ry = 1;
-    cv.fill(rx - 1, ry - 1, cols * 2 + 2, rows + 2, [18, 18, 26]);
-    cv.text(rx, ry - 1, 'ROAD', T.gray, [18, 18, 26]);
-    const road = this.road.slice(-cols * rows);
-    road.forEach((w, i) => { const c = Math.floor(i / rows), rr = i % rows; cv.set(rx + c * 2, ry + rr, '●', SPOTS[w].color, [18, 18, 26], true); });
+    if (cols >= 3) {
+      cv.fill(rx - 1, ry - 1, cols * 2 + 2, rows + 2, [18, 18, 26]);
+      cv.text(rx, ry - 1, 'ROAD', T.gray, [18, 18, 26]);
+      const road = this.road.slice(-cols * rows);
+      road.forEach((w, i) => { const c = Math.floor(i / rows), rr = i % rows; cv.set(rx + c * 2, ry + rr, '●', SPOTS[w].color, [18, 18, 26], true); });
+    }
     // panel
     this.drawPanel(cv, tH, ph);
     const ax = Math.max(32, W - 46);

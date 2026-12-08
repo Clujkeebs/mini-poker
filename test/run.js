@@ -90,6 +90,41 @@ test('chip conservation over 3000 random hands', () => {
   }
 });
 
+test('dead money from a folder is a won side pot, only the unmatched bet is "returned"', () => {
+  const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+  e.addPlayer({ id: 'a', name: 'A', chips: 1000 });
+  e.addPlayer({ id: 'b', name: 'B', chips: 50 });
+  e.addPlayer({ id: 'c', name: 'C', chips: 1000 });
+  e.startHand();
+  const act = (t, amount) => e.act(e.toAct, { type: t, amount });
+  act('raise', 200); act('allin'); act('call');
+  e.advance();
+  act('check'); act('raise', 300); act('fold'); // C checks, A bets 300, C folds
+  while (e.status === 'street_done') e.advance();
+  const ret = e.result.pots.filter(p => p.uncalled);
+  assert.strictEqual(ret.length, 1);
+  assert.strictEqual(ret[0].amount, 300);
+  assert.strictEqual(e.result.pots.filter(p => !p.uncalled).reduce((a, p) => a + p.amount, 0), 450);
+  assert.strictEqual(e.seats.reduce((a, p) => a + (p ? p.chips : 0), 0), 2050);
+});
+
+test('table: leaving on your turn does not stall the game; no rebuys in tournaments', () => {
+  const { Table } = require('../src/game/table');
+  const t = new Table({ actionTimeout: 0 });
+  const h = t.addHuman('H', () => {}); t.addBot(); t.addBot();
+  t.running = true; t._newHand();
+  while (t._playerAt(t.engine.toAct).id !== h) { const s = t.engine.toAct; t.engine.act(s, { type: 'call' }); if (t.engine.status !== 'betting') { t.stop(); return; } }
+  const before = t.timers.size;
+  t.remove(h);
+  assert(t.timers.size > before, 'next player was never prompted');
+  t.stop();
+  const tt = new Table({ actionTimeout: 0, tournament: { levels: [[10, 20]], handsPerLevel: 5, entrants: 2 } });
+  const id = tt.addHuman('H', () => {}); tt.addBot();
+  tt.engine.seats[tt.players.get(id).seat].chips = 0;
+  tt.rebuy(id);
+  assert.strictEqual(tt.engine.seats[tt.players.get(id).seat].chips, 0);
+});
+
 test('stats tracker survives 2000 hands of showdowns (no crash on any hand type)', () => {
   const { Tracker } = require('../src/tracker');
   const fake = { stats: { hands: 0, onlineHands: 0, netWon: 0, showdowns: 0, allIns: 0, bestHandCat: -1, folds: 0, handsWon: 0, biggestPot: 0, showdownsWon: 0, allInsWon: 0, knockouts: 0 }, unlock() {}, addXp() {}, event() {}, save() {} };

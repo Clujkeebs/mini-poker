@@ -63,20 +63,38 @@ PATH="$NODE_DIR:$PATH" "$NPM" install --prefix "$APP" --no-audit --no-fund --log
   || fail "Couldn't install the game. Check your internet connection and try again."
 date +%s > "$ROOT/.last-update"
 
-# ── launcher: starts instantly, updates itself quietly once a day ──
+# ── launcher: checks the server version on each launch and updates when it changes ──
 cat > "$BIN/mini-poker" <<EOF
 #!/bin/sh
 ROOT="\$HOME/.mini-poker"
 NODE="$NODE"
 [ -x "\$NODE" ] || NODE="\$(command -v node)"
+if [ -z "\$NODE" ]; then
+  echo "Mini Poker can't find Node.js. Reinstall: curl -fsSL https://mini-poker.up.railway.app/install | sh" >&2
+  exit 1
+fi
 NPM="\$(dirname "\$NODE")/npm"
+[ -x "\$NPM" ] || NPM="\$(command -v npm || echo npm)"
 PKG="\$ROOT/app/node_modules/mini-poker/package.json"
 HAVE=\$("\$NODE" -p "require('\$PKG').version" 2>/dev/null || echo 0)
-LATEST=\$(curl -fsS -m 2 https://mini-poker.up.railway.app/version 2>/dev/null | tr -d '[:space:]')
-if [ -n "\$LATEST" ] && [ "\$LATEST" != "\$HAVE" ]; then
+LATEST=\$(curl -fsS -m 2 https://mini-poker.up.railway.app/version 2>/dev/null | head -c 40 | tr -d '[:space:]')
+# only a real version number counts (a captive portal or error page returns HTML)
+case "\$LATEST" in
+  [0-9]*.[0-9]*.[0-9]*) ;;
+  *) LATEST="" ;;
+esac
+case "\$LATEST" in *[!0-9A-Za-z.+-]*) LATEST="" ;; esac
+# after a failed update, wait an hour before trying again instead of stalling every launch
+NOW=\$(date +%s)
+FAILED=\$(cat "\$ROOT/.update-failed" 2>/dev/null || echo 0)
+case "\$FAILED" in ''|*[!0-9]*) FAILED=0 ;; esac
+if [ -n "\$LATEST" ] && [ "\$LATEST" != "\$HAVE" ] && [ \$((NOW - FAILED)) -gt 3600 ]; then
   printf '\\n  Updating Mini Poker %s → %s…\\n' "\$HAVE" "\$LATEST"
-  PATH="\$(dirname "\$NODE"):\$PATH" npm_config_update_notifier=false "\$NPM" install --prefix "\$ROOT/app" --no-audit --no-fund --loglevel=error --prefer-online "https://mini-poker.up.railway.app/mini-poker.tgz?v=\$LATEST" >/dev/null 2>&1 \\
-    && printf '  ✓ Updated!\\n' || printf '  (update failed, starting the version you have)\\n'
+  if PATH="\$(dirname "\$NODE"):\$PATH" npm_config_update_notifier=false "\$NPM" install --prefix "\$ROOT/app" --no-audit --no-fund --loglevel=error --prefer-online "https://mini-poker.up.railway.app/mini-poker.tgz?v=\$LATEST" >/dev/null 2>&1; then
+    rm -f "\$ROOT/.update-failed"; printf '  ✓ Updated!\\n'
+  else
+    echo "\$NOW" > "\$ROOT/.update-failed"; printf '  (update failed, starting the version you have)\\n'
+  fi
 fi
 exec "\$NODE" "\$ROOT/app/node_modules/mini-poker/bin/mini-poker.js" "\$@"
 EOF
@@ -86,6 +104,15 @@ ln -sf "$BIN/mini-poker" "$BIN/mini"
 
 # ── put ~/.mini-poker/bin on PATH for every new terminal ──
 LINE='export PATH="$HOME/.mini-poker/bin:$PATH"'
+# bash users with no startup file yet: make the one their terminal actually reads
+# (macOS Terminal opens login shells -> .bash_profile; Linux terminals read .bashrc)
+if [ "$(basename "${SHELL:-}")" = "bash" ]; then
+  if [ "$(uname -s)" = "Darwin" ]; then
+    [ -f "$HOME/.bash_profile" ] || [ -f "$HOME/.bash_login" ] || [ -f "$HOME/.profile" ] || : > "$HOME/.bash_profile"
+  else
+    [ -f "$HOME/.bashrc" ] || : > "$HOME/.bashrc"
+  fi
+fi
 for RC in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
   case "$RC" in
     *.zshrc) [ -n "$ZSH_VERSION" ] || [ "$(basename "${SHELL:-}")" = "zsh" ] || [ -f "$RC" ] || continue ;;

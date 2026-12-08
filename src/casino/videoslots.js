@@ -92,8 +92,8 @@ class VideoSlotScreen extends CasinoScreen {
     let win = Math.round(r.total * this.lineBet);
     if (this.jackpotHit) { win += jackpot(this.profile); this.profile.stats.jackpot = JACKPOT_SEED; this.profile.unlock('h_jackpot'); }
     const staked = this.freeMode ? 0 : this.total;
-    if (this.freeMode) { this.freeWin += win; this.profile.bankroll += win; this.profile.save(); if (win) sound.play('win', { gain: 0.7 }); }
-    else this.settle(staked, win);
+    if (this.freeMode) this.freeWin += win;
+    this.settle(staked, win); // free spins stake nothing; settling keeps the stats and session in step
     this.lastWin = win;
     this.profile.stats.slotBiggest = Math.max(this.profile.stats.slotBiggest || 0, win);
     if (r.scatter.spins) {
@@ -107,8 +107,13 @@ class VideoSlotScreen extends CasinoScreen {
     if (win && x >= 15) { this.state = 'bigwin'; this.big = { amount: win, at: now, tier: x >= 100 ? 'EPIC WIN' : x >= 40 ? 'MEGA WIN' : 'BIG WIN' }; this.bigUntil = now + 3200; sound.play('bigwin'); }
     else { this.state = 'present'; this.presentUntil = now + (r.wins.length ? Math.min(2600, 700 * r.wins.length) : 250) * (this.turbo ? 0.5 : 1); }
   }
+  // Leaving plays out the spin in motion and any free spins still owed, so they aren't forfeited.
+  finishNow() {
+    super.finishNow();
+    for (let guard = 0; this.freeLeft > 0 && guard < 500; guard++) { this.state = 'idle'; this.spin(); super.finishNow(); }
+  }
   next() {
-    if (this.freeLeft > 0) return setTimeout(() => this.spin(), 500);
+    if (this.freeLeft > 0) return setTimeout(() => { if (this.live) this.spin(); }, 500);
     if (this.freeMode && this.freeLeft === 0 && this.freeWin) { this.flash(`Free spins paid $${fmt(this.freeWin)}!`); this.freeWin = 0; this.freeMode = false; }
     if (this.auto > 0) { this.auto--; setTimeout(() => { if (!this.menu) this.spin(); }, 250); }
   }

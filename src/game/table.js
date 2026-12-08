@@ -55,8 +55,18 @@ class Table {
   remove(id) {
     const p = this.players.get(id);
     if (!p) return;
-    this.engine.removePlayer(p.seat);
+    const e = this.engine;
+    const wasBetting = e.status === 'betting', before = e.toAct;
+    e.removePlayer(p.seat);
     this.players.delete(id);
+    // Leaving on someone's turn can pass the turn on or end the hand: keep the game moving.
+    // (Timers scheduled for the old turn check the state and do nothing; a pending
+    // street_done timer already steps on its own.)
+    if (this.running && wasBetting && (e.status !== 'betting' || e.toAct !== before)) {
+      if (this._turnTimer) { clearTimeout(this._turnTimer); this.timers.delete(this._turnTimer); this._turnTimer = null; }
+      this._step();
+      return;
+    }
     this.broadcast();
     this._kick();
   }
@@ -71,7 +81,7 @@ class Table {
 
   rebuy(id) {
     const p = this.players.get(id);
-    if (!p) return;
+    if (!p || this.opts.tournament) return; // no rebuys in a tournament: busting out is final
     const s = this.engine.seats[p.seat];
     if (s && s.chips === 0 && !s.inHand || s && s.chips === 0 && this.engine.status === 'hand_done') {
       s.chips = this.opts.startingChips;
@@ -200,7 +210,8 @@ class Table {
   }
 
   _finish(place) {
-    const total = this.places.length + 1;
+    const T = this.opts.tournament;
+    const total = Math.max(this.places.length + 1, (T && T.entrants) || 0);
     this.finished = { place, of: Math.max(total, place), at: Date.now() };
     if (place === 1) this._say('Tournament over: we have a champion!');
     this.broadcast();

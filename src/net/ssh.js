@@ -74,11 +74,13 @@ function login(stream, accounts, suggested, done) {
     if (accounts.locked(name)) return bye('That account is locked for a few minutes after too many wrong PINs.');
     w(`  PIN: `);
     readLine(stream, { mask: true, max: 8, allow: /^\d$/ }, pin => {
-      if (accounts.check(name, pin)) { accounts.clearFails(name); return done(name); }
-      accounts.fail(name);
-      if (tries <= 1 || accounts.locked(name)) return bye('Too many wrong PINs. Try again later.');
-      w(`  ${RED}Wrong PIN.${RESET} ${tries - 1} ${tries - 1 === 1 ? 'try' : 'tries'} left.\r\n`);
-      askPin(name, tries - 1);
+      accounts.verify(name, pin).then(ok => {
+        if (ok) { accounts.clearFails(name); return done(name); }
+        accounts.fail(name);
+        if (tries <= 1 || accounts.locked(name)) return bye('Too many wrong PINs. Try again later.');
+        w(`  ${RED}Wrong PIN.${RESET} ${tries - 1} ${tries - 1 === 1 ? 'try' : 'tries'} left.\r\n`);
+        askPin(name, tries - 1);
+      }).catch(() => bye('Something went wrong, please try again.'));
     });
   };
   const newPin = (name) => {
@@ -89,9 +91,11 @@ function login(stream, accounts, suggested, done) {
       w('  Type it again: ');
       readLine(stream, { mask: true, max: 8, allow: /^\d$/ }, again => {
         if (again !== pin) { w(`  ${RED}Those didn't match.${RESET}\r\n`); return newPin(name); }
-        if (!accounts.create(name, pin)) return askUser('Someone just took that username. Pick another.');
-        w(`\r\n  ${GREEN}Account created! Welcome, ${slug(name)}.${RESET}\r\n`);
-        setTimeout(() => done(name), 900);
+        accounts.register(name, pin).then(made => {
+          if (!made) return askUser('Someone just took that username. Pick another.');
+          w(`\r\n  ${GREEN}Account created! Welcome, ${slug(name)}.${RESET}\r\n`);
+          setTimeout(() => done(name), 900);
+        }).catch(() => bye("Couldn't save your account right now, please try again."));
       });
     });
   };
@@ -154,6 +158,9 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         // save to open. Each account is a username + PIN (see accounts.js).
         let account = null;
         const launch = (stream, args) => {
+          // the player may hang up during the login screen or its short pauses:
+          // never start a game for a dead stream (it would run forever and hold a slot)
+          if (stream.mpClosed) return;
           if (!account) {
             const remembered = accounts.byKey(keyId);
             if (remembered) {
@@ -161,14 +168,14 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
               stream.write(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n  Welcome back, ${GOLD}${accounts.display(remembered)}${RESET}! ${DIM}(this computer is remembered)${RESET}\r\n`);
               return setTimeout(() => launch(stream, args), 900);
             }
-            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; accounts.linkKey(keyId, name); launch(stream, args); });
+            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; try { accounts.linkKey(keyId, name); } catch {} launch(stream, args); });
           }
           if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
-          sessions++;
           const id = accounts.homeId(account);
           user = accounts.display(account);
           const home = path.join(dataDir, 'players', id);
-          fs.mkdirSync(home, { recursive: true });
+          try { fs.mkdirSync(home, { recursive: true }); } catch {}
+          sessions++;
           child = spawn(process.execPath, [BIN, ...args], {
             stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
             env: {
@@ -182,17 +189,26 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
           child.stdout.pipe(stream, { end: false });
           child.stderr.on('data', d => log('ssh child:', String(d).slice(0, 400)));
           child.stdin.on('error', () => {});
+          let ended = false;
           const done = code => {
+            if (ended) return;
+            ended = true;
             sessions--;
             log(`ssh: ${user} left · ${sessions} playing`);
-            try { stream.exit(code || 0); stream.end(); } catch {}
+            try { stream.exit(typeof code === 'number' ? code : 0); stream.end(); } catch {}
           };
+          const proc = child;
           child.on('exit', done);
-          stream.on('close', () => { try { child.kill('SIGTERM'); } catch {} });
+          child.on('error', e => { log('ssh: could not start game:', e.message); done(1); }); // unhandled, this would crash the server
+          stream.on('close', () => { try { proc.kill('SIGTERM'); } catch {} });
         };
-        session.on('shell', acc => { const stream = acc(); launch(stream, []); });
+        // accept() returns nothing if the session is ending or already has a shell/exec
+        // (a second request); touching that undefined stream would crash the server
+        const track = stream => { if (stream) stream.once('close', () => { stream.mpClosed = true; }); return stream; };
+        session.on('shell', acc => { const stream = track(acc()); if (stream) launch(stream, []); });
         session.on('exec', (acc, rej, info) => {
-          const stream = acc();
+          const stream = track(acc());
+          if (!stream) return;
           const args = String(info.command || '').split(/\s+/).filter(a => /^[\w.:-]+$/.test(a)).slice(0, 3);
           if (['server', 'lan'].includes((args[0] || '').toLowerCase())) args.length = 0;
           launch(stream, args);

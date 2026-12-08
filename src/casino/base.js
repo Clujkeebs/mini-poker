@@ -9,6 +9,9 @@ const tutorial = require('../ui/tutorial');
 
 const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
+// bet × multiplier, rounded down to whole chips. The epsilon stops float error from shaving a chip
+// off exact results (25 × 1.16 = 28.999999999999996 in floating point).
+const payout = (bet, m) => Math.floor(bet * m + 1e-6);
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 
 function chipStack(cv, cx, baseY, amount, maxRows = 4) {
@@ -70,6 +73,9 @@ class CasinoScreen {
     else sound.play('check');
     return net;
   }
+  // True right after a round ends: the key that ended it (Enter on a mine, Space a moment too late to
+  // cash out) must not also start the next round and take another bet.
+  justFinished(ms = 700) { return !!this.finishedAt && Date.now() - this.finishedAt < ms; }
   flash(msg) { this.message = { msg, at: Date.now() }; }
   leave() {
     // A round whose result is already decided (ball rolling, dice in the air) is settled first,
@@ -155,6 +161,8 @@ class CasinoScreen {
   }
   drawMenu(cv) {
     for (let j = 0; j < cv.h; j++) for (let i = 0; i < cv.w; i++) cv.set(i, j, null, null, shade(cv.getBg(i, j), 0.55));
+    // swallow clicks on the game underneath while the menu is open
+    for (let j = 0; j < cv.h; j++) addHot(0, j, cv.w, null, () => {});
     const items = this.menuItems();
     const w = 36, h = items.length + 4;
     const x = Math.round(cv.w / 2 - w / 2), y = Math.round(cv.h / 2 - h / 2);
@@ -172,4 +180,4 @@ class CasinoScreen {
   }
 }
 
-module.exports = { CasinoScreen, chipStack, BET_STEPS, button, fmt };
+module.exports = { CasinoScreen, chipStack, BET_STEPS, button, fmt, payout };

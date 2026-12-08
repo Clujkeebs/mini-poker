@@ -44,6 +44,9 @@ class BJOnlineScreen extends CasinoScreen {
   }
   me() { return this.view && this.view.you >= 0 ? this.view.seats[this.view.you] : null; }
   leave() {
+    // a 'fatal' timer can fire after the player already left: never exit twice
+    if (this.left) return;
+    this.left = true; this.live = false;
     clearInterval(this.tick);
     try { this.conn.close(); } catch {}
     this.profile.save();

@@ -30,7 +30,7 @@ class RouletteScreen extends CasinoScreen {
     super(Object.assign({ game: 'rou', title: 'Roulette' }, o));
     this.bets = {};
     this.state = 'betting';
-    this.cursor = { r: 0, c: 0 }; // r 0..2 numbers rows (top row = 3,6,...), r3 = dozens, r4 = outside; c 0..11 (or 0 = zero when c=-1)
+    this.cursor = { r: 0, c: 0 }; // r 0..2 numbers rows (top row = 3,6,...), r3 = dozens, r4 = outside; c 0..11, -1 = zero, 12 = 2:1 column
     this.history = [];
     this.offset = 0;
     this.helpHint = 'arrows move · Enter chip · Space spin · ? help';
@@ -45,8 +45,8 @@ class RouletteScreen extends CasinoScreen {
   staked() { return Object.values(this.bets).reduce((a, b) => a + b, 0); }
   cellBet(r, c) {
     if (c < 0) return 'n0';
-    if (r <= 2) return 'n' + ((c * 3) + (3 - r));
-    if (r === 3) return 'd' + (Math.floor(c / 4) + 1);
+    if (r <= 2) return c >= 12 ? COLUMNS[r].id : 'n' + ((c * 3) + (3 - r));
+    if (r === 3) return 'd' + (Math.min(2, Math.floor(c / 4)) + 1);
     if (r === 4) return OUTSIDE[Math.min(5, Math.floor(c / 2))].id;
     return null;
   }
@@ -107,9 +107,9 @@ class RouletteScreen extends CasinoScreen {
     if (this.state !== 'betting') return;
     const c = this.cursor;
     if (K === 'left') c.c = Math.max(-1, c.c - 1);
-    else if (K === 'right') c.c = Math.min(11, c.c + 1);
+    else if (K === 'right') c.c = Math.min(c.r <= 2 ? 12 : 11, c.c + 1); // column 12 = the 2:1 column bets
     else if (K === 'up') c.r = Math.max(0, c.r - 1);
-    else if (K === 'down') c.r = Math.min(4, c.r + 1);
+    else if (K === 'down') { c.r = Math.min(4, c.r + 1); if (c.r > 2) c.c = Math.min(11, c.c); }
     else if (K === '[' || K === '-') this.stepBet(-1);
     else if (K === ']' || K === '=' || K === '+') this.stepBet(1);
     else if (K === 'enter') { const id = this.cellBet(c.r, c.c); if (id) this.place(id); }
@@ -172,8 +172,10 @@ class RouletteScreen extends CasinoScreen {
     DOZENS.forEach((b, i) => cell(bx0 + 5 + i * 4 * cw, by0 + 3, 4 * cw - 1, b.id, b.label, shade(T.feltCenter, 0.7)));
     OUTSIDE.forEach((b, i) => cell(bx0 + 5 + i * 2 * cw, by0 + 4, 2 * cw - 1, b.id, b.label, b.id === 'red' ? RGB.red : b.id === 'black' ? RGB.black : shade(T.feltCenter, 0.7)));
     // history
-    cv.text(2, stripY + 4, 'last:', T.gray);
-    this.history.forEach((n, i) => cv.text(8 + i * 3, stripY + 4, String(n).padStart(2), [245, 245, 240], RGB[colorOf(n)], true));
+    // history gets its own row so the centred result label doesn't cover it
+    const hy = Math.min(stripY + 6, by0 - 1);
+    cv.text(2, hy, 'last:', T.gray);
+    this.history.forEach((n, i) => cv.text(8 + i * 3, hy, String(n).padStart(2), [245, 245, 240], RGB[colorOf(n)], true));
     // panel
     this.drawPanel(cv, tH, ph);
     const ax = Math.max(32, W - 46);

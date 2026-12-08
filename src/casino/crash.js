@@ -3,7 +3,7 @@
 // Crash point: P(crash ≥ x) = EDGE / x (capped at MAX×), so every cash-out target pays back ~97%.
 const T = require('../ui/theme');
 const { mix, addHot } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const RATE = 0.00011; // multiplier = e^(RATE·ms): 2× ≈ 6.3s, 10× ≈ 21s
@@ -41,7 +41,7 @@ class CrashScreen extends CasinoScreen {
     const m = at || this.cur();
     if (m > this.crashAt) return;
     this.out = m;
-    this.net = this.settle(this.bet, Math.floor(this.bet * m));
+    this.net = this.settle(this.bet, payout(this.bet, m));
     const s = this.profile.stats; s.crashBest = Math.max(s.crashBest || 0, m);
     if (m >= 20) this.profile.unlock('h_crash');
   }
@@ -74,7 +74,7 @@ class CrashScreen extends CasinoScreen {
     }
     if (this.state === 'flying') { if (K === 'space' || K === 'enter' || K === 'c') this.cashout(); return; }
     if (K === 'left') this.stepBet(-1); else if (K === 'right') this.stepBet(1);
-    else if (K === 'space' || K === 'enter') this.launch();
+    else if ((K === 'space' || K === 'enter') && !this.justFinished()) this.launch();
   }
   draw(cv) {
     const W = cv.w, H = cv.h;
@@ -107,7 +107,7 @@ class CrashScreen extends CasinoScreen {
     const big = `${m.toFixed(2)}×`;
     const col = crashed ? T.red : this.out ? T.green : flying ? mix(T.white, T.gold, Math.min(1, (m - 1) / 4)) : T.gray;
     cv.center(gy + 1, ` ${big} `, crashed ? [255, 255, 255] : [10, 10, 10], crashed ? T.red : col, true);
-    cv.center(gy + 2, crashed ? `CRASHED at ${this.crashAt.toFixed(2)}×` : this.out ? `Cashed out at ${this.out.toFixed(2)}×  +$${fmt(this.net)}` : flying ? `cash out now: $${fmt(Math.floor(this.bet * m))}` : 'place your bet and launch', crashed ? T.red : this.out ? T.green : T.gray, null, true);
+    cv.center(gy + 2, crashed ? `CRASHED at ${this.crashAt.toFixed(2)}×` : this.out ? `Cashed out at ${this.out.toFixed(2)}×  +$${fmt(this.net)}` : flying ? `cash out now: $${fmt(payout(this.bet, m))}` : 'place your bet and launch', crashed ? T.red : this.out ? T.green : T.gray, null, true);
     // recent crash points
     if (this.past.length) {
       let x = Math.round(W / 2 - this.past.length * 4);
@@ -118,7 +118,7 @@ class CrashScreen extends CasinoScreen {
     cv.text(ax, tH + 1, `BET $${fmt(this.bet)}`, T.gold, null, true);
     cv.text(ax + 14, tH + 1, `auto ${this.auto ? this.auto + '×' : 'off'} (↑↓)`, T.gray);
     let x = ax;
-    if (flying && !this.out) x += button(cv, x, tH + 2, 'Space', `Cash out $${fmt(Math.floor(this.bet * m))}`, T.green);
+    if (flying && !this.out) x += button(cv, x, tH + 2, 'Space', `Cash out $${fmt(payout(this.bet, m))}`, T.green);
     else if (flying) cv.text(x, tH + 2, 'waiting for the crash…', T.gray);
     else { x += button(cv, x, tH + 2, 'Space', 'Launch', T.gold); cv.text(x, tH + 2, '←→ bet', T.gray); }
     if (this.profile.stats.crashBest) cv.text(2, tH + 3, `Best cash-out ${this.profile.stats.crashBest.toFixed(2)}×`, T.dim);

@@ -248,6 +248,14 @@ class Engine {
   _pots() {
     const rem = this.seats.map((p, i) => (p && p.total > 0 ? { i, amt: p.total, folded: p.folded } : null)).filter(Boolean);
     const pots = [];
+    // The part of the biggest bet nobody matched goes straight back to its owner
+    // (kept apart so dead money from folded players is still a pot that was won).
+    let uncalled = null;
+    const byAmt = rem.slice().sort((a, b) => b.amt - a.amt);
+    if (byAmt.length && !byAmt[0].folded) {
+      const excess = byAmt[0].amt - (byAmt[1] ? byAmt[1].amt : 0);
+      if (excess > 0) { byAmt[0].amt -= excess; uncalled = { amount: excess, eligible: [byAmt[0].i], uncalled: true }; }
+    }
     while (rem.some(r => r.amt > 0)) {
       const live = rem.filter(r => r.amt > 0 && !r.folded);
       if (!live.length) { const rest = rem.reduce((a, r) => a + r.amt, 0); if (pots.length) pots[pots.length - 1].amount += rest; break; }
@@ -259,6 +267,7 @@ class Engine {
       if (last && last.eligible.length === eligible.length && last.eligible.every(e => eligible.includes(e))) last.amount += amount;
       else pots.push({ amount, eligible });
     }
+    if (uncalled) pots.push(uncalled);
     return pots;
   }
 
@@ -290,13 +299,13 @@ class Engine {
       const share = Math.floor(pot.amount / winners.length);
       let odd = pot.amount - share * winners.length;
       for (const w of winners) { const amt = share + (odd-- > 0 ? 1 : 0); winnings[w] = (winnings[w] || 0) + amt; this.seats[w].chips += amt; }
-      const uncalled = pot.eligible.length === 1 && showdown;
+      const uncalled = !!pot.uncalled;
       potResults.push({ amount: pot.amount, winners, uncalled, label: k === 0 ? 'Main pot' : `Side pot ${k}` });
     });
     for (const pr of potResults) {
       const names = pr.winners.map(w => this.seats[w].name).join(' & ');
       if (pr.uncalled) this._say(`${pr.amount} returned to ${names}`, 'info');
-      else if (showdown) this._say(`${names} wins ${pr.amount}${potResults.length > 1 ? ` (${pr.label})` : ''} with ${evals[pr.winners[0]].name}`, 'win');
+      else if (showdown) this._say(`${names} wins ${pr.amount}${potResults.filter(q => !q.uncalled).length > 1 ? ` (${pr.label})` : ''} with ${evals[pr.winners[0]].name}`, 'win');
       else this._say(`${names} wins ${pr.amount}`, 'win');
     }
     const realPots = potResults.filter(p => !p.uncalled);

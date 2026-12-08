@@ -3,7 +3,7 @@
 // the multiplier grows each floor. Cash out any time. Payback 97% at every floor and difficulty.
 const T = require('../ui/theme');
 const { mix, shade, addHot } = require('../ui/screen');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const FLOORS = 8, EDGE = 0.97, MAX_BET = 10000;
@@ -47,7 +47,7 @@ class TowerScreen extends CasinoScreen {
     this.picks.push(d);
     if (this.layout[this.floor].has(d)) {
       this.boom = { floor: this.floor, door: d };
-      this.state = 'over'; this.net = this.settle(this.bet, 0);
+      this.state = 'over'; this.finishedAt = Date.now(); this.net = this.settle(this.bet, 0);
       sound.play('allin');
       return;
     }
@@ -59,8 +59,8 @@ class TowerScreen extends CasinoScreen {
     if (this.state !== 'playing') return;
     if (!this.floor) return this.flash('Climb at least one floor first');
     const m = multiplier(this.level, this.floor);
-    this.state = 'over'; this.cashedAt = m;
-    this.net = this.settle(this.bet, Math.floor(this.bet * m));
+    this.state = 'over'; this.cashedAt = m; this.finishedAt = Date.now();
+    this.net = this.settle(this.bet, payout(this.bet, m));
   }
   // leaving mid-climb banks what you have (or forfeits nothing if you haven't climbed)
   finishNow() { if (this.state === 'playing' && this.floor) this.cashout(); }
@@ -82,7 +82,7 @@ class TowerScreen extends CasinoScreen {
     else if (K === 'up' || K === 'down') {
       const i = LEVELS.indexOf(L), n = LEVELS.length;
       this.level = LEVELS[(i + (K === 'up' ? 1 : n - 1)) % n]; this.cfg.towerLevel = this.level.id; sound.play('click');
-    } else if (K === 'space' || K === 'enter') this.start();
+    } else if ((K === 'space' || K === 'enter') && !this.justFinished()) this.start();
   }
   draw(cv) {
     const W = cv.w, H = cv.h, ph = 6, tH = H - ph, L = this.level;
@@ -94,6 +94,7 @@ class TowerScreen extends CasinoScreen {
     const tw = L.doors * dw + (L.doors - 1) * gap + 4;
     const tx = Math.round(W / 2 - tw / 2) - 6;
     const yTop = Math.max(1, Math.round(tH / 2 - (FLOORS * rowH) / 2));
+    const sx = tx + tw + 6, sy = Math.round(tH / 2) - 1; // status block to the right of the tower
     for (let f = 0; f < FLOORS; f++) {
       const y = yTop + (FLOORS - 1 - f) * rowH;
       const isCur = playing && f === this.floor;
@@ -115,17 +116,16 @@ class TowerScreen extends CasinoScreen {
         if (label) cv.center(y, label, fg, bg, true, x + dw / 2);
         if (isCur) addHot(x, y, dw, null, () => this.pick(d));
       }
-      if (isCur) cv.text(tx + tw, y, '◀ pick a door', T.gold, null, true);
+      if (isCur) cv.text(tx + tw, y, y >= sy && y <= sy + 2 ? '◀' : '◀ pick a door', T.gold, null, true); // don't run into the status text
     }
     cv.center(Math.max(0, yTop - 1) , `T O W E R  ·  ${L.name.toUpperCase()}`, this.ink(), null, true, tx + tw / 2);
     // status
-    const sx = tx + tw + 6, sy = Math.round(tH / 2) - 1;
     const sw = Math.max(0, W - sx - 2);
     const say = (dy, s, c, b) => { if (sw > 8) cv.text(sx, sy + dy, s.slice(0, sw), c, null, b); };
     if (playing) {
       const now = multiplier(L, this.floor), next = multiplier(L, this.floor + 1);
       say(0, `floor ${this.floor}/${FLOORS}`, T.white, true);
-      say(1, `now ${now.toFixed(2)}× = $${fmt(Math.floor(this.bet * now))}`, this.floor ? T.green : T.gray, true);
+      say(1, `now ${now.toFixed(2)}× = $${fmt(payout(this.bet, now))}`, this.floor ? T.green : T.gray, true);
       say(2, `next ${next.toFixed(2)}×`, T.gold);
     } else if (over && this.boom) { say(0, 'TRAP!', T.red, true); say(1, `lost $${fmt(this.bet)}`, T.red); }
     else if (over) { say(0, `Cashed out ${this.cashedAt.toFixed(2)}×`, T.green, true); say(1, `+$${fmt(this.net)}`, T.green, true); }
@@ -136,7 +136,7 @@ class TowerScreen extends CasinoScreen {
     cv.text(ax + 14, tH + 1, `${L.name} (↑↓)`, L.col);
     let x = ax;
     if (playing) {
-      x += button(cv, x, tH + 2, 'C', this.floor ? `Cash out $${fmt(Math.floor(this.bet * multiplier(L, this.floor)))}` : 'Cash out', T.green, this.floor > 0);
+      x += button(cv, x, tH + 2, 'C', this.floor ? `Cash out $${fmt(payout(this.bet, multiplier(L, this.floor)))}` : 'Cash out', T.green, this.floor > 0);
       cv.text(ax, tH + 3, '1-5 or ←→ Enter: open a door', T.gray);
     } else {
       x += button(cv, x, tH + 2, 'Space', 'Start climbing', T.gold);

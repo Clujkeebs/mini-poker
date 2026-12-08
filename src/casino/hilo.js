@@ -3,7 +3,7 @@
 const T = require('../ui/theme');
 const { mix, addHot } = require('../ui/screen');
 const { drawCard, SIZES } = require('../ui/cards');
-const { CasinoScreen, button, fmt } = require('./base');
+const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const EDGE = 0.98;
@@ -12,7 +12,7 @@ const drawRandom = () => ({ r: 2 + Math.floor(Math.random() * 13), s: Math.floor
 // probability the next card is higher-or-equal / lower-or-equal (infinite deck)
 const pHigh = c => (14 - rank(c)) / 13;
 const pLow = c => rank(c) / 13;
-const mult = p => Math.floor((EDGE / p) * 100) / 100;
+const mult = p => payout(100, EDGE / p) / 100;
 
 class HiLoScreen extends CasinoScreen {
   constructor(o) {
@@ -37,11 +37,11 @@ class HiLoScreen extends CasinoScreen {
     this.trail.push({ card: this.card, dir, ok });
     this.card = next; this.flipAt = Date.now();
     sound.play('card');
-    if (ok) { this.m = Math.floor(this.m * mult(p) * 100) / 100; sound.play('chip'); if (this.trail.length >= 8) this.profile.unlock('h_hilo'); }
+    if (ok) { this.m = payout(100, this.m * mult(p)) / 100; sound.play('chip'); if (this.trail.length >= 8) this.profile.unlock('h_hilo'); }
     else { this.net = this.settle(this.bet, 0); this.state = 'over'; this.finishedAt = Date.now(); }
   }
   skip() { if (this.state === 'playing' && this.skips > 0) { this.skips--; this.card = drawRandom(); this.flipAt = Date.now(); sound.play('card'); } }
-  cashout() { if (this.state === 'playing' && this.trail.length) { this.net = this.settle(this.bet, Math.floor(this.bet * this.m)); this.state = 'over'; this.finishedAt = Date.now(); } }
+  cashout() { if (this.state === 'playing' && this.trail.length) { this.net = this.settle(this.bet, payout(this.bet, this.m)); this.state = 'over'; this.finishedAt = Date.now(); } }
   finishNow() { this.cashout(); }
   key(k) {
     const K = k.length === 1 ? k.toLowerCase() : k;
@@ -75,7 +75,7 @@ class HiLoScreen extends CasinoScreen {
       cv.text(lx, cy + 1, '▲ HIGHER', T.green, null, true); cv.text(lx, cy + 2, ph2 < 1 ? `×${mult(ph2).toFixed(2)}  ${Math.round(ph2 * 100)}%` : 'sure thing', T.gray);
       cv.text(rx, cy + 1, '▼ LOWER', T.orange, null, true); cv.text(rx, cy + 2, pl < 1 ? `×${mult(pl).toFixed(2)}  ${Math.round(pl * 100)}%` : 'sure thing', T.gray);
       addHot(lx, cy + 1, 10, 'h'); addHot(rx, cy + 1, 9, 'l');
-      cv.center(cy + ch + 1, ` ×${this.m.toFixed(2)} · cash out $${fmt(Math.floor(this.bet * this.m))} `, [10, 10, 10], T.gold, true);
+      cv.center(cy + ch + 1, ` ×${this.m.toFixed(2)} · cash out $${fmt(payout(this.bet, this.m))} `, [10, 10, 10], T.gold, true);
     }
     // trail of previous cards
     const tr = this.trail.slice(-10);

@@ -69,7 +69,7 @@ class ScratchScreen extends CasinoScreen {
     }
     if (K === 'left') this.stepBet(-1);
     else if (K === 'right') this.stepBet(1);
-    else if (K === 'space' || K === 'enter') this.buy();
+    else if ((K === 'space' || K === 'enter') && !this.justFinished()) this.buy();
   }
   draw(cv) {
     const W = cv.w, H = cv.h, ph = 6, tH = H - ph, now = Date.now();

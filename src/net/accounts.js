@@ -26,7 +26,9 @@ class Accounts {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'accounts.json');
     this.dataDir = dataDir;
-    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.data = {}; }
+    // null prototype: usernames like "__proto__" or "constructor" are plain keys, not Object internals
+    this.data = Object.create(null);
+    try { Object.assign(this.data, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch {}
   }
   _save() {
     fs.mkdirSync(this.dataDir, { recursive: true });
@@ -45,14 +47,36 @@ class Accounts {
   }
   check(name, pin) {
     const a = this.data[slug(name)];
-    if (!a) return false;
-    const h = crypto.scryptSync(String(pin), a.salt, 32);
-    return crypto.timingSafeEqual(h, Buffer.from(a.hash, 'hex'));
+    if (!a || typeof a.salt !== 'string' || typeof a.hash !== 'string') return false;
+    const h = crypto.scryptSync(String(pin), a.salt, 32), want = Buffer.from(a.hash, 'hex');
+    return want.length === h.length && crypto.timingSafeEqual(h, want);
+  }
+  // Async versions for the server: scryptSync blocks the event loop (every room)
+  // for tens of ms per attempt, so a stream of PIN guesses would lag all tables.
+  verify(name, pin) {
+    const a = this.data[slug(name)];
+    if (!a || typeof a.salt !== 'string' || typeof a.hash !== 'string') return Promise.resolve(false);
+    return new Promise(res => crypto.scrypt(String(pin), a.salt, 32, (e, h) => {
+      const want = Buffer.from(a.hash, 'hex');
+      res(!e && want.length === h.length && crypto.timingSafeEqual(h, want));
+    }));
+  }
+  register(name, pin) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    return new Promise((res, rej) => crypto.scrypt(String(pin), salt, 32, (e, h) => {
+      if (e) return rej(e);
+      const id = slug(name);
+      if (this.exists(id)) return res(false); // taken while we were hashing
+      this.data[id] = { salt, hash: h.toString('hex'), display: String(name).slice(0, 14), created: Date.now() };
+      try { this._save(); } catch (err) { delete this.data[id]; return rej(err); }
+      res(true);
+    }));
   }
   // slow down PIN guessing: 6 wrong PINs locks an account for 10 minutes
   locked(name) { const f = this._fails && this._fails.get(slug(name)); return !!(f && f.n >= 6 && Date.now() - f.at < 10 * 60000); }
   fail(name) {
     this._fails = this._fails || new Map();
+    if (this._fails.size > 5000) for (const [k, f] of this._fails) if (Date.now() - f.at > 10 * 60000) this._fails.delete(k);
     const id = slug(name), f = this._fails.get(id);
     if (!f || Date.now() - f.at > 10 * 60000) this._fails.set(id, { n: 1, at: Date.now() });
     else { f.n++; f.at = Date.now(); }
@@ -63,7 +87,7 @@ class Accounts {
   homeId(name) { return `acct-${slug(name)}`; }
   // "Remember this computer": link an SSH public-key fingerprint to an account
   _keys() {
-    if (!this.keyFile) { this.keyFile = path.join(this.dataDir, 'account_keys.json'); try { this.keys = JSON.parse(fs.readFileSync(this.keyFile, 'utf8')); } catch { this.keys = {}; } }
+    if (!this.keyFile) { this.keyFile = path.join(this.dataDir, 'account_keys.json'); this.keys = Object.create(null); try { Object.assign(this.keys, JSON.parse(fs.readFileSync(this.keyFile, 'utf8'))); } catch {} }
     return this.keys;
   }
   byKey(keyId) { const k = keyId && this._keys()[keyId]; return k && this.exists(k) ? k : null; }

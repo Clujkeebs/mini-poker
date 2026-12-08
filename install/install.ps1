@@ -42,6 +42,7 @@ if (-not $Node) {
 $NodeDir = Split-Path $Node
 $Npm = Join-Path $NodeDir 'npm.cmd'
 if (-not (Test-Path $Npm)) { $Npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source }
+if (-not $Npm) { Write-Host "  Couldn't find npm next to Node.js. Install Node.js 18+ from nodejs.org and try again." -ForegroundColor Red; return }
 
 Write-Host '  - Installing the game...'
 $env:Path = "$NodeDir;$env:Path"
@@ -50,16 +51,52 @@ if ($LASTEXITCODE -ne 0) { & $Npm install --prefix $App --no-audit --no-fund --l
 if ($LASTEXITCODE -ne 0) { Write-Host "  Couldn't install the game. Check your internet connection." -ForegroundColor Red; return }
 [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() | Set-Content (Join-Path $Root '.last-update')
 
-# Launcher: starts instantly, updates quietly once a day
-$launcher = @"
+# Updater: like the Mac/Linux launcher, compare with the server's /version on every
+# launch and update right away. It finds node/npm at run time, so nothing user-specific
+# (paths with spaces or accents) has to be baked into the .cmd file.
+$updater = @'
+$ErrorActionPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$root = Join-Path $env:USERPROFILE '.mini-poker'
+$npm = Join-Path $root 'node\npm.cmd'
+if (-not (Test-Path $npm)) { $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source }
+if (-not $npm) { exit }
+$have = '0'
+try { $have = (Get-Content -Raw (Join-Path $root 'app\node_modules\mini-poker\package.json') | ConvertFrom-Json).version } catch {}
+$latest = ''
+try {
+  $c = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 'https://mini-poker.up.railway.app/version').Content
+  if ($c -is [byte[]]) { $c = [Text.Encoding]::UTF8.GetString($c) }
+  $latest = ([string]$c).Trim()
+} catch {}
+# only a real version number counts (a captive portal or error page returns HTML)
+if ($latest -notmatch '^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$' -or $latest -eq $have) { exit }
+# after a failed update, wait an hour before trying again
+$failFile = Join-Path $root '.update-failed'
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$failed = 0; try { $failed = [int64](Get-Content $failFile) } catch {}
+if ($now - $failed -lt 3600) { exit }
+Write-Host ''
+Write-Host "  Updating Mini Poker $have -> $latest..."
+$env:Path = (Split-Path $npm) + ';' + $env:Path
+& $npm install --prefix (Join-Path $root 'app') --no-audit --no-fund --loglevel=error "https://mini-poker.up.railway.app/mini-poker.tgz?v=$latest" *> $null
+if ($LASTEXITCODE -eq 0) { Remove-Item $failFile -ErrorAction SilentlyContinue; Write-Host '  Updated!' }
+else { Set-Content $failFile $now; Write-Host '  (update failed, starting the version you have)' }
+'@
+Set-Content -Encoding UTF8 (Join-Path $Root 'update.ps1') $updater
+
+# Launcher. No -WindowStyle Hidden here: run from a console window, that hides the
+# console itself, game and all.
+$launcher = @'
 @echo off
 setlocal
 set "ROOT=%USERPROFILE%\.mini-poker"
-set "NODE=$Node"
+set "NODE=%ROOT%\node\node.exe"
 if not exist "%NODE%" set "NODE=node"
-powershell -NoProfile -WindowStyle Hidden -Command "`$f='%ROOT%\.last-update'; `$n=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); `$l=0; if (Test-Path `$f) { `$l=[int64](Get-Content `$f) }; if (`$n - `$l -gt 86400) { Set-Content `$f `$n; Start-Process -WindowStyle Hidden -FilePath '$Npm' -ArgumentList 'install','--prefix','%ROOT%\app','--no-audit','--no-fund','--loglevel=silent','https://mini-poker.up.railway.app/mini-poker.tgz' }" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\update.ps1"
 "%NODE%" "%ROOT%\app\node_modules\mini-poker\bin\mini-poker.js" %*
-"@
+'@
 foreach ($name in 'mini-poker', 'minipoker', 'mini') { Set-Content -Encoding ASCII (Join-Path $Bin "$name.cmd") $launcher }
 
 # Add to the user's PATH (no admin needed)

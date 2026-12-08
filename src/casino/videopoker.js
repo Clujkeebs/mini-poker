@@ -78,7 +78,7 @@ class VideoPokerScreen extends CasinoScreen {
     this.hand = [0, 1, 2, 3, 4].map(() => this.deck.pop());
     this.hold = [false, false, false, false, false];
     this.revealAt = [0, 1, 2, 3, 4].map(i => Date.now() + 90 + i * 110 * this.speed);
-    this.revealAt.forEach((t, i) => setTimeout(() => sound.play('deal'), t - Date.now()));
+    this.revealAt.forEach(t => setTimeout(() => { if (this.live) sound.play('deal'); }, t - Date.now()));
     this.state = 'holding';
     this.win = null;
     this.coachHold = coachHold(this.hand);
@@ -86,7 +86,7 @@ class VideoPokerScreen extends CasinoScreen {
   drawCards() {
     const now = Date.now();
     let k = 0;
-    for (let i = 0; i < 5; i++) if (!this.hold[i]) { this.hand[i] = this.deck.pop(); this.revealAt[i] = now + 90 + (k++) * 120 * this.speed; setTimeout(() => sound.play('deal'), this.revealAt[i] - now); }
+    for (let i = 0; i < 5; i++) if (!this.hold[i]) { this.hand[i] = this.deck.pop(); this.revealAt[i] = now + 90 + (k++) * 120 * this.speed; setTimeout(() => { if (this.live) sound.play('deal'); }, this.revealAt[i] - now); }
     this.state = 'drawing';
     this.settleAt = now + 200 + k * 120 * this.speed;
   }

@@ -16,7 +16,9 @@ class Tracker {
       this.inHand = me.inHand;
       this.counted = false;
       this.start = me.chips + me.bet;
-      this.lastAgg = -1;
+      // a rebuy between hands is not a comeback: start tracking the low point afresh
+      if (this.endStack != null && this.start > this.endStack) this.lowBB = Infinity;
+      this.lastAgg = -1; this._seen = null; this._aggKey = null;
       this.hole = me.hole && me.hole[0] ? me.hole : null;
       this.others = v.seats.map((s, i) => (s && s.inHand && i !== you ? i : -1)).filter(i => i >= 0);
       if (this.hole && this.hole[0].r === 14 && this.hole[1].r === 14) p.unlock('aces');
@@ -33,13 +35,14 @@ class Tracker {
     if (v.bb) {
       const bbs = (me.chips + me.bet) / v.bb;
       if (me.inHand || me.chips > 0) this.lowBB = Math.min(this.lowBB, bbs);
-      if (this.lowBB < 10 && bbs >= 50) p.unlock('comeback');
+      if (this.lowBB < 10 && bbs >= 50 && me.inHand && (v.status !== 'hand_done' || !this.counted)) p.unlock('comeback');
     }
     if (v.status === 'hand_done' && !this.counted && this.inHand && v.result) this._finishHand(v, me);
   }
   _finishHand(v, me) {
     this.counted = true;
     this._seen = null;
+    this.endStack = me.chips;
     const p = this.p, s = p.stats, r = v.result, you = v.you;
     s.hands++; p.addXp(1); p.event('pokerHand');
     if (this.online) { s.onlineHands++; p.unlock('online'); }
