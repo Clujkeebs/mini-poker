@@ -17,6 +17,8 @@ class Table {
     this.handsPlayed = 0;
     this.level = 0;
     this.engine = new Engine({ smallBlind: this.opts.smallBlind, bigBlind: this.opts.bigBlind });
+    // online tables must never show anyone else's folded cards; solo tables can (bots don't mind)
+    this.engine.revealFolded = this.opts.revealFolded !== false;
     this.players = new Map(); // id -> { id, name, seat, isBot, style, send(view) }
     this.timers = new Set();
     this.running = false;

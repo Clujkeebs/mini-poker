@@ -59,7 +59,7 @@ const TUTORIALS = {
   crash: { name: 'Crash', pages: [
     { title: 'The goal', body: ['A multiplier climbs from 1.00× and can CRASH at any moment.', 'Cash out before it crashes to win your bet × the multiplier.', 'If it crashes first, you lose your bet.'] },
     { title: 'Controls', body: ['› ←→ set your bet · Space launch', '› Space / C / click cash out while it climbs', '› Already cashed out? Space skips straight to the crash', '› ↑↓ auto cash-out · A autoplay (relaunches each round with that target)'], tip: 'Set an auto cash-out before you launch so you never freeze up.' },
-    { title: 'The odds', body: ['About 3% of rounds crash instantly at 1.00×. Every flight tops out at 100×.', 'Low targets win often but pay little. High targets rarely hit.', 'Pausing does not stop the flight: the round keeps running in real time.'] },
+    { title: 'The odds', body: ['About 6% of rounds crash instantly at 1.00×. Every flight tops out at 100×. Max bet $2,500.', 'Low targets win often but pay little. High targets rarely hit.', 'Pausing does not stop the flight: the round keeps running in real time.'] },
   ] },
   plinko: { name: 'Plinko', pages: [
     { title: 'The goal', body: ['Drop a ball through rows of pegs. It bounces left or right on every row and lands in a slot.', 'Your bet is multiplied by the slot it lands in.'] },

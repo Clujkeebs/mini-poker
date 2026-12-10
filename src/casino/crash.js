@@ -1,13 +1,14 @@
 'use strict';
 // Crash: a multiplier climbs from 1.00× until it crashes at a random point. Cash out before it does.
-// Crash point: P(crash ≥ x) = EDGE / x (capped at MAX×), so every cash-out target pays back ~97%.
+// Crash point: P(crash ≥ x) = EDGE / x (capped at MAX×), so every cash-out target pays back ~94%.
 const T = require('../ui/theme');
 const { mix, addHot } = require('../ui/screen');
 const { CasinoScreen, button, fmt, payout } = require('./base');
 const sound = require('../sound');
 
 const RATE = 0.00014; // multiplier = e^(RATE·ms): 2× ≈ 5s, 10× ≈ 16s, 100× ≈ 33s
-const EDGE = 0.97, MAX = 100, MAX_BET = 10000;
+// tuned down in 2.12: it paid out too easily (was 97% payback, $10k max bet)
+const EDGE = 0.94, MAX = 100, MAX_BET = 2500;
 const AUTOS = [0, 1.2, 1.5, 2, 3, 5, 10, 25, 50];
 function rollCrash(r = Math.random()) { return Math.min(MAX, Math.max(1, Math.floor((EDGE / (1 - r)) * 100) / 100)); }
 const multAt = ms => Math.floor(Math.exp(RATE * Math.max(0, ms)) * 100) / 100;
@@ -26,8 +27,8 @@ class CrashScreen extends CasinoScreen {
   helpLines() {
     return ['Crash: the multiplier climbs from 1.00× and can crash at any moment.',
       'Cash out before it crashes to win your bet × the multiplier.',
-      'If it crashes first, you lose the bet. 3% of rounds crash instantly at 1.00×.',
-      `Flights top out at ${MAX}×. Max bet $${MAX_BET.toLocaleString()}. Payback 97%.`, '',
+      `If it crashes first, you lose the bet. ${Math.round((1 - EDGE) * 100)}% of rounds crash instantly at 1.00×.`,
+      `Flights top out at ${MAX}×. Max bet $${MAX_BET.toLocaleString()}. Payback ${Math.round(EDGE * 100)}%.`, '',
       '←→ bet · ↑↓ auto cash-out · Space launch · Space / C cash out',
       'After cashing out, Space skips ahead to the crash.',
       'A: autoplay. Relaunches with the same bet each round (needs an auto cash-out).'];
@@ -38,6 +39,7 @@ class CrashScreen extends CasinoScreen {
     const s = this.profile.stats; s.crashStreak = s.crashStreak || 0;
     sound.play('rocket', { gain: 0.8 });
   }
+  get tableMax() { return MAX_BET; }
   maxBet() { return Math.min(MAX_BET, this.profile.bankroll); }
   cur() { return Math.min(this.crashAt, multAt(Date.now() - this.t0)); }
   cashout(at) {

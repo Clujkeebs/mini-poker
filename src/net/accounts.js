@@ -81,6 +81,15 @@ class Accounts {
     if (!f || Date.now() - f.at > 10 * 60000) this._fails.set(id, { n: 1, at: Date.now() });
     else { f.n++; f.at = Date.now(); }
   }
+  // per-connection limit too, so one person can't spread guesses over many accounts:
+  // 15 wrong PINs from one IP address blocks it for an hour
+  ipLocked(ip) { const f = this._ipFails && this._ipFails.get(ip); return !!(f && f.n >= 15 && Date.now() - f.at < 60 * 60000); }
+  ipFail(ip) {
+    this._ipFails = this._ipFails || new Map();
+    if (this._ipFails.size > 5000) for (const [k, f] of this._ipFails) if (Date.now() - f.at > 60 * 60000) this._ipFails.delete(k);
+    const f = this._ipFails.get(ip);
+    if (!f || Date.now() - f.at > 60 * 60000) this._ipFails.set(ip, { n: 1, at: Date.now() }); else { f.n++; f.at = Date.now(); }
+  }
   clearFails(name) { if (this._fails) this._fails.delete(slug(name)); }
   display(name) { const a = this.data[slug(name)]; return a ? a.display : String(name); }
   // where this account's settings and bankroll live

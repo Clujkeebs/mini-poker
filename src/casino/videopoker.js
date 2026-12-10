@@ -114,7 +114,7 @@ class VideoPokerScreen extends CasinoScreen {
       if (K === 'left') { this.credits = Math.max(1, this.credits - 1); sound.play('click'); }
       else if (K === 'right') { this.credits = Math.min(5, this.credits + 1); sound.play('click'); }
       else if (K === 'up' || K === 'down') {
-        const units = [1, 5, 25, 100, 500, 1000, 5000];
+        const units = [1, 5, 25, 100, 500, 1000, 5000].filter(u => u * 5 <= this.tableMax);
         let i = units.indexOf(this.unit); i = Math.max(0, Math.min(units.length - 1, i + (K === 'up' ? 1 : -1)));
         this.unit = units[i]; sound.play('chip');
       } else if (K === 'space' || K === 'enter' || K === 'd') this.deal();

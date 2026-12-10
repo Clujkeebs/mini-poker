@@ -45,7 +45,8 @@ class BlackjackScreen {
     this.tick = setInterval(() => this.update(), 60);
   }
   sideAmount() { return Math.max(5, Math.round(this.bet / 5 / 5) * 5); }
-  maxBet() { return Math.min(500000, this.profile.bankroll); }
+  // house limit per hand (doubles and splits can go past it)
+  maxBet() { return Math.min(10000, this.profile.bankroll); }
   stepBet(d) {
     let i = BET_STEPS.findIndex(s => s >= this.bet);
     if (i < 0) i = BET_STEPS.length - 1;

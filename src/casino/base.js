@@ -7,6 +7,8 @@ const { button, fmt } = require('../ui/table');
 const sound = require('../sound');
 const tutorial = require('../ui/tutorial');
 
+// House limit: the most you can have riding on one round in any casino game.
+const TABLE_MAX = 10000;
 const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
 // bet × multiplier, rounded down to whole chips. The epsilon stops float error from shaving a chip
@@ -47,7 +49,8 @@ class CasinoScreen {
   // '?' and "How to play" open the step-by-step tutorial for this game.
   get showHelp() { return false; }
   set showHelp(v) { if (v) tutorial.open(this.tutorialId); }
-  maxBet() { return Math.min(100000, this.profile.bankroll); }
+  get tableMax() { return TABLE_MAX; }
+  maxBet() { return Math.min(this.tableMax, this.profile.bankroll); }
   stepBet(d) {
     let i = BET_STEPS.findIndex(s => s >= this.bet);
     if (i < 0) i = BET_STEPS.length - 1;
@@ -62,9 +65,16 @@ class CasinoScreen {
     const real = Date.now; let t = real();
     try { Date.now = () => (t += 5000); for (let i = 0; i < 400; i++) this.update(); } finally { Date.now = real; }
   }
-  take(n) { if (!this.live || n > this.profile.bankroll) return false; this.profile.bankroll -= n; this.profile.inPlay += n; this.profile.save(); return true; }
+  take(n) {
+    if (!this.live || n > this.profile.bankroll) return false;
+    // everything staked since the last settle counts toward the table max
+    if ((this.roundStake || 0) + n > this.tableMax) { this.overMax = Date.now(); return false; }
+    this.roundStake = (this.roundStake || 0) + n;
+    this.profile.bankroll -= n; this.profile.inPlay += n; this.profile.save(); return true;
+  }
   // Settle a round: staked chips leave inPlay, payout returns to the bankroll.
   settle(staked, paid) {
+    this.roundStake = Math.max(0, (this.roundStake || 0) - staked);
     const p = this.profile, s = p.stats;
     p.inPlay = Math.max(0, p.inPlay - staked);
     p.bankroll += paid;
@@ -93,7 +103,9 @@ class CasinoScreen {
   // True right after a round ends: the key that ended it (Enter on a mine, Space a moment too late to
   // cash out) must not also start the next round and take another bet.
   justFinished(ms = 700) { return !!this.finishedAt && Date.now() - this.finishedAt < ms; }
-  flash(msg) { this.message = { msg, at: Date.now() }; if (/^Not enough|^Autoplay stopped/.test(msg)) sound.play('error'); }
+  flash(msg) {
+    if (/^Not enough chips/.test(msg) && this.overMax && Date.now() - this.overMax < 50) msg = `Table max is $${fmt(this.tableMax)} per round`;
+    this.message = { msg, at: Date.now() }; if (/^Not enough|^Autoplay stopped/.test(msg)) sound.play('error'); }
   leave() {
     // A round whose result is already decided (ball rolling, dice in the air) is settled first,
     // so walking away can't be used to take back a losing bet.
@@ -197,4 +209,4 @@ class CasinoScreen {
   }
 }
 
-module.exports = { trackGame, CasinoScreen, chipStack, BET_STEPS, button, fmt, payout };
+module.exports = { trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, button, fmt, payout };

@@ -145,11 +145,27 @@ test('stats tracker survives 2000 hands of showdowns (no crash on any hand type)
   assert(fake.stats.hands > 200, 'counted ' + fake.stats.hands);
 });
 
+test('online: folded cards stay hidden from other players', () => {
+  const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+  for (const id of ['a', 'b', 'c']) e.addPlayer({ id, name: id, chips: 1000 });
+  e.startHand();
+  const folder = e.toAct;
+  e.act(folder, { type: 'fold' });
+  const other = [0, 1, 2].find(i => i !== folder && e.seats[i]);
+  e.revealFolded = false; // what server tables use
+  assert.deepStrictEqual(e.viewFor(other).seats[folder].hole, [null, null], 'online: hidden');
+  assert(e.viewFor(folder).seats[folder].hole.every(Boolean), 'you still see your own folded cards');
+  e.revealFolded = true; // solo tables
+  assert(e.viewFor(other).seats[folder].hole.every(Boolean));
+  const { Table } = require('../src/game/table');
+  assert.strictEqual(new Table({ revealFolded: false }).engine.revealFolded, false);
+});
+
 test('casino games pay back what they claim', () => {
   const { rollCrash } = require('../src/casino/crash');
   let ret = 0; const N = 400000;
   for (let i = 0; i < N; i++) if (rollCrash() >= 2) ret += 2;
-  assert(ret / N > 0.95 && ret / N < 0.99, 'crash 2x payback ' + ret / N);
+  assert(ret / N > 0.92 && ret / N < 0.96, 'crash 2x payback ' + ret / N);
   for (let i = 0; i < 10000; i++) assert(rollCrash() <= 100);
   const wheel = require('../src/casino/wheel');
   for (const sp of wheel.SPOTS) if (sp.mult) assert(Math.abs(wheel.rtp(sp.id) - 0.96) < 0.001, sp.id);

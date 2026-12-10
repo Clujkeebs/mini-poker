@@ -329,7 +329,7 @@ class Engine {
     const showdownReveal = this.revealAll;
     const seats = this.seats.map((p, i) => {
       if (!p) return null;
-      const reveal = i === viewerSeat || (showdownReveal && p.inHand && !p.folded) || p.shown || (p.inHand && p.folded && !p.leaving);
+      const reveal = i === viewerSeat || (showdownReveal && p.inHand && !p.folded) || p.shown || (this.revealFolded && p.inHand && p.folded && !p.leaving);
       return {
         name: p.name, chips: p.chips, bet: p.bet, isBot: p.isBot, avatar: p.avatar,
         folded: p.folded, allIn: p.allIn, inHand: p.inHand, sittingOut: p.sittingOut, disconnected: !!p.disconnected,

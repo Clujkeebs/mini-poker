@@ -13,7 +13,8 @@ const PROTOCOL = 1;
 function makeCode(rooms) {
   for (;;) {
     let c = '';
-    for (let i = 0; i < 4; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
+    // 6 characters ≈ 890 million codes: private tables can't be found by guessing
+    for (let i = 0; i < 6; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
     if (!rooms.has(c)) return c;
   }
 }
@@ -33,6 +34,27 @@ function roomCode(c) { return String(c).toUpperCase().replace(/[^A-Z0-9]/g, '').
 
 // settings come straight from the client: anything that isn't a finite number falls back
 function num(v, dflt) { const n = Math.floor(Number(v)); return Number.isFinite(n) ? n : dflt; }
+
+// The player's address. Behind Railway's proxy the socket is the proxy, so use the
+// header it sets (X-Real-IP, else the last X-Forwarded-For hop, which the proxy appends).
+function clientIp(req) {
+  const h = req.headers || {};
+  if (h['x-real-ip']) return String(h['x-real-ip']).trim().slice(0, 64);
+  if (h['x-forwarded-for']) return String(h['x-forwarded-for']).split(',').pop().trim().slice(0, 64);
+  return (req.socket && req.socket.remoteAddress) || '?';
+}
+
+// Counts strikes per key in a sliding window (wrong room codes, new leaderboard ids…).
+class Limiter {
+  constructor(max, windowMs) { this.max = max; this.win = windowMs; this.m = new Map(); }
+  _get(k) { const e = this.m.get(k); if (!e || Date.now() - e.at > this.win) return null; return e; }
+  blocked(k) { const e = this._get(k); return !!(e && e.n >= this.max); }
+  hit(k) {
+    if (this.m.size > 20000) for (const [key, e] of this.m) if (Date.now() - e.at > this.win) this.m.delete(key);
+    const e = this._get(k);
+    if (e) e.n++; else this.m.set(k, { n: 1, at: Date.now() });
+  }
+}
 
 let packed = null;
 function packGame() {
@@ -64,12 +86,32 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       res.end(JSON.stringify(board.top(50, me)));
       return;
     }
+    if (url === '/gifts' && req.method === 'GET') {
+      const id = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+      res.end(JSON.stringify(id ? board.giftsFor(id) : []));
+      return;
+    }
+    // Admin: send chips to a player. Disabled unless ADMIN_TOKEN is set on the server.
+    if (url === '/admin/gift' && req.method === 'POST') {
+      const want = process.env.ADMIN_TOKEN || '', got = String(req.headers['x-admin-token'] || '');
+      const ok = want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+      if (!ok) { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"ok":false,"error":"forbidden"}'); return; }
+      let body = '';
+      req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
+      req.on('end', () => {
+        let r; try { const b = JSON.parse(body); r = board.addGift(b.to, b.amount, b.note); } catch { r = { ok: false, error: 'bad json' }; }
+        log('admin gift', JSON.stringify(r));
+        res.writeHead(r.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(r));
+      });
+      return;
+    }
     if (url === '/score' && req.method === 'POST') {
       let body = '';
       req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); });
       req.on('end', () => {
         let ok = false;
-        try { ok = board.submit(JSON.parse(body), req.socket.remoteAddress); } catch {}
+        try { ok = board.submit(JSON.parse(body), clientIp(req)); } catch {}
         res.writeHead(ok ? 200 : 429, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok }));
       });
@@ -150,7 +192,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     const table = new Table({
       smallBlind: sb, bigBlind: sb * 2,
       startingChips: Math.max(sb * 20, Math.min(1e6, num(settings.startingChips, 2000))),
-      actionTimeout: 30000, nextHandDelay: 4500, autoRefillBots: false,
+      actionTimeout: 30000, nextHandDelay: 4500, autoRefillBots: false, revealFolded: false,
     });
     const room = { code, table, started: false, hostId: null, sockets: new Map(), tokens: new Map(), dropTimers: new Map(), emptySince: null };
     rooms.set(code, room);
@@ -185,7 +227,24 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     return room;
   }
 
+  const badCodes = new Limiter(12, 10 * 60000); // wrong room codes per IP per 10 minutes
+  const conns = new Map(); // open sockets per IP
   wss.on('connection', (ws, req) => {
+    const ip = clientIp(req);
+    if ((conns.get(ip) || 0) >= 24) { try { ws.close(1013, 'too many connections'); } catch {} return; }
+    conns.set(ip, (conns.get(ip) || 0) + 1);
+    ws.on('close', () => { const n = (conns.get(ip) || 1) - 1; if (n > 0) conns.set(ip, n); else conns.delete(ip); });
+    // flood control: a token bucket of 30 messages, refilled at 15/s; chat at most every 0.6s
+    let tokens = 30, lastFill = Date.now(), lastChat = 0;
+    const allow = () => { const now = Date.now(); tokens = Math.min(30, tokens + (now - lastFill) * 0.015); lastFill = now; if (tokens < 1) return false; tokens--; return true; };
+    const chatOk = () => { const now = Date.now(); if (now - lastChat < 600) return false; lastChat = now; return true; };
+    // a wrong code costs a strike; too many and that address can't look up private codes for a while
+    const lookup = code => {
+      if (badCodes.blocked(ip)) return { blocked: true };
+      const r = rooms.get(code);
+      if (!r) badCodes.hit(ip);
+      return { r };
+    };
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     // without a listener, a bad frame or an oversized message (> maxPayload) is
@@ -198,6 +257,8 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m.t !== 'string') return;
+      if (!allow()) return;
+      if (m.t === 'chat' && !chatOk()) return;
       // one client's bad message must never crash the server for everybody
       try { onMessage(m); } catch (e) { log('message error:', e && e.stack || e); }
     });
@@ -206,8 +267,9 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       if (m.t === 'hello' && m.game === 'bj') {
         if (room) return;
         const want = m.room ? roomCode(m.room) : null;
-        let r = want ? rooms.get(want) : null;
-        if (want === BJ_PUBLIC && !r) r = bjRoom(BJ_PUBLIC);
+        let r = null;
+        if (want === BJ_PUBLIC) r = rooms.get(BJ_PUBLIC) || bjRoom(BJ_PUBLIC);
+        else if (want) { const q = lookup(want); if (q.blocked) return err('Too many wrong table codes. Wait a few minutes and try again.'); r = q.r; }
         if (want && !r) return err(`Table ${want} not found`);
         if (r && r.kind !== 'bj') return err(`${want} is a poker table, not blackjack`);
         if (!r) r = bjRoom(makeCode(rooms));
@@ -241,7 +303,9 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         if (m.room && roomCode(m.room) === PUBLIC) r = publicRoom();
         else if (m.room) {
           const want = roomCode(m.room);
-          r = rooms.get(want);
+          const q = lookup(want);
+          if (q.blocked) return err('Too many wrong room codes. Wait a few minutes and try again.');
+          r = q.r;
           if (!r) return err(`Room ${want} not found`);
           if (r.kind === 'bj') return err(`${want} is a blackjack table, not poker`);
         } else r = createRoom(m.settings);

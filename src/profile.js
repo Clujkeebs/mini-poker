@@ -209,8 +209,7 @@ class Profile {
     return prize;
   }
   // Chips granted from outside the game (gifts.json): applied once each, by id.
-  claimGifts() {
-    const list = readJSON(GIFTS);
+  claimGifts(list = readJSON(GIFTS)) {
     if (!Array.isArray(list)) return 0;
     let total = 0;
     for (const g of list) {
@@ -230,6 +229,16 @@ class Profile {
     if (disk && disk.resetId && disk.resetId !== this.resetId) { this._load(disk); return; }
     this._write();
     this.claimGifts();
+    this.checkNear();
+  }
+  // one heads-up per achievement when you're 90% of the way there
+  checkNear() {
+    const c = this.closestAchievement();
+    if (!c || c.f < 0.9 || c.f >= 1) return;
+    const seen = this.stats.nearSeen = this.stats.nearSeen || [];
+    if (seen.includes(c.a.id)) return;
+    seen.push(c.a.id);
+    for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
     writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, savedAt: Date.now() });
@@ -331,6 +340,38 @@ class Profile {
   refillReady() { return this.lastRefill !== new Date().toLocaleDateString('en-CA'); }
   msToMidnight() { const n = new Date(); const m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return m - n; }
   unlockedCount() { return Object.keys(this.achievements).length; }
+  // How far along a countable achievement is: [current, goal], or null for one-off feats.
+  progressOf(id) {
+    const s = this.stats, bank = this.bankroll + this.inPlay;
+    const P = {
+      hands_100: [s.hands, 100], hands_1000: [s.hands, 1000], hands_5000: [s.hands, 5000], hands_10000: [s.hands, 10000],
+      sng_5: [s.sngWins, 5],
+      bank_50k: [bank, 5e4], bank_250k: [bank, 2.5e5], bank_1m: [bank, 1e6], bank_10m: [bank, 1e7],
+      casino_500: [s.casinoRounds, 500], casino_5000: [s.casinoRounds, 5000],
+      casino_25k: [s.casinoBiggest, 25000], casino_250k: [s.casinoBiggest, 250000],
+      casino_tour: [Object.keys(s.gamesPlayed || {}).length, 18],
+      bj_whale: [s.bjBiggestWin, 10000],
+      crash_50: [Math.floor(s.crashBest || 0), 50], crash_streak: [s.crashStreak, 10],
+      level_10: [this.level, 10], level_25: [this.level, 25], level_45: [this.level, 45],
+      streak_7: [this.streak, 7], streak_30: [this.streak, 30],
+      dailies_25: [s.dailiesDone, 25],
+      ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60],
+    }[id];
+    if (!P) return null;
+    return [Math.max(0, Math.min(P[1], Math.floor(Number(P[0]) || 0))), P[1]];
+  }
+  // the locked (non-hidden) achievement you're closest to finishing
+  closestAchievement() {
+    let best = null;
+    for (const a of ACHIEVEMENTS) {
+      if (a.hidden || this.achievements[a.id]) continue;
+      const p = this.progressOf(a.id);
+      if (!p || !p[0]) continue;
+      const f = p[0] / p[1];
+      if (!best || f > best.f) best = { a, p, f };
+    }
+    return best;
+  }
   reset() {
     this.resetId = require('crypto').randomBytes(6).toString('hex');
     this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.lastRefill = null; this.lastSpin = null;

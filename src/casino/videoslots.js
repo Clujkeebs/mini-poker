@@ -128,6 +128,7 @@ class VideoSlotScreen extends CasinoScreen {
     if (this.state !== 'idle' || this.freeLeft) return;
     if (K === 'left' || K === 'right') {
       let i = BETS.indexOf(this.lineBet); i = clamp(i + (K === 'left' ? -1 : 1), 0, BETS.length - 1);
+      while (i > 0 && BETS[i] * (this.total / this.lineBet) > this.tableMax) i--;
       this.lineBet = BETS[i]; sound.play('chip', { gain: 0.5 });
     } else if (K === 'space' || K === 'enter' || K === 's') this.spin();
   }

@@ -5,10 +5,14 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const CATS = ['bankroll', 'level', 'biggestPot', 'sngWins', 'casinoBig', 'slotBiggest'];
+const CATS = ['bankroll', 'net', 'level', 'biggestPot', 'sngWins', 'casinoBig', 'slotBiggest'];
 // names are shown in everyone's terminal: plain characters only (no escape codes)
 const cleanName = v => String(v || '').replace(/[^\w .'\-]/g, '').trim().slice(0, 14) || 'Player';
-const PUBLIC = ({ name, bankroll, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src }) => ({ name, bankroll, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src });
+const cleanNote = v => String(v || 'From the house').replace(/[^\w .,'!?$&()+\-]/g, '').trim().slice(0, 60) || 'From the house';
+const PUBLIC = ({ name, bankroll, net, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src }) => ({ name, bankroll, net: net || 0, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src });
+// lifetime winnings across poker, blackjack and every casino game (can be negative)
+const netOf = s => Object.keys(s || {}).reduce((a, k) => a + (/Net$/.test(k) || k === 'netWon' ? Number(s[k]) || 0 : 0), 0);
+const NEW_IDS_PER_IP = 6; // fresh leaderboard entries one address may create per day
 
 class Leaderboard {
   constructor() {
@@ -20,6 +24,11 @@ class Leaderboard {
     this.scores = Object.create(null);
     try { Object.assign(this.scores, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch {}
     this.last = new Map();
+    this.newIds = new Map(); // ip -> { n, at }
+    // chips sent by the house to a player (claimed by their game, once each, by gift id)
+    this.giftFile = path.join(this.dir, 'gifts.json');
+    this.gifts = Object.create(null);
+    try { Object.assign(this.gifts, JSON.parse(fs.readFileSync(this.giftFile, 'utf8'))); } catch {}
     this.cache = null;
   }
   save() {
@@ -31,17 +40,52 @@ class Leaderboard {
     if (id.length < 8 || id.startsWith('ssh-')) return false;
     const now = Date.now();
     if (now - (this.last.get(id) || 0) < 10000) return false; // rate limit per player
+    const prev = this.scores[id];
     if (this.last.size > 10000) for (const [k, t] of this.last) if (now - t >= 10000) this.last.delete(k);
     this.last.set(id, now);
     const n = v => Math.max(0, Math.min(1e12, Math.floor(Number(v) || 0)));
+    const signed = v => Math.max(-1e12, Math.min(1e12, Math.floor(Number(v) || 0)));
+    const { levelFor } = require('../profile');
+    // sanity checks: values a real game can't produce are rejected outright, and
+    // the level is worked out here from XP instead of trusting the number sent
+    const xp = n(body.xp), bankroll = n(body.bankroll);
+    if (n(body.biggestPot) > 1e11 || n(body.casinoBig) > 1e11 || bankroll > 1e11) return false;
+    // a bankroll can't jump from nothing to a fortune between two saves a few seconds apart
+    if (prev && bankroll > Math.max(prev.bankroll * 60, prev.bankroll + 5e6) && now - prev.at < 60000) return false;
+    if (!prev) { // limit how many brand-new players one address can invent
+      const e = this.newIds.get(ip);
+      if (e && now - e.at < 864e5 && e.n >= NEW_IDS_PER_IP) return false;
+      if (this.newIds.size > 20000) this.newIds.clear();
+      if (!e || now - e.at >= 864e5) this.newIds.set(ip, { n: 1, at: now }); else e.n++;
+    }
     this.scores[id] = {
       name: cleanName(body.name),
-      bankroll: n(body.bankroll), level: Math.min(999, n(body.level)), xp: n(body.xp), biggestPot: n(body.biggestPot),
+      bankroll, net: signed(body.net), level: Math.min(999, levelFor(xp)), xp, biggestPot: n(body.biggestPot),
       sngWins: n(body.sngWins), slotBiggest: n(body.slotBiggest), casinoBig: Math.max(n(body.casinoBig), n(body.slotBiggest)), hands: n(body.hands), at: now, src: 'install', id,
     };
     this.cache = null;
     if (!this._saveTimer) this._saveTimer = setTimeout(() => { this._saveTimer = null; this.save(); }, 2000);
     return true;
+  }
+  giftsFor(id) { return (this.gifts[id] || []).slice(-50); }
+  // Send chips to a player, found by leaderboard id or exact display name.
+  addGift(target, amount, note) {
+    amount = Math.floor(Number(amount) || 0);
+    if (!(amount > 0 && amount <= 1e6)) return { ok: false, error: 'amount must be 1 to 1,000,000' };
+    const want = String(target || '').trim().toLowerCase();
+    const rows = this.all().filter(r => r.id === target || r.name.toLowerCase() === want);
+    if (rows.length !== 1) return { ok: false, error: rows.length ? `${rows.length} players are called that: use their id` : 'no such player', matches: rows.map(r => ({ id: r.id, name: r.name, bankroll: r.bankroll })) };
+    const r = rows[0], gift = { id: 'srv-' + Date.now().toString(36) + require('crypto').randomBytes(3).toString('hex'), amount, note: cleanNote(note) };
+    if (r.src === 'ssh') { // SSH players' games read gifts.json from their own save folder
+      const f = path.join(this.dir, 'players', r.id.replace(/^ssh-/, ''), '.mini-poker', 'gifts.json');
+      let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+      if (!Array.isArray(list)) list = [];
+      list.push(gift); fs.writeFileSync(f, JSON.stringify(list, null, 2));
+    } else {
+      (this.gifts[r.id] = this.gifts[r.id] || []).push(gift);
+      try { fs.mkdirSync(this.dir, { recursive: true }); const t = this.giftFile + '.tmp'; fs.writeFileSync(t, JSON.stringify(this.gifts)); fs.renameSync(t, this.giftFile); } catch (e) { return { ok: false, error: 'could not save' }; }
+    }
+    return { ok: true, name: r.name, id: r.id, amount, gift: gift.id };
   }
   // SSH players' saves on this server
   sshRows() {
@@ -56,7 +100,7 @@ class Leaderboard {
         try { name = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'settings.json'), 'utf8')).name || name; } catch {}
         name = cleanName(name);
         const s = p.stats || {};
-        rows.push({ id: 'ssh-' + id, name, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), src: 'ssh' });
+        rows.push({ id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), src: 'ssh' });
       } catch {}
     }
     return rows;
@@ -65,7 +109,7 @@ class Leaderboard {
     if (this.cache && Date.now() - this.cache.at < 5000) return this.cache.rows;
     const rows = [...Object.values(this.scores), ...this.sshRows()];
     const sorted = {};
-    for (const c of CATS) sorted[c] = rows.filter(r => r[c] > 0 || c === 'bankroll').sort((a, b) => b[c] - a[c] || (b.xp || 0) - (a.xp || 0));
+    for (const c of CATS) sorted[c] = rows.filter(r => r[c] > 0 || c === 'bankroll' || (c === 'net' && (r.hands || r.net))).sort((a, b) => (b[c] || 0) - (a[c] || 0) || (b.xp || 0) - (a.xp || 0));
     this.cache = { at: Date.now(), rows, sorted };
     return rows;
   }
@@ -81,4 +125,4 @@ class Leaderboard {
   }
 }
 
-module.exports = { Leaderboard, CATS };
+module.exports = { Leaderboard, CATS, netOf };

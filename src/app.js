@@ -400,15 +400,24 @@ class StatsScreen {
       });
     } else {
       const visible = h - 5;
-      const list = ACHIEVEMENTS.map(a => ({ ...a, at: profile.achievements[a.id] }));
-      list.sort((a, b) => (b.at ? 1 : 0) - (a.at ? 1 : 0));
+      // unlocked first, then the ones you're closest to, then the rest
+      const list = ACHIEVEMENTS.map(a => { const p = profile.progressOf(a.id); return { ...a, at: profile.achievements[a.id], prog: p, f: p ? p[0] / p[1] : 0 }; });
+      list.sort((a, b) => (b.at ? 1 : 0) - (a.at ? 1 : 0) || (a.at ? 0 : b.f - a.f));
       this.scroll = clamp(this.scroll, 0, Math.max(0, list.length - visible));
       list.slice(this.scroll, this.scroll + visible).forEach((a, k) => {
         const yy = y + 3 + k, got = !!a.at;
         const secret = a.hidden && !got;
         cv.text(x + 3, yy, got ? '★' : secret ? '?' : '☆', got ? T.gold : secret ? T.purple : T.dim, BOX_BG, true);
         cv.text(x + 5, yy, secret ? 'Hidden achievement' : a.name, got ? T.white : secret ? [150, 120, 200] : T.gray, BOX_BG, got);
-        cv.text(x + 25, yy, (secret ? 'Keep playing to discover it…' : a.desc).slice(0, w - 38), got ? [190, 195, 210] : T.dim, BOX_BG);
+        const showProg = !got && !secret && a.prog && w >= 60;
+        const dw = w - 38 - (showProg ? 15 : 0), desc = secret ? 'Keep playing to discover it…' : a.desc;
+        cv.text(x + 25, yy, desc.length > dw ? desc.slice(0, dw - 1) + '…' : desc, got ? [190, 195, 210] : T.dim, BOX_BG);
+        if (showProg) { // tiny progress bar + count, e.g. ▰▰▰▱▱ 312/500
+          const [cur, goal] = a.prog, px = x + w - 27, n = Math.round(a.f * 5);
+          for (let i = 0; i < 5; i++) cv.set(px + i, yy, i < n ? '▰' : '▱', i < n ? (a.f >= 0.75 ? T.green : T.cyan) : [70, 74, 96], BOX_BG);
+          const short = v => (v >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : v >= 1e4 ? Math.floor(v / 1e3) + 'k' : String(v));
+          cv.text(px + 6, yy, `${short(cur)}/${short(goal)}`.slice(0, 10), a.f >= 0.75 ? T.green : T.gray, BOX_BG);
+        }
         cv.text(x + w - 10, yy, `+${a.xp} XP`.padStart(8), got ? T.goldDim : T.dim, BOX_BG);
       });
       if (list.length > visible) cv.text(x + w - 14, y + h - 2, `↑↓ ${this.scroll + 1}-${Math.min(list.length, this.scroll + visible)}/${list.length}`, T.dim, BOX_BG);
@@ -608,9 +617,9 @@ function submitScore(force) {
   lastSubmit = Date.now();
   if (process.env.HOLDEM_REMOTE) { refreshRank(); return; }
   const s = profile.stats;
-  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0) };
+  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0) };
   fetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
-    .then(() => setTimeout(refreshRank, 300)).catch(() => {});
+    .then(() => { setTimeout(refreshRank, 300); fetchGifts(); }).catch(() => {});
 }
 function fetchBoard() {
   return fetch(httpBase() + '/leaderboard?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(d => {
@@ -619,8 +628,15 @@ function fetchBoard() {
   });
 }
 function refreshRank() { fetchBoard().catch(() => {}); }
+// gifts the house sent through the server (SSH players get theirs in gifts.json instead)
+function fetchGifts() {
+  if (typeof fetch !== 'function' || process.env.HOLDEM_REMOTE) return;
+  fetch(httpBase() + '/gifts?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
+    .then(r => r.json()).then(list => { if (Array.isArray(list) && list.length) profile.claimGifts(list); }).catch(() => {});
+}
 
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Biggest pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourney wins', r => String(r.sngWins)], ['casinoBig', 'Casino win', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)]];
+const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)]];
 class LeaderboardScreen {
   constructor(back) {
     this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
@@ -649,7 +665,7 @@ class LeaderboardScreen {
       cv.text(x + 3, yy, medal, i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
       cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
       cv.text(x + 25, yy, `Lv ${r.level}`, T.gray, bg);
-      const v = val(r); cv.text(x + w - 4 - v.length, yy, v, T.gold, bg, true);
+      const v = val(r); cv.text(x + w - 4 - v.length, yy, v, key === 'net' && r.net < 0 ? T.red : T.gold, bg, true);
     });
     if (!rows.length) cv.center(y + 5, 'No one here yet: go make history!', T.gray, BOX_BG, false, x + w / 2);
     const mine = this.data.me && this.data.me[key];
@@ -1078,7 +1094,7 @@ function bjOnlineMenu() {
   setScreen(new Menu('BLACKJACK WITH FRIENDS', [
     { label: 'Join the public blackjack table', hint: 'Sit down with anyone online right now · no code needed', action: () => startBJOnline('BJ21') },
     { label: 'Create a private table', hint: 'You get a code to send your friends', action: () => startBJOnline(null) },
-    { label: 'Join with a table code', hint: 'Type the code your friend sees on their table', action: () => setScreen(new Prompt('Enter the 4-letter table code', '', code => startBJOnline(code.toUpperCase()), bjOnlineMenu, { upper: true, max: 6, spaces: false, title: 'Join a blackjack table' })) },
+    { label: 'Join with a table code', hint: 'Type the code your friend sees on their table', action: () => setScreen(new Prompt('Enter the table code', '', code => startBJOnline(code.toUpperCase()), bjOnlineMenu, { upper: true, max: 6, spaces: false, title: 'Join a blackjack table' })) },
     { label: 'Back', action: casinoMenu },
   ], { back: casinoMenu, footer: 'Table chips: everyone starts with $5,000 · your career bankroll is never at risk' }));
 }
@@ -1383,7 +1399,7 @@ async function hostLan() {
 }
 
 function joinPrompt(url, back) {
-  setScreen(new Prompt('Enter the 4-letter room code', '', code => startOnline(url, code.toUpperCase()), back, { upper: true, max: 6, spaces: false, title: 'Join a table' }));
+  setScreen(new Prompt('Enter the room code', '', code => startOnline(url, code.toUpperCase()), back, { upper: true, max: 6, spaces: false, title: 'Join a table' }));
 }
 
 function onlineMenu() {
@@ -1413,7 +1429,7 @@ class Intro {
     const t = (Date.now() - this.at) / 1000;
     const ty = Math.max(1, Math.floor(cv.h / 2 - 7));
     if (t > 0.25) drawTitle(cv, ty);
-    const cards = [{ r: 14, s: 0 }, { r: 13, s: 1 }, { r: 12, s: 2 }, { r: 11, s: 3 }, { r: 10, s: 0 }];
+    const cards = [14, 13, 12, 11, 10].map(r => ({ r, s: 0 })); // one suit: it's a royal flush, not just a straight
     cards.forEach((c, i) => {
       const k = Math.min(1, Math.max(0, (t - 0.35 - i * 0.12) / 0.35));
       if (k <= 0) return;
@@ -1441,7 +1457,7 @@ function profileMenu() {
   setScreen(new Menu('PROFILE', [
     { label: 'Leaderboards', right: () => (myRank ? `#${fmt(myRank.rank)} of ${fmt(myRank.players)}` : 'worldwide'), hint: 'Everyone who plays, worldwide: richest, highest level, biggest wins', action: () => setScreen(new LeaderboardScreen(profileMenu)) },
     { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
-    { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Including hidden ones…', action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
+    { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
     { label: 'Daily lucky wheel', right: () => (profile.spinReady() ? '★ SPIN READY' : 'spun today'), hint: 'A free spin every day: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
     { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
@@ -1524,6 +1540,7 @@ function run(argv) {
     else if (e.type === 'gift') { toast('GIFT FROM THE HOUSE', `+$${fmt(e.amount)} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} reward`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
+    if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
     if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
   });
   screen.setMouse(cfg.mouse !== false);
@@ -1566,7 +1583,7 @@ function run(argv) {
     screen.draw(cv);
   }, 50);
 
-  setTimeout(() => profile.claimGifts(), 1200);
+  setTimeout(() => { profile.claimGifts(); fetchGifts(); }, 1200);
   if (profile.restored) setTimeout(() => toast('Welcome back', `$${fmt(profile.restored)} from your last table was returned to your bankroll`, T.green), 500);
 
   const go = () => {

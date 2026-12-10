@@ -38,7 +38,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 | **Sit & Go** | 6-player tournaments where blinds rise every few hands and the top 3 get paid. Includes a free Turbo Freeroll. |
 | **Casino** | 18 games in two sections. **Table games**: Blackjack (coach, side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel, Derby (horse racing). **Instant games**: Slots (3 machines), Crash (skip-ahead after cashing out, autoplay), Plinko, Dice, Mines, Hi-Lo, Keno, Tower, Scratchers. All use your career bankroll. |
 | **Practice table** | Free chips with your own table settings (bots, stack, blinds). Nothing at stake. |
-| **Online** | Private tables with 4-letter room codes, chat, reconnect, and bots to fill seats. |
+| **Online** | Private tables with 6-character room codes, chat, reconnect, and bots to fill seats. |
 | **LAN** | Host on your Wi-Fi with no internet server needed. |
 
 ## Features
@@ -51,7 +51,8 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Tutorials for every game**: a step-by-step guide opens the first time you play anything; press `?` (or *How to play* in the pause menu) to see it again
-- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **88 achievements** (30 hidden)
+- **Progress**: XP, levels and titles (Fish to Poker God), detailed stats, and **88 achievements** (30 hidden) with progress bars, so you can see how close you are. You get an "Almost there" alert at 90%
+- **House limits**: $10,000 max per round in every casino game and blackjack ($2,500 in Crash)
 - **Unlockables**: 15 felts and 15 card backs earned by levelling up and from achievements. Equip them in *Profile → Unlockables* and they follow you to every table
 - **Daily lucky wheel**: a free spin every day for up to $10,000, with a 2% shot at the ★$50,000★ jackpot
 - **27 daily challenges** across poker, blackjack and every casino game, 3 new ones a day

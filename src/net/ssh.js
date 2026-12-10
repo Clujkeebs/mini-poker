@@ -45,7 +45,7 @@ function readLine(stream, { mask = false, max = 16, allow = /^[\w .'-]$/ } = {},
 }
 
 // The account screen: log in with username + PIN, or create a new account.
-function login(stream, accounts, suggested, done) {
+function login(stream, accounts, suggested, done, ip = '?') {
   const w = s => stream.write(s);
   const header = () => {
     w(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n`);
@@ -72,12 +72,13 @@ function login(stream, accounts, suggested, done) {
   };
   const askPin = (name, tries) => {
     if (accounts.locked(name)) return bye('That account is locked for a few minutes after too many wrong PINs.');
+    if (accounts.ipLocked(ip)) return bye('Too many wrong PINs from your connection. Try again in an hour.');
     w(`  PIN: `);
     readLine(stream, { mask: true, max: 8, allow: /^\d$/ }, pin => {
       accounts.verify(name, pin).then(ok => {
         if (ok) { accounts.clearFails(name); return done(name); }
-        accounts.fail(name);
-        if (tries <= 1 || accounts.locked(name)) return bye('Too many wrong PINs. Try again later.');
+        accounts.fail(name); accounts.ipFail(ip);
+        if (tries <= 1 || accounts.locked(name) || accounts.ipLocked(ip)) return bye('Too many wrong PINs. Try again later.');
         w(`  ${RED}Wrong PIN.${RESET} ${tries - 1} ${tries - 1 === 1 ? 'try' : 'tries'} left.\r\n`);
         askPin(name, tries - 1);
       }).catch(() => bye('Something went wrong, please try again.'));
@@ -121,8 +122,9 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
   log(`mini-poker season ${season} · data in ${dataDir}`);
   let sessions = 0;
   const accounts = new Accounts(dataDir);
-  const server = new Server({ hostKeys: [hostKey(base)], banner: undefined, ident: 'mini-poker' }, client => {
+  const server = new Server({ hostKeys: [hostKey(base)], banner: undefined, ident: 'mini-poker' }, (client, cinfo) => {
     let user = 'guest', keyId = null;
+    const ip = (cinfo && cinfo.ip) || '?';
     client.on('authentication', ctx => {
       user = ctx.username || 'guest';
       if (ctx.method === 'publickey') {
@@ -168,7 +170,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
               stream.write(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n  Welcome back, ${GOLD}${accounts.display(remembered)}${RESET}! ${DIM}(this computer is remembered)${RESET}\r\n`);
               return setTimeout(() => launch(stream, args), 900);
             }
-            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; try { accounts.linkKey(keyId, name); } catch {} launch(stream, args); });
+            return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; try { accounts.linkKey(keyId, name); } catch {} launch(stream, args); }, ip);
           }
           if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
           const id = accounts.homeId(account);
