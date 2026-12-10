@@ -133,7 +133,7 @@ test('stats tracker survives 2000 hands of showdowns (no crash on any hand type)
     const tr = new Tracker(fake);
     const e = new Engine();
     for (let i = 0; i < 4; i++) e.addPlayer({ id: i, name: 'P' + i, chips: 500 });
-    while (e.canStart() && hands < 2000) {
+    while (e.canStart() && hands < 2000 && e.seats[0].chips > 0) { // new game once the hero busts, so every hand is tracked
       e.startHand(); hands++;
       tr.view(e.viewFor(0));
       playOut(e, () => ({ type: 'call' }));
@@ -168,6 +168,56 @@ test('casino games pay back what they claim', () => {
   for (const L of LEVELS) { const p = (L.doors - L.traps) / L.doors; assert(Math.abs(Math.pow(p, 3) * multiplier(L, 3) - 0.97) < 0.01, L.id); }
   const derby = require('../src/casino/derby');
   for (let i = 0; i < 200; i++) { const card = derby.newCard(); const r = card.reduce((a, h) => a + h.p * h.odds, 0) / card.length; assert(r > 0.9 && r <= 0.97, 'derby ' + r); }
+});
+
+test('crash: skip-to-crash after cashing out, autoplay keeps chips conserved', () => {
+  // runs in a child process with a throwaway HOME so the real save is never touched
+  const home = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mp-test-'));
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const { CrashScreen } = require(${JSON.stringify(require('path').join(__dirname, '../src/casino/crash'))});
+    const { Profile } = require(${JSON.stringify(require('path').join(__dirname, '../src/profile'))});
+    require(${JSON.stringify(require('path').join(__dirname, '../src/ui/tutorial'))}).open = () => {};
+    const p = new Profile(); p.bankroll = 10000;
+    p.addXp = () => {}; p.event = () => {}; p.unlock = () => {}; // rewards would muddy the chip count
+    const g = new CrashScreen({ profile: p, cfg: {}, onExit() {}, toast() {} });
+    let t = Date.now(); Date.now = () => t;
+    g.key('space'); g.crashAt = 50; t += 6000; g.update(); g.key('space');
+    const out = g.out; g.key('space'); let n = 0; while (g.state === 'flying' && n < 100) { t += 60; g.update(); n++; }
+    g.auto = 2; t += 2000; g.key('a');
+    let staked = 0; const settle = g.settle.bind(g); let nets = 0; g.settle = (a, b) => { const r = settle(a, b); nets += b - a; return r; };
+    const start = p.bankroll + p.inPlay;
+    for (let i = 0; i < 2000; i++) { t += 60; g.update(); }
+    g.leave();
+    console.log(JSON.stringify({ out, n, state: g.state, rounds: g.session.rounds, diff: p.bankroll + p.inPlay - start - nets, inPlay: p.inPlay }));
+    process.exit(0);
+  `], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert(r.out > 1, 'cashed out');
+  assert(r.n <= 12, 'skip reaches the crash fast (' + r.n + ' ticks)');
+  assert(r.rounds > 10, 'autoplay played rounds');
+  assert.strictEqual(r.inPlay, 0);
+  assert(Math.abs(r.diff) < 1e-6, 'chips conserved ' + r.diff);
+});
+
+test('unlockables: levels and achievements unlock felts/backs; achievement ids exist', () => {
+  const { ACHIEVEMENTS, UNLOCKS, CHALLENGES } = require('../src/profile');
+  const T = require('../src/ui/theme');
+  const ids = new Set(ACHIEVEMENTS.map(a => a.id));
+  assert.strictEqual(ids.size, ACHIEVEMENTS.length, 'unique achievement ids');
+  for (const u of UNLOCKS) {
+    assert((u.kind === 'felt' ? T.FELTS : T.BACKS)[u.key], 'cosmetic exists: ' + u.key);
+    if (u.ach) assert(ids.has(u.ach), 'unlock achievement exists: ' + u.ach);
+  }
+  assert.strictEqual(new Set(CHALLENGES.map(c => c.id)).size, CHALLENGES.length, 'unique challenge ids');
+  const fake = { level: 1, achievements: {} };
+  const has = require('../src/profile').Profile.prototype.hasUnlock;
+  assert(has.call(fake, UNLOCKS[0]));
+  assert(!has.call(fake, UNLOCKS.find(u => u.ach)));
+  // equipping overrides every venue's look
+  T.useVenue('crash', { myFelt: 'obsidian', myBack: 'galaxy' });
+  assert.deepStrictEqual(T.feltCenter, T.FELTS.obsidian.center);
+  assert.strictEqual(T.back, T.BACKS.galaxy);
+  T.useVenue('menu', {});
 });
 
 console.log(`\n  ${passed} tests passed\n`);

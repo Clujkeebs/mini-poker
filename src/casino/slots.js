@@ -78,14 +78,14 @@ class SlotsScreen extends CasinoScreen {
     this.stopAt = [900, 1300, 1700].map(t => this.start + t * Math.max(0.5, this.speed));
     this.state = 'spinning';
     this.result = null;
-    sound.play('shuffle', { gain: 0.5 });
+    sound.play('spin', { gain: 0.7 });
   }
   update() {
     if (this.state === 'spinning') {
       const now = Date.now();
       let done = 0;
       for (let r = 0; r < 3; r++) {
-        if (now >= this.stopAt[r]) { if (this.stops[r] !== this.target[r]) { this.stops[r] = this.target[r]; sound.play('check', { gain: 0.6, minGap: 30 }); } done++; continue; }
+        if (now >= this.stopAt[r]) { if (this.stops[r] !== this.target[r]) { this.stops[r] = this.target[r]; sound.play('reelstop', { gain: 0.7, minGap: 30 }); } done++; continue; }
         this.stops[r] = (this.from[r] + Math.floor((now - this.start) / 45)) % L;
       }
       if (done === 3) {

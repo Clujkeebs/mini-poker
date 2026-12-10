@@ -49,6 +49,7 @@ class Tracker {
     if (s.hands >= 100) p.unlock('hands_100');
     if (s.hands >= 1000) p.unlock('hands_1000');
     if (s.hands >= 5000) p.unlock('hands_5000');
+    if (s.hands >= 10000) p.unlock('hands_10000');
     s.netWon += me.chips - this.start;
     const won = r.winnerSeats.map(Number).includes(you);
     const wonPots = r.pots.filter(pt => !pt.uncalled && pt.winners.includes(you));

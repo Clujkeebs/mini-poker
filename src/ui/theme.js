@@ -43,6 +43,11 @@ const FELTS = {
   sand:     { label: 'Desert Sand', center: [168, 136, 78], edge: [92, 66, 30], text: [250, 230, 180], rail: [[70, 40, 20], [24, 12, 6]] },
   forest:   { label: 'Forest', center: [34, 96, 52], edge: [10, 40, 20], text: [160, 210, 170], rail: [[110, 80, 50], [40, 26, 14]] },
   burgundy: { label: 'Burgundy', center: [112, 24, 44], edge: [44, 6, 16], text: [230, 160, 175], rail: [[200, 160, 80], [96, 66, 22]] },
+  rose:     { label: 'Rose Quartz', center: [178, 92, 124], edge: [80, 30, 56], text: [255, 205, 220], rail: [[230, 210, 200], [120, 96, 90]] },
+  arctic:   { label: 'Arctic Ice', center: [110, 170, 205], edge: [30, 70, 110], text: [230, 248, 255], rail: [[220, 235, 245], [110, 130, 150]] },
+  gilded:   { label: 'Gilded Royale', center: [150, 116, 36], edge: [70, 46, 8], text: [255, 236, 170], rail: [[60, 20, 90], [24, 6, 40]] },
+  obsidian: { label: 'Obsidian', center: [26, 26, 30], edge: [6, 6, 8], text: [200, 170, 100], rail: [[230, 190, 90], [120, 90, 30]] },
+  nebula:   { label: 'Nebula', center: [70, 30, 120], edge: [10, 14, 50], text: [220, 190, 255], rail: [[90, 200, 230], [30, 60, 110]] },
 };
 
 const BACKS = {
@@ -56,6 +61,11 @@ const BACKS = {
   carbon:  { label: 'Carbon', a: [44, 44, 50], b: [22, 22, 26], line: [120, 125, 135], emblem: [200, 205, 215], pattern: 'checker' },
   ruby:    { label: 'Ruby', a: [210, 30, 64], b: [92, 8, 36], line: [255, 200, 210], emblem: [255, 240, 245], pattern: 'gradient' },
   ocean:   { label: 'Deep Ocean', a: [20, 150, 180], b: [8, 40, 96], line: [200, 240, 255], emblem: [240, 255, 255], pattern: 'gradient' },
+  inferno:   { label: 'Inferno', a: [255, 170, 40], b: [150, 10, 20], line: [255, 230, 160], emblem: [255, 255, 220], pattern: 'gradient' },
+  jade:      { label: 'Imperial Jade', a: [40, 160, 110], b: [10, 70, 50], line: [220, 200, 120], emblem: [255, 225, 130], pattern: 'diamond' },
+  platinum:  { label: 'Platinum', a: [200, 205, 215], b: [120, 126, 140], line: [255, 255, 255], emblem: [60, 64, 80], pattern: 'lattice' },
+  galaxy:    { label: 'Galaxy', a: [110, 40, 200], b: [8, 10, 40], line: [200, 220, 255], emblem: [255, 255, 255], pattern: 'gradient' },
+  royalgold: { label: 'Royal Flush', a: [90, 20, 130], b: [40, 6, 60], line: [255, 210, 90], emblem: [255, 225, 120], pattern: 'diamond' },
 };
 
 function applyTheme(cfg) {
@@ -103,7 +113,13 @@ const VENUES = {
   public:     { felt: 'violet', back: 'sunset', deck: 'two' },
   private:    { felt: 'teal', back: 'royal', deck: 'two' },
 };
-function useVenue(id, cfg = {}) { applyTheme(Object.assign({}, cfg, VENUES[id] || VENUES.menu)); }
+// A felt or card back the player equipped (Profile → Unlockables) replaces the venue's own.
+function useVenue(id, cfg = {}) {
+  const look = Object.assign({}, cfg, VENUES[id] || VENUES.menu);
+  if (cfg.myFelt && FELTS[cfg.myFelt]) look.felt = cfg.myFelt;
+  if (cfg.myBack && BACKS[cfg.myBack]) look.back = cfg.myBack;
+  applyTheme(look);
+}
 
 module.exports = T;
 module.exports.VENUES = VENUES;

@@ -22,6 +22,7 @@ function multiplier(level, floors) {
 class TowerScreen extends CasinoScreen {
   constructor(o) {
     super(Object.assign({ game: 'tower', title: 'Tower' }, o));
+    this.winSound = 'cashout';
     const li = LEVELS.findIndex(l => l.id === this.cfg.towerLevel);
     this.level = LEVELS[li < 0 ? 1 : li];
     this.state = 'betting'; this.floor = 0; this.picks = []; this.layout = []; this.cursor = 0;
@@ -48,11 +49,11 @@ class TowerScreen extends CasinoScreen {
     if (this.layout[this.floor].has(d)) {
       this.boom = { floor: this.floor, door: d };
       this.state = 'over'; this.finishedAt = Date.now(); this.net = this.settle(this.bet, 0);
-      sound.play('allin');
+      sound.play('boom');
       return;
     }
     this.floor++;
-    sound.play('chip', { gain: 0.6 });
+    sound.play('gem', { step: this.floor - 1, minGap: 0 });
     if (this.floor >= FLOORS) { this.cashout(); if (this.level.id === 'expert') this.profile.unlock('h_tower'); }
   }
   cashout() {

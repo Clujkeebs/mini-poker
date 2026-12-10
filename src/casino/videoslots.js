@@ -67,7 +67,7 @@ class VideoSlotScreen extends CasinoScreen {
     }
     this.bounce = [0, 0, 0, 0, 0];
     this.state = 'spinning';
-    sound.play('shuffle', { gain: 0.45 });
+    sound.play('spin', { gain: 0.65 });
   }
   update() {
     const now = Date.now();
@@ -75,7 +75,7 @@ class VideoSlotScreen extends CasinoScreen {
       let stopped = 0;
       for (let r = 0; r < 5; r++) {
         if (now >= this.stopAt[r]) {
-          if (this.stops[r] !== this.target[r]) { this.stops[r] = this.target[r]; this.bounce[r] = now; sound.play('check', { gain: 0.5, minGap: 20 }); }
+          if (this.stops[r] !== this.target[r]) { this.stops[r] = this.target[r]; this.bounce[r] = now; sound.play('reelstop', { gain: 0.6, minGap: 20 }); }
           stopped++;
         } else this.stops[r] = (this.target[r] + Math.floor((this.stopAt[r] - now) / 55)) % this.sm.strips[r].length;
       }

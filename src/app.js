@@ -5,11 +5,11 @@ const { Canvas, mix, shade, clamp } = screen;
 const T = require('./ui/theme');
 const { parseKeys } = require('./ui/input');
 const { render, button, fmt } = require('./ui/table');
-const { drawCard } = require('./ui/cards');
+const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES } = require('./profile');
 const { Tracker } = require('./tracker');
 const { OnlineConnection, SoloConnection } = require('./net/client');
 const { ordinal } = require('./game/table');
@@ -224,7 +224,7 @@ class Menu {
   key(k) {
     if (k === 'up' || k === 'k') { this.sel = (this.sel + this.items.length - 1) % this.items.length; click(); }
     else if (k === 'down' || k === 'j' || k === 'tab') { this.sel = (this.sel + 1) % this.items.length; click(); }
-    else if (k === 'enter' || k === 'space' || k === 'right') { const it = this.items[this.sel]; if (it.locked && it.locked()) { sound.play('lose', { gain: 0.4 }); toast('Locked', it.lockText ? it.lockText() : 'Not available yet', T.red); return; } select(); it.action(); }
+    else if (k === 'enter' || k === 'space' || k === 'right') { const it = this.items[this.sel]; if (it.locked && it.locked()) { sound.play('error'); toast('Locked', it.lockText ? it.lockText() : 'Not available yet', T.red); return; } select(); it.action(); }
     else if (k === 'escape' || k === 'q' || k === 'left') { if (this.opts.back) { click(); this.opts.back(); } }
     else if (/^[1-9]$/.test(k) && this.items[+k - 1]) { this.sel = +k - 1; this.key('enter'); }
   }
@@ -302,7 +302,7 @@ function settingsRows(ctx = {}) {
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
-  rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'card', 'chip', 'bet', 'check', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0 }), i * 450)); }, hint: 'Plays a little demo' });
+  rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'chip', 'bet', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
   H('Visuals');
   rows.push({ label: 'Table & cards', get: () => 'set by each casino', hint: 'Every casino, tournament and table has its own felt and deck' });
   opt('Animations', () => (cfg.animations ? 'On' : 'Off'), () => { cfg.animations = !cfg.animations; T.animations = cfg.animations; }, 'Card flips, chip slides, sheen');
@@ -422,6 +422,155 @@ class StatsScreen {
     else if (k === 'up') this.scroll--;
     else if (k === 'down') this.scroll++;
     else if (k === 'escape' || k === 'q' || k === 'enter') this.back();
+  }
+}
+
+// ───────────────────────────── unlockables (felts & card backs) ─────────────────────────────
+class LockerScreen {
+  constructor(back) { this.back = back; this.tab = 0; this.sel = 0; this.scroll = 0; }
+  kind() { return this.tab === 0 ? 'felt' : 'back'; }
+  items() {
+    const k = this.kind(), table = k === 'felt' ? T.FELTS : T.BACKS;
+    return [{ key: '', label: 'Venue default', owned: true, req: "Each table's own look" }]
+      .concat(UNLOCKS.filter(u => u.kind === k && table[u.key]).map(u => ({ key: u.key, label: table[u.key].label, owned: profile.hasUnlock(u), req: profile.unlockReq(u) })));
+  }
+  equipped() { return (this.kind() === 'felt' ? cfg.myFelt : cfg.myBack) || ''; }
+  draw(cv) {
+    backdrop(cv);
+    const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 2, 24);
+    const { x, y } = centerBox(cv, w, h, 'Unlockables');
+    const owned = k => UNLOCKS.filter(u => u.kind === k && profile.hasUnlock(u)).length, total = k => UNLOCKS.filter(u => u.kind === k).length;
+    let tx = x + 3;
+    [`Felts ${owned('felt')}/${total('felt')}`, `Card backs ${owned('back')}/${total('back')}`].forEach((t, i) => {
+      const tw = cv.text(tx, y + 1, ` ${t} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true);
+      screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.sel = 0; click(); }); tx += tw + 2;
+    });
+    const items = this.items(), listW = Math.min(38, w - 30), visible = h - 5;
+    this.sel = clamp(this.sel, 0, items.length - 1);
+    this.scroll = clamp(this.scroll, this.sel - visible + 1, this.sel);
+    this.scroll = clamp(this.scroll, 0, Math.max(0, items.length - visible));
+    const eq = this.equipped();
+    items.slice(this.scroll, this.scroll + visible).forEach((it, k) => {
+      const i = k + this.scroll, yy = y + 3 + k, on = i === this.sel, bg = on ? [40, 46, 84] : BOX_BG;
+      cv.fill(x + 2, yy, listW, 1, bg);
+      const isEq = it.key === eq;
+      cv.text(x + 3, yy, isEq ? '●' : it.owned ? '○' : '×', isEq ? T.green : it.owned ? T.gold : T.dim, bg, true);
+      cv.text(x + 5, yy, it.label, it.owned ? (on ? T.white : [200, 204, 218]) : T.dim, bg, on && it.owned);
+      if (isEq) cv.text(x + 2 + listW - 9, yy, 'EQUIPPED', T.green, bg, true);
+      else if (!it.owned) cv.text(x + 2 + listW - 7, yy, 'LOCKED', [110, 90, 140], bg);
+      screen.addHot(x + 2, yy, listW, null, () => { if (this.sel === i) this.key('enter'); else { this.sel = i; click(); } });
+    });
+    // preview
+    const it = items[this.sel], px = x + listW + 4, pw = w - listW - 6, py = y + 3, ph = h - 6;
+    const key = it.key || (this.kind() === 'felt' ? 'emerald' : 'crimson');
+    if (this.kind() === 'felt') {
+      const f = T.FELTS[key];
+      for (let j = 0; j < ph - 3; j++) for (let i = 0; i < pw; i++) {
+        const dx = (i + 0.5 - pw / 2) / (pw / 2), dy = (j + 0.5 - (ph - 3) / 2) / ((ph - 3) / 2);
+        const d = Math.pow(Math.pow(Math.abs(dx), 2.4) + Math.pow(Math.abs(dy), 2.4), 1 / 2.4);
+        const c = d <= 0.86 ? mix(f.center, f.edge, Math.pow(d / 0.86, 1.8)) : d <= 1 ? mix(f.rail[0], f.rail[1], (d - 0.86) / 0.14) : BOX_BG;
+        cv.set(px + i, py + j, ' ', null, c);
+      }
+      const cx = Math.round(px + pw / 2 - 9), cy = Math.round(py + (ph - 3) / 2 - 1);
+      [[14, 0], [13, 1], [12, 2]].forEach(([r, su], k) => drawCard(cv, cx + k * 6, cy, { r, s: su }, 'md'));
+    } else {
+      const saved = T.back; T.back = T.BACKS[key];
+      const cx = Math.round(px + pw / 2 - 11);
+      drawBack(cv, cx, py + 1, 'xl'); drawBack(cv, cx + 12, py + 2, 'lg');
+      T.back = saved;
+    }
+    cv.center(py + ph - 2, it.label, it.owned ? T.gold : T.gray, BOX_BG, true, px + pw / 2);
+    cv.center(py + ph - 1, it.owned ? (it.key === eq ? 'Equipped' : 'Enter to equip') : `Unlock: ${it.req}`, it.owned ? T.green : [170, 150, 210], BOX_BG, false, px + pw / 2);
+    cv.center(cv.h - 1, '←→ felts / card backs · ↑↓ choose · Enter equip · Esc back', T.dim);
+  }
+  key(k) {
+    const items = this.items();
+    if (k === 'right' || k === 'left' || k === 'tab') { this.tab = 1 - this.tab; this.sel = 0; this.scroll = 0; click(); }
+    else if (k === 'up') { this.sel = (this.sel + items.length - 1) % items.length; click(); }
+    else if (k === 'down') { this.sel = (this.sel + 1) % items.length; click(); }
+    else if (k === 'enter' || k === 'space') {
+      const it = items[this.sel];
+      if (!it.owned) { sound.play('error'); toast('Locked', it.req, T.gray); return; }
+      if (this.kind() === 'felt') cfg.myFelt = it.key; else cfg.myBack = it.key;
+      config.save(cfg); T.useVenue('menu', cfg); select();
+      if (it.key) profile.unlock('style');
+    } else if (k === 'escape' || k === 'q') this.back();
+  }
+}
+// New felts/backs earned since last time → a toast, so players know to go and try them.
+function checkNewUnlocks() {
+  const now = profile.ownedUnlocks(), seen = new Set(cfg.seenUnlocks || []);
+  const fresh = now.filter(id => !seen.has(id));
+  if (!fresh.length) return;
+  cfg.seenUnlocks = now; config.save(cfg);
+  const [kind, key] = fresh[0].split(':');
+  const label = (kind === 'felt' ? T.FELTS : T.BACKS)[key].label;
+  sound.play('unlock', { minGap: 0 });
+  toast('NEW UNLOCKABLE!', `${label} ${kind === 'felt' ? 'felt' : 'card back'}${fresh.length > 1 ? ` +${fresh.length - 1} more` : ''} · Profile → Unlockables`, T.purple);
+}
+
+// ───────────────────────────── daily lucky wheel ─────────────────────────────
+class LuckyWheelScreen {
+  constructor(back) { this.back = back; this.live = true; this.spin = null; this.result = null; }
+  start() {
+    if (this.spin || this.result != null) return;
+    const i = profile.takeSpin();
+    if (i == null) { sound.play('error'); return; }
+    const N = LUCKY_PRIZES.length;
+    this.spin = { t0: Date.now(), dur: 4200, from: this.pos || 0, to: Math.floor((this.pos || 0) / N) * N + N * 4 + i, i };
+    sound.play('whoosh');
+  }
+  posNow() {
+    if (!this.spin) return this.pos || 0;
+    const f = Math.min(1, (Date.now() - this.spin.t0) / this.spin.dur), e = 1 - Math.pow(1 - f, 3.2);
+    const p = this.spin.from + (this.spin.to - this.spin.from) * e;
+    if (Math.floor(p) !== Math.floor(this.lastP || 0)) sound.play('tick', { gain: 0.6, minGap: 25 });
+    this.lastP = p;
+    if (f >= 1) {
+      this.pos = this.spin.to; const i = this.spin.i; this.spin = null;
+      this.result = profile.awardSpin(i); this.doneAt = Date.now();
+      sound.play(this.result >= 50000 ? 'jackpot' : this.result >= 5000 ? 'bigwin' : 'cashout', { minGap: 0 });
+      toast(i === LUCKY_PRIZES.length - 1 ? 'JACKPOT!' : 'LUCKY WHEEL', `+$${fmt(this.result)} added to your bankroll`, i === LUCKY_PRIZES.length - 1 ? T.purple : T.green);
+      return this.pos;
+    }
+    return p;
+  }
+  draw(cv) {
+    backdrop(cv);
+    const w = Math.min(cv.w - 2, 72), h = Math.min(cv.h - 2, 17);
+    const { x, y } = centerBox(cv, w, h, 'Daily Lucky Wheel');
+    const N = LUCKY_PRIZES.length, tw = 11, p = this.posNow(), cx = x + Math.floor(w / 2), ry = y + 5;
+    const n = Math.ceil(w / tw / 2) + 1, now = Date.now();
+    for (let k = -n; k <= n; k++) {
+      const idx = Math.floor(p) + k, off = (idx - p) * tw, tx = Math.round(cx + off - tw / 2 + tw / 2);
+      const prize = LUCKY_PRIZES[((idx % N) + N) % N], top = prize === LUCKY_PRIZES[N - 1];
+      const base = top ? [120, 40, 170] : prize >= 5000 ? [170, 120, 20] : (((idx % 2) + 2) % 2 ? [24, 90, 60] : [20, 60, 110]);
+      const dist = Math.abs(off) / (w / 2), bg = shade(base, 1 - Math.min(0.7, dist * 0.8));
+      for (let j = 0; j < 5; j++) for (let i = 1; i < tw; i++) { const X = tx - Math.floor(tw / 2) + i; if (X > x + 1 && X < x + w - 1) cv.set(X, ry + j, ' ', null, j === 0 || j === 4 ? shade(bg, 0.7) : bg); }
+      const label = top ? '★50K★' : '$' + (prize >= 1000 ? prize / 1000 + 'K' : prize);
+      const lx = tx - Math.floor(label.length / 2);
+      if (lx > x + 1 && lx + label.length < x + w - 1) cv.text(lx, ry + 2, label, top ? [255, 225, 120] : T.white, bg, true);
+    }
+    // pointer
+    const glow = this.result != null ? mix(T.gold, [255, 255, 255], (Math.sin(now / 120) + 1) / 2) : T.gold;
+    cv.text(cx, ry - 1, '▼', glow, BOX_BG, true); cv.text(cx, ry + 5, '▲', glow, BOX_BG, true);
+    if (this.result != null) {
+      cv.center(ry + 7, ` YOU WON $${fmt(this.result)}! `, [10, 10, 10], T.gold, true, cx);
+      for (let k = 0; k < 14 && T.animations && now - this.doneAt < 3000; k++) cv.set(x + 2 + ((k * 23 + Math.floor(now / 90)) % (w - 4)), y + 2 + ((k * 7 + Math.floor(now / 140)) % (h - 4)), '✦✧*·'[k % 4], [[255, 220, 100], [120, 220, 255], [255, 120, 200]][k % 3], null);
+    } else if (this.spin) cv.center(ry + 7, 'Spinning…', T.gray, BOX_BG, false, cx);
+    else if (profile.spinReady()) {
+      cv.center(ry + 7, ' Press SPACE to spin! ', [10, 10, 10], T.green, true, cx);
+      screen.addHot(x, ry, w, null, () => this.start());
+    } else {
+      const ms = profile.msToMidnight();
+      cv.center(ry + 7, `Come back in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m for your next spin`, T.gray, BOX_BG, false, cx);
+    }
+    cv.center(y + 2, 'A free spin every day · up to $10K · 2% shot at the ★$50K★ jackpot', T.dim, BOX_BG, false, cx);
+    cv.center(cv.h - 1, 'Space spin · Esc back', T.dim);
+  }
+  key(k) {
+    if (k === 'space' || k === 'enter') { if (this.result != null || (!this.spin && !profile.spinReady())) { if (!this.spin) { this.live = false; this.back(); } } else this.start(); }
+    else if ((k === 'escape' || k === 'q') && !this.spin) { this.live = false; this.back(); }
   }
 }
 
@@ -1294,6 +1443,8 @@ function profileMenu() {
     { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: 'Including hidden ones…', action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
+    { label: 'Daily lucky wheel', right: () => (profile.spinReady() ? '★ SPIN READY' : 'spun today'), hint: 'A free spin every day: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
+    { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 52 }));
 }
@@ -1322,7 +1473,7 @@ function mainMenu() {
     { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
     { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
     { label: '♣  Play with friends', right: 'online', hint: 'Poker and blackjack tables with your friends', action: onlineMenu },
-    { label: '★  Leaderboards & profile', right: () => (myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Global leaderboards, stats, achievements, daily challenges', action: profileMenu },
+    { label: '★  Leaderboards & profile', right: () => (profile.spinReady() ? '★ free spin!' : myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
   );
@@ -1361,13 +1512,19 @@ function run(argv) {
     process.exit(1);
   }
   profile = new Profile();
+  // equipped looks must still be owned (e.g. after a career reset); remember what's already unlocked
+  const owns = profile.ownedUnlocks();
+  if (cfg.myFelt && !owns.includes('felt:' + cfg.myFelt)) cfg.myFelt = '';
+  if (cfg.myBack && !owns.includes('back:' + cfg.myBack)) cfg.myBack = '';
+  if (!cfg.seenUnlocks) { cfg.seenUnlocks = owns; config.save(cfg); }
   T.useVenue('menu', cfg);
   sound.init(cfg);
   profile.onUnlock(e => {
     if (e.type === 'achievement') { toast(e.ach.hidden ? 'SECRET ACHIEVEMENT FOUND!' : 'ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`, e.ach.hidden ? T.purple : T.gold); sound.play('achievement', { minGap: 0 }); }
     else if (e.type === 'gift') { toast('GIFT FROM THE HOUSE', `+$${fmt(e.amount)} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} reward`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
-    else if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
+    if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
+    if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
   });
   screen.setMouse(cfg.mouse !== false);
   screen.enter();
@@ -1430,4 +1587,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; } } };
+module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; } } };

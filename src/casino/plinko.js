@@ -42,13 +42,13 @@ class PlinkoScreen extends CasinoScreen {
     if (!this.take(this.bet)) return this.flash('Not enough chips');
     const path = [...Array(ROWS)].map(() => (Math.random() < 0.5 ? 0 : 1));
     this.balls.push({ path, bet: this.bet, risk: this.risk, t0: Date.now(), step: -1 });
-    sound.play('chip', { gain: 0.5 });
+    sound.play('coin', { gain: 0.6 });
   }
   update() {
     const now = Date.now(), dt = 95 * Math.max(0.4, this.speed);
     for (const b of this.balls) {
       const step = Math.floor((now - b.t0) / dt);
-      if (step !== b.step && step < ROWS) sound.play('click', { gain: 0.25, minGap: 15 });
+      if (step !== b.step && step < ROWS) sound.play('peg', { gain: 0.45, minGap: 15, step: step + b.path.slice(0, Math.max(0, step)).reduce((a, v) => a + v, 0) });
       b.step = step;
       if (step >= ROWS + 1 && !b.done) {
         b.done = true;

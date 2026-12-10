@@ -127,6 +127,12 @@ class BlackjackScreen {
     const net = paid - staked;
     s.bjHands = (s.bjHands || 0) + 1;
     p.event('bjHand');
+    require('./casino/base').trackGame(p, 'bj');
+    s.casinoRounds = (s.casinoRounds || 0) + 1;
+    if (s.casinoRounds >= 500) p.unlock('casino_500');
+    if (s.casinoRounds >= 5000) p.unlock('casino_5000');
+    if (paid - staked >= 25000) p.unlock('casino_25k');
+    if (paid - staked >= 250000) p.unlock('casino_250k');
     s.bjNet = (s.bjNet || 0) + net;
     s.netWon += net;
     p.addXp(1);

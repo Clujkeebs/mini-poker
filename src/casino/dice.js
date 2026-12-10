@@ -32,7 +32,7 @@ class DiceScreen extends CasinoScreen {
     const chance = chanceOf(this.target, this.over);
     this.result = { r, win, chance };
     this.rollingAt = Date.now();
-    sound.play('card', { gain: 0.6 });
+    sound.play('dice', { gain: 0.8 });
     this.pending = () => {
       this.net = this.settle(this.bet, win ? payout(this.bet, payoutFor(chance)) : 0);
       this.history.unshift({ r, win }); this.history.length = Math.min(this.history.length, 14);

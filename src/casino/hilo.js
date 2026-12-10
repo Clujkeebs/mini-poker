@@ -17,6 +17,7 @@ const mult = p => payout(100, EDGE / p) / 100;
 class HiLoScreen extends CasinoScreen {
   constructor(o) {
     super(Object.assign({ game: 'hilo', title: 'Hi-Lo' }, o));
+    this.winSound = 'cashout';
     this.state = 'betting'; this.card = drawRandom(); this.trail = []; this.m = 1; this.skips = 3;
     this.helpHint = 'H higher · L lower · C cash out · ? help';
   }
@@ -37,7 +38,7 @@ class HiLoScreen extends CasinoScreen {
     this.trail.push({ card: this.card, dir, ok });
     this.card = next; this.flipAt = Date.now();
     sound.play('card');
-    if (ok) { this.m = payout(100, this.m * mult(p)) / 100; sound.play('chip'); if (this.trail.length >= 8) this.profile.unlock('h_hilo'); }
+    if (ok) { this.m = payout(100, this.m * mult(p)) / 100; sound.play('coin', { gain: 0.8 }); if (this.trail.length >= 8) this.profile.unlock('h_hilo'); }
     else { this.net = this.settle(this.bet, 0); this.state = 'over'; this.finishedAt = Date.now(); }
   }
   skip() { if (this.state === 'playing' && this.skips > 0) { this.skips--; this.card = drawRandom(); this.flipAt = Date.now(); sound.play('card'); } }

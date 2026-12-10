@@ -12,6 +12,17 @@ const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 
 // bet × multiplier, rounded down to whole chips. The epsilon stops float error from shaving a chip
 // off exact results (25 × 1.16 = 28.999999999999996 in floating point).
 const payout = (bet, m) => Math.floor(bet * m + 1e-6);
+// Which casino games you've played (Grand Tour) and how many different ones today (daily challenge).
+const TOUR = ['bj', 'rou', 'bac', 'tcp', 'war', 'vp', 'sicbo', 'wheel', 'derby', 'slot', 'crash', 'plinko', 'dice', 'mines', 'hilo', 'keno', 'tower', 'scratch'];
+function trackGame(p, game) {
+  const s = p.stats;
+  s.gamesPlayed = s.gamesPlayed || {};
+  s.gamesPlayed[game] = 1;
+  if (TOUR.every(g => s.gamesPlayed[g])) p.unlock('casino_tour');
+  const today = new Date().toLocaleDateString('en-CA');
+  if (!s.gamesToday || s.gamesToday.date !== today) s.gamesToday = { date: today, list: [] };
+  if (!s.gamesToday.list.includes(game)) { s.gamesToday.list.push(game); p.event('newGameToday'); }
+}
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 
 function chipStack(cv, cx, baseY, amount, maxRows = 4) {
@@ -62,13 +73,19 @@ class CasinoScreen {
     s[this.game + 'Net'] = (s[this.game + 'Net'] || 0) + net;
     s.netWon += net;
     if (net > (s.casinoBiggest || 0)) s.casinoBiggest = net;
+    if (net >= 25000) p.unlock('casino_25k');
+    if (net >= 250000) p.unlock('casino_250k');
+    s.casinoRounds = (s.casinoRounds || 0) + 1;
+    if (s.casinoRounds >= 500) p.unlock('casino_500');
+    if (s.casinoRounds >= 5000) p.unlock('casino_5000');
+    trackGame(p, this.game);
     p.addXp(1 + (net > 0 ? 1 : 0));
     p.checkBankroll(); p.save();
     this.session.rounds++;
     this.session.history.push(p.bankroll);
     p.event(this.game + 'Round');
     if (net > 0) p.event('casinoWin');
-    if (net > 0) sound.play(net >= staked * 3 ? 'bigwin' : 'win');
+    if (net > 0) sound.play(net >= staked * 25 ? 'jackpot' : net >= staked * 3 ? 'bigwin' : (this.winSound || 'win'));
     else if (net < 0) sound.play('lose', { gain: 0.5 });
     else sound.play('check');
     return net;
@@ -76,7 +93,7 @@ class CasinoScreen {
   // True right after a round ends: the key that ended it (Enter on a mine, Space a moment too late to
   // cash out) must not also start the next round and take another bet.
   justFinished(ms = 700) { return !!this.finishedAt && Date.now() - this.finishedAt < ms; }
-  flash(msg) { this.message = { msg, at: Date.now() }; }
+  flash(msg) { this.message = { msg, at: Date.now() }; if (/^Not enough|^Autoplay stopped/.test(msg)) sound.play('error'); }
   leave() {
     // A round whose result is already decided (ball rolling, dice in the air) is settled first,
     // so walking away can't be used to take back a losing bet.
@@ -180,4 +197,4 @@ class CasinoScreen {
   }
 }
 
-module.exports = { CasinoScreen, chipStack, BET_STEPS, button, fmt, payout };
+module.exports = { trackGame, CasinoScreen, chipStack, BET_STEPS, button, fmt, payout };

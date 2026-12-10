@@ -74,6 +74,32 @@ const ACHIEVEMENTS = [
   { id: 'h_keno', name: 'Keno King', desc: 'Catch all of 7+ keno numbers', xp: 150, hidden: true },
   { id: 'h_jackpot', name: 'Jackpot!', desc: 'Hit 7-7-7 or WILD-WILD-WILD on the slots', xp: 100, hidden: true },
   { id: 'h_7deuce_ai', name: 'Hammer Time', desc: 'Win an all-in showdown holding 7-2', xp: 150, hidden: true },
+  // casino & crash
+  { id: 'crash_50', name: 'Escape Velocity', desc: 'Cash out of Crash at 50× or more', xp: 150 },
+  { id: 'crash_streak', name: 'Frequent Flyer', desc: 'Cash out of 10 Crash rounds in a row', xp: 60 },
+  { id: 'casino_tour', name: 'Grand Tour', desc: 'Play every game in the casino at least once', xp: 100 },
+  { id: 'casino_500', name: 'Casino Regular', desc: 'Play 500 casino rounds', xp: 75 },
+  { id: 'casino_5000', name: 'House Favorite', desc: 'Play 5,000 casino rounds', xp: 300 },
+  { id: 'casino_25k', name: 'Big Score', desc: 'Win $25,000+ on a single casino round', xp: 75 },
+  { id: 'casino_250k', name: 'House Breaker', desc: 'Win $250,000+ on a single casino round', xp: 300 },
+  // progression
+  { id: 'level_10', name: 'Double Digits', desc: 'Reach level 10', xp: 50 },
+  { id: 'level_25', name: 'Veteran', desc: 'Reach level 25', xp: 200 },
+  { id: 'level_45', name: 'Poker God', desc: 'Reach level 45', xp: 750 },
+  { id: 'hands_10000', name: 'Iron Man', desc: 'Play 10,000 hands', xp: 600 },
+  { id: 'bank_10m', name: 'Ten Million Club', desc: 'Grow your bankroll to 10,000,000', xp: 1000 },
+  { id: 'streak_7', name: 'Dedicated', desc: 'Log in 7 days in a row', xp: 75 },
+  { id: 'streak_30', name: 'Devoted', desc: 'Log in 30 days in a row', xp: 300 },
+  { id: 'daily_all', name: 'Overachiever', desc: 'Finish all 3 daily challenges in one day', xp: 50 },
+  { id: 'dailies_25', name: 'Daily Grind', desc: 'Complete 25 daily challenges', xp: 150 },
+  { id: 'ach_25', name: 'Collector', desc: 'Unlock 25 achievements', xp: 100 },
+  { id: 'ach_60', name: 'Completionist', desc: 'Unlock 60 achievements', xp: 400 },
+  { id: 'style', name: 'Fresh Look', desc: 'Equip an unlocked felt or card back', xp: 15 },
+  { id: 'lucky_spin', name: 'Feeling Lucky', desc: 'Spin the daily lucky wheel', xp: 10 },
+  // more hidden ones
+  { id: 'h_crash_close', name: 'Threading the Needle', desc: 'Cash out of Crash within 3% of the crash point', xp: 100, hidden: true },
+  { id: 'h_lucky7', name: 'Lucky Sevens', desc: 'Have a bankroll of exactly $77,777', xp: 77, hidden: true },
+  { id: 'h_jackpot_spin', name: 'Wheel Winner', desc: 'Win the top prize on the daily lucky wheel', xp: 100, hidden: true },
   // social & misc
   { id: 'online', name: 'Social Butterfly', desc: 'Play a hand online', xp: 15 },
   { id: 'chat', name: 'Table Talk', desc: 'Send a chat message', xp: 5 },
@@ -94,7 +120,37 @@ const CHALLENGES = [
   { id: 'sng1', desc: 'Play a Sit & Go or Spin & Go', event: 'sngPlayed', goal: 1, reward: 1500 },
   { id: 'itm1', desc: 'Finish in the money in a tournament', event: 'sngCash', goal: 1, reward: 3000 },
   { id: 'casino3', desc: 'Win 3 rounds of any casino game', event: 'casinoWin', goal: 3, reward: 1500 },
+  { id: 'casino10', desc: 'Win 10 rounds of any casino game', event: 'casinoWin', goal: 10, reward: 3500 },
+  { id: 'crash10', desc: 'Fly 10 rounds of Crash', event: 'crashRound', goal: 10, reward: 1000 },
+  { id: 'crash3x', desc: 'Cash out of Crash at 3× or more, 3 times', event: 'crash3x', goal: 3, reward: 2500 },
+  { id: 'mines10', desc: 'Play 10 rounds of Mines', event: 'minesRound', goal: 10, reward: 1000 },
+  { id: 'plinko25', desc: 'Drop 25 Plinko balls', event: 'plinkoRound', goal: 25, reward: 1000 },
+  { id: 'dice20', desc: 'Roll the dice 20 times', event: 'diceRound', goal: 20, reward: 1000 },
+  { id: 'keno10', desc: 'Play 10 keno draws', event: 'kenoRound', goal: 10, reward: 1000 },
+  { id: 'hilo10', desc: 'Play 10 rounds of Hi-Lo', event: 'hiloRound', goal: 10, reward: 1000 },
+  { id: 'tower10', desc: 'Climb the tower 10 times', event: 'towerRound', goal: 10, reward: 1000 },
+  { id: 'derby5', desc: 'Bet on 5 Derby races', event: 'derbyRound', goal: 5, reward: 1000 },
+  { id: 'scratch10', desc: 'Scratch 10 tickets', event: 'scratchRound', goal: 10, reward: 1000 },
+  { id: 'wheel10', desc: 'Spin the Big Wheel 10 times', event: 'wheelRound', goal: 10, reward: 1000 },
+  { id: 'sicbo10', desc: 'Play 10 Sic Bo rolls', event: 'sicboRound', goal: 10, reward: 1000 },
+  { id: 'games4', desc: 'Play 4 different casino games', event: 'newGameToday', goal: 4, reward: 2500 },
 ];
+
+// Cosmetics: felts and card backs earned by levelling up or by achievements.
+// Equip them in Profile → Unlockables; they then replace each venue's own look.
+const UNLOCKS = [
+  { kind: 'felt', key: 'emerald', level: 1 }, { kind: 'felt', key: 'royal', level: 2 }, { kind: 'felt', key: 'forest', level: 3 },
+  { kind: 'felt', key: 'teal', level: 5 }, { kind: 'felt', key: 'crimson', level: 7 }, { kind: 'felt', key: 'violet', level: 9 },
+  { kind: 'felt', key: 'midnight', level: 12 }, { kind: 'felt', key: 'sand', level: 15 }, { kind: 'felt', key: 'charcoal', level: 18 },
+  { kind: 'felt', key: 'burgundy', level: 22 }, { kind: 'felt', key: 'rose', level: 26 }, { kind: 'felt', key: 'arctic', ach: 'crash_50' },
+  { kind: 'felt', key: 'gilded', ach: 'royal' }, { kind: 'felt', key: 'obsidian', ach: 'bank_1m' }, { kind: 'felt', key: 'nebula', ach: 'ach_60' },
+  { kind: 'back', key: 'crimson', level: 1 }, { kind: 'back', key: 'royal', level: 2 }, { kind: 'back', key: 'emerald', level: 4 },
+  { kind: 'back', key: 'carbon', level: 6 }, { kind: 'back', key: 'sunset', level: 8 }, { kind: 'back', key: 'ocean', level: 11 },
+  { kind: 'back', key: 'ruby', level: 14 }, { kind: 'back', key: 'gold', level: 17 }, { kind: 'back', key: 'onyx', level: 20 },
+  { kind: 'back', key: 'neon', level: 24 }, { kind: 'back', key: 'inferno', ach: 'h_crash' }, { kind: 'back', key: 'jade', ach: 'sng_5' },
+  { kind: 'back', key: 'platinum', ach: 'hands_1000' }, { kind: 'back', key: 'galaxy', ach: 'ach_25' }, { kind: 'back', key: 'royalgold', ach: 'royal' },
+];
+const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000, 3000, 50000];
 
 const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Poker God']];
 
@@ -129,6 +185,28 @@ class Profile {
     this.gifts = d.gifts || [];
     this.streak = d.streak || 0;
     this.challenges = d.challenges || null;
+    this.lastSpin = d.lastSpin || null;
+  }
+  // ── unlockables ──
+  hasUnlock(u) { return u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
+  unlockReq(u) { if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
+  ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
+  // ── daily lucky wheel ──
+  spinReady() { return this.lastSpin !== new Date().toLocaleDateString('en-CA'); }
+  takeSpin() {
+    if (!this.spinReady()) return null;
+    this.lastSpin = new Date().toLocaleDateString('en-CA');
+    const i = Math.random() < 0.02 ? LUCKY_PRIZES.length - 1 : Math.floor(Math.random() * (LUCKY_PRIZES.length - 1));
+    this.save();
+    return i;
+  }
+  awardSpin(i) {
+    const prize = LUCKY_PRIZES[i];
+    this.bankroll += prize;
+    this.unlock('lucky_spin');
+    if (i === LUCKY_PRIZES.length - 1) this.unlock('h_jackpot_spin');
+    this.checkBankroll(); this.save();
+    return prize;
   }
   // Chips granted from outside the game (gifts.json): applied once each, by id.
   claimGifts() {
@@ -154,7 +232,7 @@ class Profile {
     this.claimGifts();
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -166,6 +244,9 @@ class Profile {
       const reward = this.level * 500;
       this.bankroll += reward;
       for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title, reward });
+      if (this.level >= 10) this.unlock('level_10');
+      if (this.level >= 25) this.unlock('level_25');
+      if (this.level >= 45) this.unlock('level_45');
     }
   }
   // ── daily challenges: 3 per day, picked from the date ──
@@ -186,7 +267,10 @@ class Profile {
       c.progress = Math.min(c.goal, c.progress + n);
       if (c.progress >= c.goal) {
         c.done = true; this.bankroll += c.reward; this.addXp(15);
+        this.stats.dailiesDone = (this.stats.dailiesDone || 0) + 1;
         for (const fn of this.listeners) fn({ type: 'challenge', c });
+        if (ch.list.every(x => x.done)) this.unlock('daily_all');
+        if (this.stats.dailiesDone >= 25) this.unlock('dailies_25');
       }
     }
   }
@@ -197,6 +281,9 @@ class Profile {
     this.achievements[id] = Date.now();
     for (const fn of this.listeners) fn({ type: 'achievement', ach: a });
     this.addXp(a.xp);
+    const n = this.unlockedCount();
+    if (n >= 25) this.unlock('ach_25');
+    if (n >= 60) this.unlock('ach_60');
     return true;
   }
   checkBankroll() {
@@ -206,6 +293,8 @@ class Profile {
     if (b >= 50000) this.unlock('bank_50k');
     if (b >= 250000) this.unlock('bank_250k');
     if (b >= 1000000) this.unlock('bank_1m');
+    if (b >= 10000000) this.unlock('bank_10m');
+    if (this.bankroll === 77777) this.unlock('h_lucky7');
   }
   // Once per calendar day (after midnight): if you ended the day under $10,000 you're
   // topped back up to $10,000, plus a small login bonus.
@@ -229,6 +318,8 @@ class Profile {
       if (!first) {
         const bonus = 1000 * Math.min(7, this.streak);
         this.bankroll += bonus;
+        if (this.streak >= 7) this.unlock('streak_7');
+        if (this.streak >= 30) this.unlock('streak_30');
         out.push([this.streak > 1 ? `${this.streak}-day streak!` : 'Daily bonus', `+$${bonus.toLocaleString('en-US')} for showing up${this.streak < 7 ? ' · come back tomorrow for more' : ' · max streak bonus!'}`]);
       }
     }
@@ -242,9 +333,9 @@ class Profile {
   unlockedCount() { return Object.keys(this.achievements).length; }
   reset() {
     this.resetId = require('crypto').randomBytes(6).toString('hex');
-    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.lastRefill = null;
+    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.lastRefill = null; this.lastSpin = null;
     this._write();
   }
 }
 
-module.exports = { Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES };
+module.exports = { Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES };

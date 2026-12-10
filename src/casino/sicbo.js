@@ -62,7 +62,7 @@ class SicBoScreen extends CasinoScreen {
     this.result = [1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6));
     this.rollAt = Date.now(); this.rollDur = 1500 * Math.max(0.5, this.speed);
     this.state = 'rolling'; this.winners = null;
-    sound.play('shuffle', { gain: 0.7 });
+    sound.play('dice');
   }
   finishNow() { if (this.state === 'rolling') { this.rollAt = 0; this.update(); } }
   update() {

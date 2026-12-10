@@ -67,7 +67,7 @@ class WheelScreen extends CasinoScreen {
     this.endOff = this.offset + (2 + Math.floor(Math.random() * 2)) * N + ((this.resultIdx - cur + N) % N);
     this.spinStart = Date.now(); this.spinDur = 4600 * Math.max(0.5, this.speed);
     this.state = 'spinning'; this.winner = null;
-    sound.play('shuffle', { gain: 0.6 });
+    sound.play('wheel');
   }
   finishNow() { if (this.state === 'spinning') { this.spinStart = 0; this.update(); } }
   update() {

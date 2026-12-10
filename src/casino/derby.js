@@ -53,7 +53,7 @@ class DerbyScreen extends CasinoScreen {
     this.times[this.winner] = best * (0.97 - Math.random() * 0.02);
     this.phase = this.card.map(() => Math.random() * 6.28);
     this.t0 = Date.now(); this.state = 'racing'; this.net = null; this.order = null;
-    sound.play('deal');
+    sound.play('bugle');
   }
   progress(i, el) {
     const T0 = this.times[i], t = Math.min(1, el / T0);
@@ -65,7 +65,7 @@ class DerbyScreen extends CasinoScreen {
   update() {
     if (this.state !== 'racing') return;
     const el = Date.now() - this.t0;
-    if (Math.floor(el / 450) !== Math.floor((el - 60) / 450)) sound.play('click', { gain: 0.25, minGap: 100 });
+    if (el > 1500 && Math.floor(el / 1500) !== Math.floor((el - 60) / 1500)) sound.play('gallop', { gain: 0.6, minGap: 800 });
     if (el >= Math.max(...this.times)) {
       this.order = this.card.map((_, i) => i).sort((a, b) => this.times[a] - this.times[b]);
       const won = this.pick === this.winner, h = this.card[this.pick];

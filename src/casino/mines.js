@@ -17,6 +17,7 @@ function multiplier(mines, revealed) {
 class MinesScreen extends CasinoScreen {
   constructor(o) {
     super(Object.assign({ game: 'mines', title: 'Mines' }, o));
+    this.winSound = 'cashout';
     this.mines = 3; this.state = 'betting'; this.cur = 12;
     this.board = null; this.revealed = new Set();
     this.helpHint = 'arrows + Enter reveal · C cash out · ? help';
@@ -38,13 +39,13 @@ class MinesScreen extends CasinoScreen {
     if (this.state !== 'playing' || this.revealed.has(i)) return;
     if (this.board.has(i)) {
       this.boom = i; this.state = 'over';
-      sound.play('allin');
+      sound.play('boom');
       this.net = this.settle(this.bet, 0);
       this.finishedAt = Date.now();
       return;
     }
     this.revealed.add(i);
-    sound.play('chip', { gain: 0.6 + this.revealed.size * 0.02 });
+    sound.play('gem', { step: this.revealed.size - 1, minGap: 0 });
     if (this.revealed.size === N - this.mines) this.cashout();
   }
   cashout() {

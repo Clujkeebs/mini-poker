@@ -76,7 +76,7 @@ class RouletteScreen extends CasinoScreen {
     const cur = ((Math.round(this.offset) % 37) + 37) % 37;
     this.endOff = this.offset + laps * 37 + ((idx - cur + 37) % 37);
     this.state = 'spinning';
-    sound.play('shuffle', { gain: 0.6 });
+    sound.play('roulette');
   }
   update() {
     if (this.state !== 'spinning') return;

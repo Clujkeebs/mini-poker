@@ -41,7 +41,7 @@ class ScratchScreen extends CasinoScreen {
   }
   scratch(i) {
     if (this.state !== 'playing' || this.open.has(i)) return;
-    this.open.add(i); sound.play('card', { gain: 0.5, minGap: 30 });
+    this.open.add(i); sound.play('scratch', { gain: 0.8, minGap: 30 });
     if (this.open.size === 9) this.finish();
   }
   scratchAll() { if (this.state === 'playing') for (let i = 0; i < 9; i++) this.scratch(i); }
