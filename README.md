@@ -47,7 +47,8 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Detailed cards**: rounded corners, pip layouts like real cards, illustrated face cards, extra-large cards for your own hand on big terminals, and 6 card-back designs with an animated sheen
 - **Animated table**: cards deal from the deck, the flop flips, and chips slide into the pot and over to the winner
 - **6 felt colors** and an optional **4-color deck**
-- **Synthesized sound effects**: chip clicks, card flicks, a shuffle, knocks, a win fanfare, and an all-in rumble, plus a sound for every casino game: spinning reels, a roulette ball, rattling dice, a rocket launch and explosion in Crash, gems that climb in pitch in Mines and Tower, Plinko pegs, a bugle and hooves at the Derby, and a ka-ching when you cash out. Common sounds have several takes, so they don't repeat robotically. Volume is adjustable
+- **Original soundtrack**: a lounge-jazz loop at the tables and a casino-floor groove, composed in code (Settings → Audio → Music)
+- **Stereo synthesized sound effects**: chip clicks, card flicks, a shuffle, knocks, a win fanfare, and an all-in rumble, plus a sound for every casino game: spinning reels, a roulette ball, rattling dice, a rocket launch and explosion in Crash, gems that climb in pitch in Mines and Tower, Plinko pegs, a bugle and hooves at the Derby, and a ka-ching when you cash out. Common sounds have several takes, so they don't repeat robotically. Volume is adjustable
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Tutorials for every game**: a step-by-step guide opens the first time you play anything; press `?` (or *How to play* in the pause menu) to see it again
@@ -56,6 +57,8 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Unlockables**: 15 felts and 15 card backs earned by levelling up and from achievements. Equip them in *Profile → Unlockables* and they follow you to every table
 - **Daily lucky wheel**: a free spin every day for up to $10,000, with a 2% shot at the ★$50,000★ jackpot
 - **27 daily challenges** across poker, blackjack and every casino game, 3 new ones a day
+- **See what they had**: in solo games, once you fold you can see every hand still in play
+- **Supporter Pack**: optional, cosmetic-only (4 felts, 4 card backs, a ★ on the leaderboards). Redeem in *Profile → Supporter Pack*. Chips are never for sale
 - **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
 - **Global leaderboards**: everyone who plays (installed or over SSH) on one board, with your own world rank even outside the top 50. Boards: Richest, Level, Biggest pot, Tourney wins, Casino win
 - **Accounts** on the shared server: everyone logs in with their own username and PIN

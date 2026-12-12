@@ -161,6 +161,58 @@ test('online: folded cards stay hidden from other players', () => {
   assert.strictEqual(new Table({ revealFolded: false }).engine.revealFolded, false);
 });
 
+test('solo: after you fold you see what the others hold; online you do not', () => {
+  const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+  for (const id of ['a', 'b', 'c']) e.addPlayer({ id, name: id, chips: 1000 });
+  e.startHand();
+  const folder = e.toAct;
+  const live = [0, 1, 2].filter(i => i !== folder && e.seats[i]);
+  e.revealFolded = false;
+  assert(live.every(i => !e.viewFor(live[0] === i ? live[1] : live[0]).seats[i].hole.some(Boolean)), 'nobody peeks before folding');
+  e.act(folder, { type: 'fold' });
+  assert(live.every(i => e.viewFor(folder).seats[i].hole.every(c => c === null)), 'online: folding reveals nothing');
+  e.revealFolded = true;
+  assert(live.every(i => e.viewFor(folder).seats[i].hole.every(Boolean)), 'solo: folder sees live hands');
+  assert(live.every(i => !e.viewFor(live[0] === i ? live[1] : live[0]).seats[i].hole.some(Boolean)), 'players still in the hand still cannot see each other');
+});
+
+test('spin & go: prize table is a fair, slightly raked lottery', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const table = JSON.parse(/const SPIN_TABLE = (\[.*?\]);/.exec(src)[1]);
+  const total = table.reduce((a, [, p]) => a + p, 0), ev = table.reduce((a, [m, p]) => a + m * p, 0);
+  assert(Math.abs(total - 1) < 1e-9, 'probabilities sum to 1: ' + total);
+  assert(ev < 3, 'EV under 3x for a 3-player winner-take-all: ' + ev);
+  assert(/profile\.bankroll -= SPIN_BUYIN[^\n]*\n\s*setScreen\(new SpinReveal/.test(src), 'buy-in is taken before the reveal');
+});
+
+test('sound: every effect and both music loops render clean stereo', () => {
+  const { SOUNDS, renderMusic } = require('../src/sound')._render;
+  for (const [name, gen] of Object.entries(SOUNDS)) {
+    const { L, R } = gen(0);
+    assert(L.length === R.length && L.length > 100, name + ' length');
+    let pk = 0; for (let i = 0; i < L.length; i++) { assert(Number.isFinite(L[i]) && Number.isFinite(R[i]), name + ' NaN'); pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i])); }
+    assert(pk > 0.05 && pk <= 1, name + ' peak ' + pk);
+  }
+  const m = renderMusic('lounge');
+  assert(m.L.length > 44100 * 20, 'music loop is long enough');
+});
+
+test('website + supporter codes', () => {
+  const site = require('../src/net/site');
+  const html = site.indexPage({ version: '9.9.9', players: 1234 });
+  assert(html.includes('9.9.9') && html.includes('1,234') && html.includes('/install | sh') && !/\{\{\w+\}\}/.test(html), 'index filled');
+  process.env.DATA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mp-'));
+  const { Supporters } = require('../src/net/supporters');
+  const s = new Supporters();
+  const [code] = s.mint(1);
+  assert(/^MP-\w{4}-\w{4}-\w{4}$/.test(code));
+  assert(!s.redeem('player0001', 'MP-NOPE-NOPE-NOPE', 'ip').ok);
+  assert(s.redeem('player0001', code.toLowerCase(), 'ip').ok, 'redeem (case-insensitive)');
+  assert(s.isSupporter('player0001'));
+  assert(!s.redeem('player0002', code, 'ip').ok, 'a code works for one player only');
+  assert(new Supporters().isSupporter('player0001'), 'persisted');
+});
+
 test('casino games pay back what they claim', () => {
   const { rollCrash } = require('../src/casino/crash');
   let ret = 0; const N = 400000;

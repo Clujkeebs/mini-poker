@@ -481,6 +481,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     if (view.turnDeadline) {
       const left = Math.max(0, Math.ceil((view.turnDeadline - (Date.now() - ui.clockSkew)) / 1000));
       cv.text(ax + 11, y0 + 1, `${left}s`, left <= 5 ? T.red : T.gray, null, true);
+      if (left <= 5 && left > 0 && ui._timerTick !== left) { ui._timerTick = left; require('../sound').play('timer', { gain: 0.6, minGap: 800 }); }
     }
     let x = ax;
     x += button(cv, x, y0 + 3, 'F', 'Fold', T.action.FOLD);

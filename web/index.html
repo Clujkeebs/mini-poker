@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Poker: Texas Hold'em & a whole casino in your terminal</title>
+<meta name="description" content="Free Texas Hold'em, Spin & Go jackpots, blackjack and 18 casino games in your terminal. One command to install. Play solo vs bots or online with friends.">
+<meta property="og:title" content="Mini Poker: a whole casino in your terminal">
+<meta property="og:description" content="Free Hold'em, tournaments, blackjack & 18 casino games. One command to install.">
+<meta property="og:image" content="/og.svg">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#06120d; --felt:#0d3b28; --felt2:#0a2a1d; --felt-hi:#18744f;
+  --gold:#f2c14e; --gold2:#b8862a; --cream:#f5ecd7; --dim:#8fae9e; --red:#e5484d; --line:rgba(242,193,78,.18);
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace; --serif:'Fraunces',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--ink);color:var(--cream);font-family:var(--sans);line-height:1.6;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(1200px 700px at 50% -10%,rgba(24,116,79,.55),transparent 60%),
+             radial-gradient(800px 500px at 100% 100%,rgba(242,193,78,.07),transparent 60%);}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.07;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+main,header,footer{position:relative;z-index:1}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.logo{font-family:var(--serif);font-weight:900;font-size:22px;letter-spacing:.5px;color:var(--cream);text-decoration:none}
+.logo span{color:var(--gold)}
+.navlinks a{color:var(--dim);text-decoration:none;margin-left:22px;font-size:14px;font-weight:500}
+.navlinks a:hover{color:var(--cream)}
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center;padding:56px 0 80px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:3px;text-transform:uppercase;color:var(--gold)}
+h1{font-family:var(--serif);font-weight:900;font-size:clamp(44px,6vw,76px);line-height:1.02;margin:14px 0 20px;letter-spacing:-1px}
+h1 em{font-style:italic;color:var(--gold);font-weight:700}
+.lede{font-size:18px;color:#cfe0d6;max-width:520px}
+.suits{color:var(--red)}
+/* install box */
+.install{margin-top:30px;border:1px solid var(--line);border-radius:14px;background:rgba(6,18,13,.75);backdrop-filter:blur(6px);overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tab{flex:1;padding:12px 10px;background:none;border:0;color:var(--dim);font:600 13px var(--sans);cursor:pointer;border-bottom:2px solid transparent}
+.tab[aria-selected=true]{color:var(--gold);border-bottom-color:var(--gold);background:rgba(242,193,78,.05)}
+.cmd{display:flex;align-items:center;gap:12px;padding:18px}
+.cmd code{flex:1;font:600 14px var(--mono);color:var(--cream);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.cmd code::before{content:"$ ";color:var(--gold)}
+.copy{flex:none;background:var(--gold);color:#1a1205;border:0;border-radius:8px;padding:9px 14px;font:700 13px var(--sans);cursor:pointer;transition:transform .1s}
+.copy:active{transform:scale(.96)}
+.then{padding:0 18px 16px;font-size:13px;color:var(--dim)}
+.then code{font-family:var(--mono);color:var(--gold);background:rgba(242,193,78,.08);padding:2px 7px;border-radius:5px}
+.stats{display:flex;gap:28px;margin-top:22px;font-size:13px;color:var(--dim)}
+.stats b{display:block;font:800 22px var(--mono);color:var(--cream)}
+/* terminal */
+.term{border-radius:14px;background:#050b08;border:1px solid #1d3a2c;box-shadow:0 40px 120px -20px rgba(0,0,0,.8),0 0 0 1px rgba(242,193,78,.06),inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden;transform:perspective(1400px) rotateY(-6deg) rotateX(2deg)}
+.bar{display:flex;gap:7px;padding:12px 14px;background:#0b1712;border-bottom:1px solid #16291f}
+.bar i{width:11px;height:11px;border-radius:50%;background:#2a3a32}.bar i:nth-child(1){background:#ff5f57}.bar i:nth-child(2){background:#febc2e}.bar i:nth-child(3){background:#28c840}
+.bar span{margin-left:auto;font:12px var(--mono);color:#557a66}
+pre#screen{font:13px/1.35 var(--mono);padding:18px 16px 20px;color:#cfe0d6;min-height:430px;white-space:pre}
+.g{color:var(--gold)}.r{color:#ff6b6b}.w{color:#fff}.d{color:#5c7d6c}.c{color:#6ee7f0}.gr{color:#4ade80}.f{color:#1f8a5b}.m{color:#e879f9}
+.card{color:#111;background:#f6f2e8;border-radius:2px}.cr{color:#d01c2a;background:#f6f2e8}.back{color:#f2c14e;background:#7a1222}
+/* sections */
+section{padding:90px 0;border-top:1px solid rgba(255,255,255,.04)}
+h2{font-family:var(--serif);font-size:clamp(32px,4vw,48px);font-weight:700;letter-spacing:-.5px;margin-bottom:12px}
+.sub{color:var(--dim);max-width:620px;margin-bottom:44px;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.tile{border:1px solid rgba(255,255,255,.06);background:linear-gradient(180deg,rgba(13,59,40,.55),rgba(10,42,29,.25));border-radius:14px;padding:24px;transition:border-color .2s,transform .2s}
+.tile:hover{border-color:var(--line);transform:translateY(-3px)}
+.tile .ico{font:800 20px var(--mono);color:var(--gold);margin-bottom:12px;letter-spacing:2px}
+.tile h3{font-family:var(--serif);font-size:22px;margin-bottom:6px}
+.tile p{color:#b9cfc3;font-size:15px}
+.tag{display:inline-block;font:700 10px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:#1a1205;background:var(--gold);padding:3px 7px;border-radius:4px;margin-left:6px;vertical-align:middle}
+.feats{columns:2;column-gap:48px;list-style:none}
+.feats li{break-inside:avoid;padding:12px 0 12px 30px;position:relative;border-bottom:1px dashed rgba(255,255,255,.07);color:#cfe0d6}
+.feats li::before{content:"♠";position:absolute;left:0;color:var(--gold)}
+.feats li:nth-child(4n+2)::before{content:"♥";color:var(--red)}.feats li:nth-child(4n+3)::before{content:"♦";color:var(--red)}.feats li:nth-child(4n)::before{content:"♣"}
+.feats b{color:var(--cream)}
+/* leaderboard */
+.lb{border:1px solid var(--line);border-radius:14px;overflow:hidden;max-width:640px}
+.lb div{display:grid;grid-template-columns:48px 1fr auto;padding:12px 18px;border-bottom:1px solid rgba(255,255,255,.05);font-family:var(--mono);font-size:14px}
+.lb div:nth-child(-n+3) span:first-child{color:var(--gold);font-weight:800}
+.lb .vip{color:var(--gold)}
+/* support */
+.support{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.pack{position:relative;border-radius:18px;padding:34px;background:linear-gradient(145deg,#1b1206,#3a2508 40%,#0d0904);border:1px solid rgba(242,193,78,.45);box-shadow:0 30px 80px -30px rgba(242,193,78,.35)}
+.pack::before{content:"";position:absolute;inset:0;border-radius:18px;background:linear-gradient(115deg,transparent 30%,rgba(255,236,170,.13) 45%,transparent 60%);background-size:250% 100%;animation:sheen 5s linear infinite;pointer-events:none}
+@keyframes sheen{from{background-position:150% 0}to{background-position:-100% 0}}
+.pack h3{font-family:var(--serif);font-size:30px;color:var(--gold)}
+.price{font:800 46px var(--serif);margin:10px 0 2px}.price small{font:500 14px var(--sans);color:var(--dim)}
+.pack ul{list-style:none;margin:18px 0 26px}.pack li{padding:6px 0;color:#efe3c6}.pack li::before{content:"★ ";color:var(--gold)}
+.btn{display:inline-block;background:var(--gold);color:#1a1205;text-decoration:none;font:800 15px var(--sans);padding:14px 26px;border-radius:10px;border:0;cursor:pointer;box-shadow:0 8px 30px -8px rgba(242,193,78,.6)}
+.btn.ghost{background:none;color:var(--gold);border:1px solid var(--line);box-shadow:none}
+.pack[data-state=soon] .btn.buy{opacity:.5;pointer-events:none}
+.pack[data-state=soon] .btn.buy::after{content:" · coming soon"}
+.fair{color:var(--dim);font-size:15px}
+.fair h3{font-family:var(--serif);color:var(--cream);font-size:24px;margin-bottom:10px}
+.fair p{margin-bottom:12px}
+/* faq */
+details{border-bottom:1px solid rgba(255,255,255,.07);padding:18px 0;max-width:780px}
+summary{cursor:pointer;font:600 17px var(--sans);list-style:none}
+summary::after{content:"+";float:right;color:var(--gold);font-size:22px;line-height:1}
+details[open] summary::after{content:"–"}
+details p{color:#b9cfc3;margin-top:10px}
+details code{font-family:var(--mono);color:var(--gold);font-size:14px}
+footer{padding:50px 0 70px;color:var(--dim);font-size:14px;border-top:1px solid rgba(255,255,255,.05)}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--gold);color:#1a1205;font-weight:700;padding:10px 18px;border-radius:999px;transition:transform .25s;z-index:9}
+.toast.on{transform:translateX(-50%) translateY(0)}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s,transform .7s}.reveal.in{opacity:1;transform:none}
+@media (max-width:900px){.hero,.support{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.feats{columns:1}.term{transform:none}pre#screen{font-size:10px;min-height:340px}.navlinks{display:none}}
+@media (max-width:560px){.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <nav>
+    <a class="logo" href="/">♠ Mini <span>Poker</span></a>
+    <div class="navlinks"><a href="#games">Games</a><a href="#features">Features</a><a href="#leaderboard">Leaderboard</a><a href="#support">Support</a><a href="#faq">FAQ</a><a href="https://github.com/Clujkeebs/mini-poker">GitHub</a></div>
+  </nav>
+</header>
+<main>
+<div class="wrap hero">
+  <div>
+    <div class="eyebrow">Free · open source · v{{VERSION}}</div>
+    <h1>A whole casino,<br>in your <em>terminal.</em></h1>
+    <p class="lede">No-Limit Hold'em against bots with real personalities, Spin &amp; Go jackpots, blackjack and 18 casino games. Play your friends with a room code. <span class="suits">♥ ♦</span> One command to install.</p>
+    <div class="install" role="tablist">
+      <div class="tabs">
+        <button class="tab" role="tab" aria-selected="true" data-cmd="curl -fsSL https://mini-poker.up.railway.app/install | sh" data-then="Then open a new terminal and type">Mac / Linux</button>
+        <button class="tab" role="tab" aria-selected="false" data-cmd="irm https://mini-poker.up.railway.app/install.ps1 | iex" data-then="In PowerShell. Then open a new window and type">Windows</button>
+        <button class="tab" role="tab" aria-selected="false" data-cmd="ssh -t -p 53121 play@iriguchi.proxy.rlwy.net" data-then="No install at all: it runs on our server. Works on Mac, Linux and Windows 10+">Play instantly (SSH)</button>
+        <button class="tab" role="tab" aria-selected="false" data-cmd="npx mini-poker" data-then="Already have Node.js 18+? Run it straight from npm">npx</button>
+      </div>
+      <div class="cmd"><code id="cmd">curl -fsSL https://mini-poker.up.railway.app/install | sh</code><button class="copy" id="copy">Copy</button></div>
+      <div class="then"><span id="then">Then open a new terminal and type</span> <code>mini poker</code></div>
+    </div>
+    <div class="stats"><div><b id="players">{{PLAYERS}}</b>players on the board</div><div><b>18</b>casino games</div><div><b>88</b>achievements</div></div>
+  </div>
+  <div class="term" aria-hidden="true">
+    <div class="bar"><i></i><i></i><i></i><span>mini poker · The Penthouse</span></div>
+    <pre id="screen"></pre>
+  </div>
+</div>
+
+<section id="games"><div class="wrap">
+  <div class="eyebrow">Game modes</div>
+  <h2>Pull up a chair.</h2>
+  <p class="sub">Start in The Basement with $10,000 and work your way up to the Billionaire's Yacht. Your bankroll, level and stats are saved between sessions.</p>
+  <div class="grid">
+    <div class="tile reveal"><div class="ico">A♠ K♠</div><h3>Career cash games</h3><p>Five venues with rising stakes and tougher bots: Tight, TAG, Maniac, Loose and Pro, all running Monte-Carlo equity.</p></div>
+    <div class="tile reveal"><div class="ico">×1000</div><h3>Spin &amp; Go <span class="tag">jackpot</span></h3><p>Three players, hyper-turbo blinds, and a wheel that sets the prize before the first card: up to 1000× your buy-in.</p></div>
+    <div class="tile reveal"><div class="ico">1·2·3</div><h3>Sit &amp; Go tournaments</h3><p>Six-max tournaments where blinds rise every few hands and the top three get paid. Includes a free Turbo Freeroll for when you're busted.</p></div>
+    <div class="tile reveal"><div class="ico">21</div><h3>Blackjack</h3><p>A built-in coach, side bets, and online tables with your friends. Dealer stands on 17, and blackjack pays 3:2.</p></div>
+    <div class="tile reveal"><div class="ico">7 7 7</div><h3>The casino floor</h3><p>Roulette, baccarat, slots, Crash, Plinko, Mines, Keno, Tower, Hi-Lo, Derby horse racing, scratchers and more.</p></div>
+    <div class="tile reveal"><div class="ico">K7QX</div><h3>Play with friends</h3><p>Private tables with a 6-character room code, chat, reconnects, and bots to fill empty seats. Or host one on your Wi-Fi with no internet.</p></div>
+  </div>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <div class="eyebrow">Built with love</div>
+  <h2>Way more than ASCII.</h2>
+  <p class="sub">Truecolor cards with real pip layouts, animated deals, sound that's synthesized from scratch, and a jazz lounge soundtrack.</p>
+  <ul class="feats">
+    <li><b>Full No-Limit rules</b>: side pots, split pots, min-raises, and the correct heads-up order</li>
+    <li><b>Original soundtrack</b>: lounge jazz at the tables and a casino-floor groove, all composed in code</li>
+    <li><b>Stereo sound design</b>: clay chips, card riffles, roulette balls that circle the speakers</li>
+    <li><b>Poker coach</b> (G) and a pot-odds helper, plus TV-style all-in equity</li>
+    <li><b>88 achievements</b> (30 hidden), XP, levels and titles from Fish to Poker God</li>
+    <li><b>30 unlockable felts &amp; card backs</b> that follow you to every table</li>
+    <li><b>Daily lucky wheel</b>, 27 daily challenges and login streaks</li>
+    <li><b>Global leaderboards</b>: Richest, Net won, Level, Biggest pot and more</li>
+    <li><b>Mouse support</b>, works at 80×24, and scales up on big screens</li>
+    <li><b>Offline solo play</b>, crash-safe autosave and automatic updates</li>
+  </ul>
+</div></section>
+
+<section id="leaderboard"><div class="wrap">
+  <div class="eyebrow">Live</div>
+  <h2>The richest players right now.</h2>
+  <p class="sub">Everyone who plays, installed or over SSH, is on one board. ★ marks a Supporter.</p>
+  <div class="lb" id="lb"><div><span>…</span><span>Loading the board</span><span></span></div></div>
+</div></section>
+
+<section id="support"><div class="wrap support">
+  <div class="pack reveal" data-state="{{SUPPORT_STATE}}">
+    <div class="eyebrow">One-time · forever</div>
+    <h3>Supporter Pack</h3>
+    <div class="price">{{SUPPORT_PRICE}} <small>one-time</small></div>
+    <ul>
+      <li>4 exclusive felts: Black Diamond, Aurora, Velvet Noir &amp; Casino Royale</li>
+      <li>4 exclusive card backs: VIP Gold, Holographic, Midnight Star &amp; Ember</li>
+      <li>A gold ★ next to your name on every leaderboard</li>
+      <li>Keeps the servers on and new games coming</li>
+    </ul>
+    <a class="btn buy" href="{{SUPPORT_URL}}">Get the Supporter Pack</a>
+    <a class="btn ghost" id="tip" href="{{TIP_URL}}" style="margin-left:8px">Tip the dev</a>
+  </div>
+  <div class="fair">
+    <h3>Fair play, always.</h3>
+    <p>Mini Poker is free, and it stays free. Every game mode, venue and casino game is open to everyone.</p>
+    <p>The Supporter Pack is <b>cosmetic only</b>. You can't buy chips, and you never will be able to. All chips are play money with no cash value, so the leaderboard stays earned.</p>
+    <p>After you check out you get a code. Enter it in <b>Profile → Supporter Pack</b> and everything unlocks right away.</p>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <div class="eyebrow">FAQ</div>
+  <h2>Questions.</h2>
+  <details><summary>Is it really free?</summary><p>Yes. It's open source (MIT) and every game is free. The optional Supporter Pack only adds cosmetics.</p></details>
+  <details><summary>Is this real-money gambling?</summary><p>No. All chips are play money and can't be bought, sold or cashed out. It's a game.</p></details>
+  <details><summary>How do I start it after installing?</summary><p>Open a new terminal and type <code>mini poker</code>. It updates itself automatically.</p></details>
+  <details><summary>Do I need admin rights or Node.js?</summary><p>Neither. The installer puts everything in your home folder and downloads its own copy of Node.js if you don't have one.</p></details>
+  <details><summary>Can I play with friends?</summary><p>Pick <b>Play with friends → Create a private table</b> and share the 6-letter code. Or run <code>npx mini-poker host</code>. On the same Wi-Fi you can host without internet.</p></details>
+  <details><summary>How do I turn the music or sound off?</summary><p>Press <code>Esc</code> in any game, or go to <b>Settings → Audio</b>. Music and sound effects each have their own volume.</p></details>
+  <details><summary>How do I uninstall?</summary><p>Delete the <code>~/.mini-poker</code> folder (on Windows, <code>%USERPROFILE%\.mini-poker</code>).</p></details>
+</div></section>
+</main>
+<footer><div class="wrap"><span>♠ ♥ Mini Poker · v{{VERSION}} · made by Clujkeebs</span><span><a href="https://github.com/Clujkeebs/mini-poker">GitHub</a> · Play money only · MIT licensed</span></div></footer>
+<div class="toast" id="toast">Copied to clipboard ✓</div>
+<script>
+// install tabs + copy
+const tabs=[...document.querySelectorAll('.tab')],cmd=document.getElementById('cmd'),thn=document.getElementById('then');
+const isWin=/Win/.test(navigator.platform);
+tabs.forEach(t=>t.onclick=()=>{tabs.forEach(x=>x.setAttribute('aria-selected',x===t));cmd.textContent=t.dataset.cmd;thn.textContent=t.dataset.then;});
+if(isWin)tabs[1].click();
+const toast=m=>{const e=document.getElementById('toast');e.textContent=m;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1600)};
+document.getElementById('copy').onclick=()=>{navigator.clipboard.writeText(cmd.textContent).then(()=>toast('Copied! Paste it in your terminal ✓'))};
+const tip=document.getElementById('tip');if(!tip.getAttribute('href'))tip.remove();
+// reveal on scroll
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15});
+document.querySelectorAll('.reveal').forEach(e=>io.observe(e));
+// live leaderboard
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+fetch('/leaderboard').then(r=>r.json()).then(d=>{
+  document.getElementById('players').textContent=(d.players||0).toLocaleString();
+  const rows=(d.bankroll||[]).slice(0,10);
+  document.getElementById('lb').innerHTML=rows.map((r,i)=>`<div><span>${i+1}</span><span>${esc(r.name)}${r.vip?' <span class="vip">★</span>':''} <span class="d">Lv ${r.level||1}</span></span><span>$${Number(r.bankroll||0).toLocaleString()}</span></div>`).join('')||'<div><span></span><span>No players yet. Be the first!</span><span></span></div>';
+}).catch(()=>{document.getElementById('lb').innerHTML='<div><span></span><span>Board unavailable right now</span><span></span></div>'});
+
+// ── animated terminal preview: a hand of hold'em plays out ──
+const S=document.getElementById('screen');
+const C=(r,s)=>{const red=s==='♥'||s==='♦';return `<span class="${red?'cr':'card'}"> ${r}${s} </span>`};
+const B='<span class="back"> ░░ </span>';
+const frames=[];
+const vlen=h=>h.replace(/<[^>]+>/g,'').replace(/&\w+;/g,'x').length;
+const pad=(h,n)=>h+' '.repeat(Math.max(0,n-vlen(h)));
+const row=h=>`      <span class="f">│</span>${pad(h,38)}<span class="f">│</span>`;
+function table(o){
+  const board=o.board.map(c=>c?C(c[0],c[1]):'<span class="d"> ·· </span>').join(' ');
+  const hero=o.hero?C('A','♠')+' '+C('K','♠'):B+' '+B;
+  const vill=o.show?C('Q','♥')+' '+C('Q','♦'):B+' '+B;
+  return [
+`<span class="d">  ♠ The Penthouse · blinds 500/1,000 · #${o.hand}</span>`,
+``,
+`        <span class="w">Viktor</span> <span class="d">(Pro)</span>              <span class="w">Lola</span> <span class="d">(Maniac)</span>`,
+`        ${vill}  <span class="g">$${o.vs}</span>     ${o.lola}`,
+`      <span class="f">╭──────────────────────────────────────╮</span>`,
+row(''),
+row('   '+board),
+row(''),
+row(`          <span class="g">POT  $${o.pot}</span>`),
+row('   '+o.msg),
+`      <span class="f">╰──────────────────────────────────────╯</span>`,
+``,
+`        <span class="c">▶ You</span> <span class="d">(Lv 23 Shark)</span>   ${hero}  <span class="g">$${o.me}</span>`,
+`        ${o.hint}`,
+``,
+`  ${o.bar}`,
+``,
+`  <span class="d">odds</span> ${o.odds}`,
+].join('\n');
+}
+const btns='<span class="d">[</span><span class="r">F</span><span class="d">]old  [</span><span class="c">C</span><span class="d">]all  [</span><span class="g">R</span><span class="d">]aise  [</span><span class="m">A</span><span class="d">]ll-in</span>';
+const meter=p=>`<span class="gr">${'█'.repeat(Math.round(p/5))}</span><span class="d">${'░'.repeat(20-Math.round(p/5))}</span> <span class="w">${p}%</span>`;
+const st=(o)=>Object.assign({hand:'1,284',board:[null,null,null,null,null],vs:'48,200',lola:'<span class="d">folded</span>',pot:'1,500',msg:'',me:'52,750',hero:true,show:false,hint:'<span class="gr">Ace-King suited</span>',bar:btns,odds:meter(46)},o);
+frames.push([st({msg:'<span class="d">Viktor raises to 3,000</span>',pot:'4,500'}),1600]);
+frames.push([st({msg:'<span class="g">You 3-bet to 9,500</span>',pot:'13,000',me:'43,250',bar:'<span class="d">Viktor is thinking…</span>'}),1500]);
+frames.push([st({msg:'<span class="r">Viktor goes ALL IN</span>',pot:'60,700',vs:'0',me:'43,250'}),1700]);
+frames.push([st({msg:'<span class="m">You call. ALL IN!</span>',pot:'97,200',vs:'0',me:'0',show:true,odds:meter(46),bar:'<span class="m">★ ALL IN ★</span>  <span class="d">running it out…</span>'}),1500]);
+frames.push([st({board:[['K','♦'],['7','♣'],['2','♥'],null,null],msg:'',pot:'97,200',vs:'0',me:'0',show:true,odds:meter(91),hint:'<span class="gr">Pair of Kings</span>',bar:'<span class="m">★ ALL IN ★</span>'}),1500]);
+frames.push([st({board:[['K','♦'],['7','♣'],['2','♥'],['Q','♣'],null],msg:'',pot:'97,200',vs:'0',me:'0',show:true,odds:meter(5),hint:'<span class="gr">Pair of Kings</span>',bar:'<span class="r">Set of Queens for Viktor…</span>'}),1700]);
+frames.push([st({board:[['K','♦'],['7','♣'],['2','♥'],['Q','♣'],['T','♠']],msg:'<span class="g">★ BROADWAY! You win $97,200 ★</span>',pot:'0',vs:'0',me:'97,200',show:true,odds:meter(100),hint:'<span class="g">Straight, Ace high</span>',bar:'<span class="g">♪ ka-ching ♪</span>  <span class="d">Space: next hand</span>'}),3200]);
+let fi=0;(function tick(){const [o,ms]=frames[fi];S.innerHTML=table(o);fi=(fi+1)%frames.length;setTimeout(tick,ms)})();
+</script>
+</body>
+</html>

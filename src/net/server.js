@@ -78,12 +78,17 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const rooms = new Map();
 
   const board = new Leaderboard();
+  const supporters = new (require('./supporters').Supporters)();
+  const site = require('./site');
+  const readBody = (req, max, cb) => { let body = ''; req.on('data', d => { body += d; if (body.length > max) req.destroy(); }); req.on('end', () => { let j = null; try { j = JSON.parse(body); } catch {} cb(j); }); };
+  const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-cache' }); res.end(JSON.stringify(obj)); };
+  const isAdmin = req => { const want = process.env.ADMIN_TOKEN || '', got = String(req.headers['x-admin-token'] || ''); return want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want)); };
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     if (url === '/leaderboard' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
       const me = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
-      res.end(JSON.stringify(board.top(50, me)));
+      res.end(JSON.stringify(board.top(50, me, id => supporters.isSupporter(id))));
       return;
     }
     if (url === '/gifts' && req.method === 'GET') {
@@ -106,6 +111,26 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       });
       return;
     }
+    if (url === '/supporter' && req.method === 'GET') {
+      const id = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
+      return json(res, 200, { supporter: supporters.isSupporter(id) });
+    }
+    if (url === '/redeem' && req.method === 'POST') {
+      return readBody(req, 1000, b => { const r = b ? supporters.redeem(b.id, b.code, clientIp(req)) : { ok: false, error: 'bad json' }; log('redeem', r.ok ? 'ok' : r.error); json(res, r.ok ? 200 : 400, r); });
+    }
+    if (url === '/admin/codes' && req.method === 'POST') {
+      if (!isAdmin(req)) return json(res, 403, { ok: false, error: 'forbidden' });
+      return readBody(req, 1000, b => json(res, 200, { ok: true, codes: supporters.mint((b && b.count) || 1, (b && b.note) || 'admin') }));
+    }
+    if (url === '/thanks') {
+      const sid = (/[?&]session_id=([\w]{10,200})/.exec(req.url || '') || [])[1] || '';
+      supporters.fromStripeSession(sid).then(r => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(site.thanksPage(r)); });
+      return;
+    }
+    if (url === '/stats.json') {
+      return json(res, 200, { version: require('../../package.json').version, players: board.all().length, rooms: rooms.size });
+    }
+    if (site.serve(url, req, res)) return;
     if (url === '/score' && req.method === 'POST') {
       let body = '';
       req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); });
@@ -141,6 +166,11 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
         res.end(body);
       } catch { res.writeHead(500); res.end('installer missing\n'); }
+      return;
+    }
+    if (url === '/' && /text\/html/.test(String(req.headers.accept || ''))) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      res.end(site.indexPage({ version: require('../../package.json').version, players: board.all().length }));
       return;
     }
     if (url === '/health' || url === '/') {

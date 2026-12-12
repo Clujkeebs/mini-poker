@@ -148,6 +148,8 @@ const UNLOCKS = [
   { kind: 'back', key: 'carbon', level: 6 }, { kind: 'back', key: 'sunset', level: 8 }, { kind: 'back', key: 'ocean', level: 11 },
   { kind: 'back', key: 'ruby', level: 14 }, { kind: 'back', key: 'gold', level: 17 }, { kind: 'back', key: 'onyx', level: 20 },
   { kind: 'back', key: 'neon', level: 24 }, { kind: 'back', key: 'inferno', ach: 'h_crash' }, { kind: 'back', key: 'jade', ach: 'sng_5' },
+  { kind: 'felt', key: 'diamond', supporter: true }, { kind: 'felt', key: 'aurora', supporter: true }, { kind: 'felt', key: 'noir', supporter: true }, { kind: 'felt', key: 'royale', supporter: true },
+  { kind: 'back', key: 'vip', supporter: true }, { kind: 'back', key: 'holo', supporter: true }, { kind: 'back', key: 'midnightstar', supporter: true }, { kind: 'back', key: 'emberdeck', supporter: true },
   { kind: 'back', key: 'platinum', ach: 'hands_1000' }, { kind: 'back', key: 'galaxy', ach: 'ach_25' }, { kind: 'back', key: 'royalgold', ach: 'royal' },
 ];
 const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000, 3000, 50000];
@@ -186,10 +188,11 @@ class Profile {
     this.streak = d.streak || 0;
     this.challenges = d.challenges || null;
     this.lastSpin = d.lastSpin || null;
+    this.supporter = !!d.supporter;
   }
   // ── unlockables ──
-  hasUnlock(u) { return u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
-  unlockReq(u) { if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
+  hasUnlock(u) { return u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
+  unlockReq(u) { if (u.supporter) return 'Supporter Pack: mini-poker.up.railway.app'; if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
   ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
   // ── daily lucky wheel ──
   spinReady() { return this.lastSpin !== new Date().toLocaleDateString('en-CA'); }
@@ -241,7 +244,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }

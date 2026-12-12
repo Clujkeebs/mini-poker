@@ -47,6 +47,10 @@ const FELTS = {
   arctic:   { label: 'Arctic Ice', center: [110, 170, 205], edge: [30, 70, 110], text: [230, 248, 255], rail: [[220, 235, 245], [110, 130, 150]] },
   gilded:   { label: 'Gilded Royale', center: [150, 116, 36], edge: [70, 46, 8], text: [255, 236, 170], rail: [[60, 20, 90], [24, 6, 40]] },
   obsidian: { label: 'Obsidian', center: [26, 26, 30], edge: [6, 6, 8], text: [200, 170, 100], rail: [[230, 190, 90], [120, 90, 30]] },
+  diamond:  { label: '★ Black Diamond', center: [34, 40, 52], edge: [8, 10, 16], text: [210, 230, 255], rail: [[200, 220, 245], [90, 110, 140]] },
+  aurora:   { label: '★ Aurora', center: [24, 120, 120], edge: [36, 18, 80], text: [190, 255, 230], rail: [[150, 90, 220], [50, 20, 90]] },
+  noir:     { label: '★ Velvet Noir', center: [70, 12, 22], edge: [14, 4, 6], text: [255, 200, 120], rail: [[20, 20, 22], [4, 4, 5]] },
+  royale:   { label: '★ Casino Royale', center: [16, 84, 60], edge: [4, 30, 22], text: [255, 225, 140], rail: [[240, 200, 100], [130, 90, 30]] },
   nebula:   { label: 'Nebula', center: [70, 30, 120], edge: [10, 14, 50], text: [220, 190, 255], rail: [[90, 200, 230], [30, 60, 110]] },
 };
 
@@ -65,6 +69,10 @@ const BACKS = {
   jade:      { label: 'Imperial Jade', a: [40, 160, 110], b: [10, 70, 50], line: [220, 200, 120], emblem: [255, 225, 130], pattern: 'diamond' },
   platinum:  { label: 'Platinum', a: [200, 205, 215], b: [120, 126, 140], line: [255, 255, 255], emblem: [60, 64, 80], pattern: 'lattice' },
   galaxy:    { label: 'Galaxy', a: [110, 40, 200], b: [8, 10, 40], line: [200, 220, 255], emblem: [255, 255, 255], pattern: 'gradient' },
+  vip:       { label: '★ VIP Gold', a: [250, 210, 110], b: [150, 100, 20], line: [255, 255, 230], emblem: [40, 20, 0], pattern: 'diamond' },
+  holo:      { label: '★ Holographic', a: [120, 240, 255], b: [255, 120, 230], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient' },
+  midnightstar: { label: '★ Midnight Star', a: [20, 24, 60], b: [4, 6, 20], line: [240, 200, 100], emblem: [255, 230, 140], pattern: 'lattice' },
+  emberdeck: { label: '★ Ember', a: [60, 10, 6], b: [20, 4, 2], line: [255, 120, 40], emblem: [255, 200, 90], pattern: 'checker' },
   royalgold: { label: 'Royal Flush', a: [90, 20, 130], b: [40, 6, 60], line: [255, 210, 90], emblem: [255, 225, 120], pattern: 'diamond' },
 };
 

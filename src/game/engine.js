@@ -327,9 +327,13 @@ class Engine {
   // Serializable view for one viewer (seat index or -1 for spectator).
   viewFor(viewerSeat) {
     const showdownReveal = this.revealAll;
+    // Solo tables only: once you've folded you're out of the hand, so you get to see
+    // what everyone else was holding (great for learning). Online tables never do this.
+    const me = viewerSeat >= 0 ? this.seats[viewerSeat] : null;
+    const peek = !!(this.revealFolded && me && me.inHand && me.folded);
     const seats = this.seats.map((p, i) => {
       if (!p) return null;
-      const reveal = i === viewerSeat || (showdownReveal && p.inHand && !p.folded) || p.shown || (this.revealFolded && p.inHand && p.folded && !p.leaving);
+      const reveal = i === viewerSeat || (showdownReveal && p.inHand && !p.folded) || p.shown || (this.revealFolded && p.inHand && p.folded && !p.leaving) || (peek && p.inHand && !p.leaving);
       return {
         name: p.name, chips: p.chips, bet: p.bet, isBot: p.isBot, avatar: p.avatar,
         folded: p.folded, allIn: p.allIn, inHand: p.inHand, sittingOut: p.sittingOut, disconnected: !!p.disconnected,
@@ -347,7 +351,7 @@ class Engine {
       result: r && {
         showdown: r.showdown, winnings: r.winnings, winnerSeats: r.winnerSeats, at: r.at,
         pots: r.pots, rabbit: r.rabbit,
-        evals: Object.fromEntries(Object.entries(r.evals).filter(([i]) => showdownReveal || +i === viewerSeat).map(([i, e]) => [i, { name: e.name, best: e.best, cat: e.cat, ranks: e.ranks }])),
+        evals: Object.fromEntries(Object.entries(r.evals).filter(([i]) => showdownReveal || peek || +i === viewerSeat).map(([i, e]) => [i, { name: e.name, best: e.best, cat: e.cat, ranks: e.ranks }])),
       },
     };
   }

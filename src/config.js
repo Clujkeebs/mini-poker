@@ -16,7 +16,7 @@ const defaults = {
   speed: 'normal',        // relaxed | normal | fast | turbo
   foldMode: 'fast',       // watch | fast | skip
   nextHand: 'auto',       // auto | key
-  sound: true, volume: 70, turnAlert: true,
+  sound: true, volume: 70, turnAlert: true, music: true, musicVolume: 30,
   felt: 'emerald', back: 'crimson', deck: 'two', animations: true,
 };
 

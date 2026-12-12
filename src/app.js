@@ -301,8 +301,10 @@ function settingsRows(ctx = {}) {
   H('Audio');
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
+  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, 'Original lounge & casino-floor loops');
+  opt('Music volume', () => `${'▮'.repeat(cfg.musicVolume / 10)}${'▯'.repeat(10 - cfg.musicVolume / 10)} ${cfg.musicVolume}%`, d => { cfg.musicVolume = clamp(cfg.musicVolume + d * 10, 0, 100); cfg.music = cfg.musicVolume > 0; sound.init(cfg); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
-  rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'chip', 'bet', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
+  rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'flop', 'chip', 'bet', 'raise', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
   H('Visuals');
   rows.push({ label: 'Table & cards', get: () => 'set by each casino', hint: 'Every casino, tournament and table has its own felt and deck' });
   opt('Animations', () => (cfg.animations ? 'On' : 'Off'), () => { cfg.animations = !cfg.animations; T.animations = cfg.animations; }, 'Card flips, chip slides, sheen');
@@ -663,7 +665,8 @@ class LeaderboardScreen {
       cv.fill(x + 2, yy, w - 4, 1, bg);
       const medal = i < 3 ? ['1st', '2nd', '3rd'][i] : String(i + 1).padStart(3);
       cv.text(x + 3, yy, medal, i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
-      cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
+      const nm = cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
+      if (r.vip) cv.text(x + 9 + nm, yy, '★', T.gold, bg, true);
       cv.text(x + 25, yy, `Lv ${r.level}`, T.gray, bg);
       const v = val(r); cv.text(x + w - 4 - v.length, yy, v, key === 'net' && r.net < 0 ? T.red : T.gold, bg, true);
     });
@@ -762,7 +765,8 @@ class GameScreen {
       for (let k = 0; k < Math.min(12, n * 2); k++) setTimeout(() => sound.play('deal', { gain: 0.8, minGap: 30 }), 350 + k * 75);
       return;
     }
-    if (v.board.length > prev.board.length) for (let i = prev.board.length; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), (i - prev.board.length) * 170);
+    if (prev.board.length === 0 && v.board.length >= 3) { sound.play('flop'); for (let i = 3; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), 500 + (i - 3) * 170); }
+    else if (v.board.length > prev.board.length) for (let i = prev.board.length; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), (i - prev.board.length) * 170);
     v.seats.forEach((s, i) => {
       const p = prev.seats[i];
       if (!s || !s.last || !p) return;
@@ -771,7 +775,8 @@ class GameScreen {
       if (a.type === 'FOLD') sound.play('fold');
       else if (a.type === 'CHECK') sound.play('check');
       else if (a.type === 'CALL') sound.play('chip');
-      else if (a.type === 'BET' || a.type === 'RAISE') sound.play('bet');
+      else if (a.type === 'RAISE') sound.play('raise');
+      else if (a.type === 'BET') sound.play('bet');
       else if (a.type === 'ALL IN') sound.play('allin');
     });
     const hadBets = prev.seats.some(s => s && s.bet > 0), noBets = !v.seats.some(s => s && s.bet > 0);
@@ -1193,7 +1198,7 @@ class CasinoLobby {
   }
 }
 
-function casinoMenu() { setScreen(new CasinoLobby()); }
+function casinoMenu() { sound.setTrack('floor'); setScreen(new CasinoLobby()); }
 
 function slotLobby() {
   setScreen(new SlotLobby({
@@ -1278,7 +1283,7 @@ function sngMenu() {
     lockText: () => `Need $${fmt(t.buyIn)} (you have $${fmt(profile.bankroll)})`,
     action: () => startSng(Object.assign({ venue: `sng-${i}` }, t), i >= 3 ? 6 : 8),
   }));
-  items.push({ label: 'Spin & Go jackpot', right: () => 'buy-in $1,000 · up to $1,000,000', hint: '3 players · hyper-turbo · winner takes a random 2x to 1000x prize!', locked: () => profile.bankroll < 1000, lockText: () => 'Need $1,000', action: () => startSpin() });
+  items.push({ label: 'Spin & Go jackpot', right: () => `buy-in $1,000 · ${Math.max(0, SPIN_DAILY_MAX - spinsToday())} left today`, hint: '3 players · hyper-turbo · winner takes a random 2x to 1000x prize!', locked: () => profile.bankroll < SPIN_BUYIN || spinsToday() >= SPIN_DAILY_MAX, lockText: () => (spinsToday() >= SPIN_DAILY_MAX ? 'Daily limit reached: back tomorrow' : 'Need $1,000'), action: () => startSpin() });
   items.push({ label: 'Turbo Freeroll', right: 'free · 1st $1,000', hint: 'No buy-in. Blinds rise every 4 hands. Great when you are broke', action: () => startSng({ name: 'Turbo Freeroll', venue: 'freeroll', buyIn: 0, freeroll: 1000 }, 4) });
   items.push({ label: 'Back', action: pokerMenu });
   setScreen(new Menu('TOURNAMENTS', items, { back: pokerMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)} · prizes 1st ×3 · 2nd ×1.8 · 3rd ×1.2` }));
@@ -1290,12 +1295,24 @@ function bestTable() {
 }
 
 // Spin & Go: the prize multiplier is revealed by a spinning wheel before the cards fly.
-const SPIN_TABLE = [[2, 0.75], [3, 0.15], [5, 0.06], [10, 0.03], [100, 0.009], [1000, 0.001]];
+// Expected prize is ~2.8x the buy-in across 3 players (like a real site's rake), so
+// grinding Spin & Gos loses slowly on average unless you genuinely out-play the bots.
+const SPIN_TABLE = [[2, 0.78], [3, 0.14], [5, 0.05], [10, 0.025], [25, 0.004], [100, 0.0009], [1000, 0.0001]];
+const SPIN_BUYIN = 1000, SPIN_DAILY_MAX = 25;
+function spinsToday() {
+  const d = new Date().toDateString();
+  if (profile.stats.spinDay !== d) { profile.stats.spinDay = d; profile.stats.spinsToday = 0; }
+  return profile.stats.spinsToday || 0;
+}
 function startSpin() {
+  if (profile.bankroll < SPIN_BUYIN) { toast('Spin & Go', `You need $${fmt(SPIN_BUYIN)} to enter`, T.red); return sngMenu(); }
+  if (spinsToday() >= SPIN_DAILY_MAX) { toast('Spin & Go', `Daily limit of ${SPIN_DAILY_MAX} reached. Back tomorrow!`, T.red); return sngMenu(); }
   let r = Math.random(), mult = 2;
   for (const [m, p] of SPIN_TABLE) { if (r < p) { mult = m; break; } r -= p; }
-  const buyIn = 1000;
-  setScreen(new SpinReveal(mult, () => startSng({ name: `Spin & Go ×${mult}`, venue: 'spin', buyIn, spin: true, prize: buyIn * mult, players: 3 }, 3)));
+  // Pay the buy-in BEFORE the multiplier is revealed: quitting during the reveal used to
+  // let players re-roll for free until they saw x1000.
+  profile.bankroll -= SPIN_BUYIN; profile.stats.spinsToday++; profile.save();
+  setScreen(new SpinReveal(mult, () => startSng({ name: `Spin & Go ×${mult}`, venue: 'spin', buyIn: SPIN_BUYIN, prepaid: true, spin: true, prize: SPIN_BUYIN * mult, players: 3 }, 3)));
 }
 class SpinReveal {
   constructor(mult, next) { this.mult = mult; this.next = next; this.at = Date.now(); this.done = false; setTimeout(() => this.finish(), 3600); sound.play('shuffle'); }
@@ -1316,14 +1333,15 @@ class SpinReveal {
     cv.center(y + 3, 'prize multiplier', T.gray, bg, false, x + w / 2);
     const big = `×${shown}`;
     cv.center(y + 5, ` ${big} `, settle >= 1 ? [10, 10, 10] : T.white, settle >= 1 ? T.gold : [60, 30, 90], true, x + w / 2);
-    if (settle >= 1) { cv.center(y + 7, `Winner takes $${fmt(1000 * this.mult)}!`, T.gold, bg, true, x + w / 2); if (!this.cheered) { this.cheered = true; sound.play(this.mult >= 10 ? 'bigwin' : 'win'); } if (this.mult >= 10 && T.animations) confetti(cv, this.at + 2600); }
+    if (settle >= 1) { cv.center(y + 7, `Winner takes $${fmt(SPIN_BUYIN * this.mult)}!`, T.gold, bg, true, x + w / 2); if (!this.cheered) { this.cheered = true; sound.play(this.mult >= 25 ? 'megawin' : this.mult >= 10 ? 'bigwin' : 'win'); } if (this.mult >= 10 && T.animations) confetti(cv, this.at + 2600); }
   }
   key() { if (Date.now() - this.at > 2700) this.finish(); }
   click() { this.key(); }
 }
 
 function startSng(tier, handsPerLevel) {
-  profile.bankroll -= tier.buyIn; profile.stats.sngPlayed++; profile.event('sngPlayed'); profile.save();
+  if (!tier.prepaid) profile.bankroll -= tier.buyIn;
+  profile.stats.sngPlayed++; profile.event('sngPlayed'); profile.save();
   const nBots = (tier.players || 6) - 1;
   const conn = new SoloConnection(soloOpts({ bots: nBots, startingChips: tier.spin ? 500 : 1500, smallBlind: 10, tournament: { levels: SNG_LEVELS, handsPerLevel, entrants: nBots + 1 }, botStyles: ['rock', 'shark', 'maniac', 'pro', 'station', 'nit', 'bluffer', 'whale'] }));
   let settled = null, lowStack = Infinity;
@@ -1339,7 +1357,7 @@ function startSng(tier, handsPerLevel) {
     else profile.addXp(place <= 3 ? 20 : 5);
     profile.checkBankroll(); profile.save();
     settled = { place, prize };
-    sound.play(place === 1 ? 'bigwin' : prize > 0 ? 'win' : 'lose');
+    sound.play(place === 1 ? (tier.spin && prize >= tier.buyIn * 10 ? 'megawin' : 'bigwin') : prize > 0 ? 'win' : 'bust');
     return settled;
   };
   const mode = {
@@ -1364,7 +1382,7 @@ function startSng(tier, handsPerLevel) {
     },
     finishKey(k, g) {
       if (k === 'enter' || k === 'escape') g.exit(true);
-      else if ((k === 'r' || k === 'R') && profile.bankroll >= tier.buyIn) { g.exited = true; g.conn.close(); g.tracker.endSession(); startSng(tier, handsPerLevel); }
+      else if ((k === 'r' || k === 'R') && profile.bankroll >= tier.buyIn) { g.exited = true; g.conn.close(); g.tracker.endSession(); if (tier.spin) startSpin(); else startSng(tier, handsPerLevel); }
     },
     onLeave(me, g, forced) {
       if (!settled && !(g.view && g.view.finished)) toast('Tournament forfeited', tier.buyIn ? `Buy-in of $${fmt(tier.buyIn)} lost` : 'Better luck next time', T.red);
@@ -1417,6 +1435,32 @@ function onlineMenu() {
   ], { back: mainMenu, width: 52, footer: process.env.HOLDEM_REMOTE ? 'Share the room code: friends join the same way you did' : `server: ${url}` }));
 }
 
+// Supporter Pack: redeem a code from the website (cosmetics only, never chips)
+function supporterScreen() {
+  if (profile.supporter) {
+    return setScreen(new Message('★ Supporter', ['You are a Mini Poker Supporter. Thank you!', '', 'Your 4 felts and 4 card backs are in', 'Profile → Unlockables, and a ★ shows next', 'to your name on the leaderboards.'], profileMenu, { color: T.gold }));
+  }
+  setScreen(new Prompt('Enter your Supporter code (MP-XXXX-XXXX-XXXX)', '', code => redeemCode(code), profileMenu, { upper: true, max: 17, spaces: false, title: 'Supporter Pack', hint: 'Get one at mini-poker.up.railway.app' }));
+}
+function redeemCode(code) {
+  if (typeof fetch !== 'function') return setScreen(new Message('Supporter Pack', ['Redeeming needs a newer Node.js (18+).'], profileMenu));
+  setScreen(new Message('Supporter Pack', ['Checking your code…'], profileMenu));
+  fetch(httpBase() + '/redeem', { method: 'POST', body: JSON.stringify({ id: myId(), code }), signal: AbortSignal.timeout(8000) })
+    .then(r => r.json()).then(r => {
+      if (!r.ok) { sound.play('error'); return setScreen(new Message("Code didn't work", [r.error || 'Unknown error', '', 'Check the code and try again.'], supporterScreen, { color: T.red })); }
+      profile.supporter = true; profile.save(); submitScore(true);
+      sound.play('megawin', { minGap: 0 });
+      toast('★ SUPPORTER UNLOCKED', '4 felts + 4 card backs · Profile → Unlockables', T.gold);
+      setScreen(new Message('★ Thank you!', ["You're now a Mini Poker Supporter.", '', 'Equip your new felts & card backs in', 'Profile → Unlockables.'], profileMenu, { color: T.gold }));
+    }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], profileMenu, { color: T.red })));
+}
+// restore Supporter status after a reinstall (the server remembers it by player id)
+function syncSupporter() {
+  if (typeof fetch !== 'function' || profile.supporter) return;
+  fetch(httpBase() + '/supporter?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
+    .then(r => r.json()).then(d => { if (d && d.supporter && !profile.supporter) { profile.supporter = true; profile.save(); toast('★ Supporter restored', 'Your exclusive cosmetics are back', T.gold); } }).catch(() => {});
+}
+
 function runDaily() {
   for (const [title, text] of profile.dailyCheck()) { toast(title, text, T.green); sound.play('win', { gain: 0.6 }); }
 }
@@ -1444,6 +1488,7 @@ class Intro {
 }
 
 function pokerMenu() {
+  sound.setTrack('lounge');
   setScreen(new Menu('POKER', [
     { label: 'Cash games', right: () => `$${fmt(profile.bankroll)}`, hint: "Career: The Basement up to the Billionaire's Yacht. Your bankroll is saved", action: careerMenu },
     { label: 'Tournaments', right: () => `${profile.stats.sngWins} won`, hint: 'Sit & Go, Spin & Go jackpots and the free Turbo Freeroll', action: sngMenu },
@@ -1460,6 +1505,7 @@ function profileMenu() {
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
     { label: 'Daily lucky wheel', right: () => (profile.spinReady() ? '★ SPIN READY' : 'spun today'), hint: 'A free spin every day: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
+    { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · get a code at mini-poker.up.railway.app'), action: supporterScreen },
     { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 52 }));
@@ -1481,6 +1527,7 @@ function continueLast() {
 }
 
 function mainMenu() {
+  sound.setTrack('lounge');
   runDaily();
   submitScore();
   const items = [];
@@ -1583,7 +1630,7 @@ function run(argv) {
     screen.draw(cv);
   }, 50);
 
-  setTimeout(() => { profile.claimGifts(); fetchGifts(); }, 1200);
+  setTimeout(() => { profile.claimGifts(); fetchGifts(); syncSupporter(); }, 1200);
   if (profile.restored) setTimeout(() => toast('Welcome back', `$${fmt(profile.restored)} from your last table was returned to your bankroll`, T.green), 500);
 
   const go = () => {

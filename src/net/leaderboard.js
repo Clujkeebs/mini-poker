@@ -115,10 +115,10 @@ class Leaderboard {
   }
   // Top rows per board. With `me` (a player id) each board marks that player and
   // includes their rank even when they are outside the top `limit`.
-  top(limit = 50, me = '') {
+  top(limit = 50, me = '', isVip = () => false) {
     const rows = this.all(), sorted = this.cache.sorted, data = { players: rows.length, me: {} };
     for (const c of CATS) {
-      data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}));
+      data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}, isVip(r.id) ? { vip: true } : {}));
       if (me) { const i = sorted[c].findIndex(r => r.id === me); if (i >= 0) data.me[c] = { rank: i + 1, row: PUBLIC(sorted[c][i]) }; }
     }
     return data;
