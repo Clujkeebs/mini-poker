@@ -62,7 +62,7 @@ class HiLoScreen extends CasinoScreen {
   draw(cv) {
     const W = cv.w, H = cv.h, now = Date.now();
     const ph = 6, tH = H - ph;
-    this.drawFelt(cv, tH, { shape: 'oval' });
+    this.drawStage(cv, tH, 'suits', [[24, 16, 44], [8, 6, 18]], [150, 120, 255]);
     const big = W >= 90 && H >= 30;
     const size = big ? 'xl' : 'lg';
     const [cw, ch] = SIZES[size];

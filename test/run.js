@@ -549,6 +549,34 @@ test('website scripts all parse', () => {
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) new Function(fs.readFileSync(path.join(dir, f), 'utf8'));
 });
 
+test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
+  const assert = require('assert');
+  const { MACHINES } = require('../src/casino/machines');
+  const { SlotMachine } = require('../src/casino/slotengine');
+  assert.strictEqual(MACHINES.length, 12);
+  assert.strictEqual(new Set(MACHINES.map(m => m.id)).size, 12, 'unique ids');
+  for (const m of MACHINES.filter(m => m.kind === 'video')) {
+    for (const k of Object.keys(m.def.pays).concat(['S'])) assert.ok(m.art[k], m.id + ' has art for ' + k);
+    const r = new SlotMachine(m.def).rtp(150000);
+    assert.ok(r > 0.94 && r < 1.0, `${m.id} payback ${r.toFixed(3)}`);
+  }
+  const sc = require('../src/casino/scratch');
+  assert.strictEqual(sc.TICKETS.length, 3);
+  for (const t of sc.TICKETS) {
+    const r = sc.rtp(t.prizes); assert.ok(r > 0.93 && r < 0.97, t.id + ' ' + r);
+    for (let i = 0; i < 300; i++) { const tk = sc.makeTicket(Math.random(), t.prizes); assert.strictEqual(tk.cells.length, 9);
+      const n = {}; tk.cells.forEach(c => n[c] = (n[c] || 0) + 1);
+      const threes = Object.keys(n).filter(k => n[k] >= 3).map(Number);
+      assert.deepStrictEqual(threes, tk.win ? [tk.win] : [], 'only the winning prize appears 3 times'); }
+  }
+});
+
+test('instant games use their own stage, not the card-table felt', () => {
+  const fs = require('fs'), path = require('path');
+  for (const g of ['plinko', 'dice', 'hilo', 'scratch', 'mines', 'crash', 'keno', 'tower'])
+    require('assert').ok(!/drawFelt\(/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'casino', g + '.js'), 'utf8')), g);
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');

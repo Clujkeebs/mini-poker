@@ -162,7 +162,34 @@ class CasinoScreen {
       cv.set(x, y, ' ', null, c);
     }
   }
-  ink() { return mix(T.feltCenter, T.gold, 0.55); }
+  // Instant games play on their own themed stage, not a card-table felt.
+  // style: 'grid' (neon arcade floor), 'suits' (faint card-suit wallpaper), 'burst' (lottery-kiosk sunburst)
+  drawStage(cv, tH, style, [top, bottom], accent) {
+    const W = cv.w, now = Date.now(), cx = W / 2, cy = tH / 2;
+    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) {
+      let c = mix(top, bottom, y / Math.max(1, tH - 1)), ch = ' ', fg = null;
+      if (style === 'grid') {
+        // perspective grid that recedes toward the middle of the screen
+        // neon arcade floor: a glowing horizon and a dot grid that twinkles below it
+        const horizon = Math.round(tH * 0.7);
+        if (y === horizon) { ch = '─'; fg = mix(accent, [255, 255, 255], 0.2 + 0.15 * Math.sin(now / 400 + x / 6)); }
+        else if (y > horizon) {
+          const d = (y - horizon) / (tH - horizon);
+          c = mix(c, accent, 0.05 + d * 0.08);
+          if ((x - Math.round(cx)) % 6 === 0 && (y - horizon) % 2 === 0) { ch = '·'; fg = mix(c, accent, 0.4 + 0.3 * Math.sin(now / 500 + x / 4 + y)); }
+        } else if (y > horizon - 3) c = mix(c, accent, 0.06 * (3 - (horizon - y)));
+      } else if (style === 'suits') {
+        if (x % 8 === 4 && y % 4 === 2) { ch = '♠♥♦♣'[((x >> 3) + (y >> 2)) % 4]; fg = mix(c, accent, 0.22); }
+      } else if (style === 'burst') {
+        const a = Math.atan2((y - cy) * 2, x - cx) + now / 4000;
+        if (Math.floor((a / (Math.PI * 2)) * 24 + 24) % 2 === 0) c = mix(c, accent, 0.12);
+      }
+      const vig = Math.min(1, Math.hypot((x - cx) / (W * 0.7), (y - cy) / (tH * 0.9)));
+      cv.set(x, y, ch, fg, shade(c, 1 - vig * 0.45));
+    }
+    this._stageInk = mix(accent, [255, 255, 255], 0.35);
+  }
+  ink() { return this._stageInk || mix(T.feltCenter, T.gold, 0.55); }
   ink2() { return mix(T.feltCenter, [255, 255, 255], 0.35); }
   drawPanel(cv, y0, ph) {
     const W = cv.w, p = this.profile;

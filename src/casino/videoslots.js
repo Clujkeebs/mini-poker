@@ -232,37 +232,65 @@ class VideoSlotScreen extends CasinoScreen {
 
 // ── Slot lobby: pick a machine ──
 class SlotLobby {
-  constructor({ profile, onPick, onBack }) { Object.assign(this, { profile, onPick, onBack }); this.sel = 0; }
+  constructor({ profile, onPick, onBack }) { Object.assign(this, { profile, onPick, onBack }); this.sel = 0; this.cols = 4; }
   draw(cv) {
-    const W = cv.w, H = cv.h, now = Date.now();
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix([30, 6, 30], [6, 2, 10], y / H));
-    cv.center(1, 'S L O T S', T.gold, null, true);
-    cv.center(2, ` PROGRESSIVE JACKPOT $${fmt(jackpot(this.profile))} `, [10, 10, 10], mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 170)), true);
-    const n = MACHINES.length;
-    const tw = Math.min(30, Math.floor((W - 4 - (n - 1) * 2) / n)), th = Math.min(12, H - 8);
-    const total = n * tw + (n - 1) * 2, x0 = Math.round(W / 2 - total / 2), y0 = 4;
+    const W = cv.w, H = cv.h, now = Date.now(), n = MACHINES.length;
+    // dark slot hall with a slow neon shimmer
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const g = Math.sin(now / 1600 + x / 11) * Math.cos(now / 2100 + y / 6);
+      cv.set(x, y, (x * 7 + y * 13) % 53 === 0 ? '·' : ' ', [90, 50, 110], mix([30, 6, 30], [6, 2, 10], y / H).map(v => clamp(v + g * 6, 0, 255)));
+    }
+    cv.center(0, '✦  S L O T S  ✦', mix(T.gold, [255, 255, 255], 0.3 + 0.3 * Math.sin(now / 260)), null, true);
+    cv.center(1, ` ★ PROGRESSIVE JACKPOT $${fmt(jackpot(this.profile))} ★ `, [10, 10, 10], mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 170)), true);
+    const cols = W >= 110 ? 4 : W >= 80 ? 3 : 2, gap = 2, rows = Math.ceil(n / cols);
+    const tw = Math.min(34, Math.floor((W - 4 - (cols - 1) * gap) / cols));
+    const th = Math.max(4, Math.min(9, Math.floor((H - 6) / rows) - 1));
+    const x0 = Math.round(W / 2 - (cols * tw + (cols - 1) * gap) / 2), y0 = 3;
+    // keep the selected machine on screen when the grid is taller than the terminal
+    const fit = Math.max(1, Math.floor((H - 5) / (th + 1)));
+    const top = Math.max(0, Math.min(rows - fit, Math.floor(this.sel / cols) - fit + 1));
     MACHINES.forEach((m, i) => {
-      const x = x0 + i * (tw + 2), on = i === this.sel;
-      const [c1, c2] = m.colors.cab, acc = m.colors.accent;
-      for (let j = 0; j < th; j++) cv.fill(x, y0 + j, tw, 1, mix(c1, c2, j / th));
-      cv.box(x, y0, tw, th, on ? mix(acc, [255, 255, 255], 0.3 + 0.2 * Math.sin(now / 160)) : shade(acc, 0.5), null, on ? 'double' : 'round');
-      cv.center(y0 + 1, m.name, on ? [255, 255, 255] : acc, null, true, x + tw / 2);
-      // mini reel preview
+      const c = i % cols, r = Math.floor(i / cols) - top, x = x0 + c * (tw + gap), y = y0 + r * (th + 1);
+      if (r < 0 || y + th > H - 2) return;
+      const on = i === this.sel, [c1, c2] = m.colors.cab, acc = m.colors.accent;
+      for (let j = 0; j < th; j++) cv.fill(x, y + j, tw, 1, mix(c1, c2, j / th));
+      // marquee strip; bulbs chase on the selected machine
+      const mq = mix(c1, acc, on ? 0.7 : 0.4);
+      for (let xx = 0; xx < tw; xx++) cv.set(x + xx, y, on && (xx + Math.floor(now / 120)) % 3 === 0 ? '•' : ' ', [255, 240, 180], mq);
+      cv.center(y, ` ${m.name} `, [255, 255, 255], mq, true, x + tw / 2);
+      // mini reels
       const syms = m.art ? ['W', 'C', 'G'].map(k => m.art[k]) : [{ name: '7', fg: [255, 255, 255], bg: [210, 30, 50] }, { name: 'BAR', fg: [255, 255, 255], bg: [40, 40, 50] }, { name: '★', fg: [255, 240, 120], bg: [90, 40, 160] }];
       const cellw = Math.floor((tw - 4) / 3);
-      syms.forEach((s, k) => { const cx = x + 2 + k * cellw; cv.fill(cx, y0 + 3, cellw - 1, 2, s.bg); cv.text(cx + Math.floor((cellw - 1 - s.name.length) / 2), y0 + 3, s.name.slice(0, cellw - 1), s.fg, s.bg, true); });
-      const words = m.blurb.split(' '); let line = '', ly = y0 + 6;
-      cv.text(x + 2, y0 + 5, m.tag.slice(0, tw - 4), T.gold, null);
-      for (const wd of words) { if ((line + ' ' + wd).trim().length > tw - 4) { if (ly < y0 + th - 2) cv.text(x + 2, ly++, line.trim(), [200, 200, 215]); line = ''; } line += ' ' + wd; }
-      if (ly < y0 + th - 2) cv.text(x + 2, ly, line.trim(), [200, 200, 215]);
-      cv.center(y0 + th - 2, on ? '▶ PLAY ◀' : 'play', on ? T.gold : T.gray, null, on, x + tw / 2);
-      for (let j = 0; j < th; j++) addHot(x, y0 + j, tw, null, () => { this.sel = i; this.key('enter'); });
+      syms.forEach((sy, k) => {
+        const cx = x + 2 + k * cellw, blur = on && Math.floor(now / 90 + k * 3) % 5 === 0;
+        const lbl = blur ? '···' : sy.name;
+        cv.fill(cx, y + 2, cellw - 1, 1, sy.bg);
+        cv.text(cx + Math.max(0, Math.floor((cellw - 1 - lbl.length) / 2)), y + 2, lbl.slice(0, cellw - 1), sy.fg, sy.bg, true);
+      });
+      if (th >= 5) cv.text(x + 2, y + 3, m.tag.slice(0, tw - 4), mix(acc, [255, 255, 255], 0.35), null);
+      if (th >= 7) {
+        const words = m.blurb.split(' '); let line = '', ly = y + 4;
+        for (const wd of words) { if ((line + ' ' + wd).trim().length > tw - 4) { if (ly < y + th - 1) cv.text(x + 2, ly++, line.trim(), [190, 190, 205]); line = ''; } line += ' ' + wd; }
+        if (ly < y + th - 1) cv.text(x + 2, ly, line.trim(), [190, 190, 205]);
+      }
+      if (on) {
+        const fc = mix(acc, [255, 255, 255], 0.3 + 0.25 * Math.sin(now / 160));
+        for (let j = 1; j < th; j++) { cv.set(x, y + j, '│', fc, null); cv.set(x + tw - 1, y + j, '│', fc, null); }
+        cv.text(x + tw - 9, y + th - 1, ' PLAY ▶ ', [20, 10, 10], acc, true);
+      }
+      for (let j = 0; j < th; j++) addHot(x, y + j, tw, null, () => { this.sel = i; this.key('enter'); });
     });
-    cv.center(H - 1, '←→ choose · Enter play · Esc back', T.dim);
+    const m = MACHINES[this.sel];
+    if (m && H >= 20) cv.center(H - 2, `${m.name} · ${m.tag}`, mix(m.colors.accent, [255, 255, 255], 0.4), null, true);
+    cv.center(H - 1, `${n} machines · arrows choose · Enter play · Esc back`, T.dim);
+    this.cols = cols;
   }
   key(k) {
-    if (k === 'left' || k === 'up') this.sel = (this.sel + MACHINES.length - 1) % MACHINES.length;
-    else if (k === 'right' || k === 'down' || k === 'tab') this.sel = (this.sel + 1) % MACHINES.length;
+    const n = MACHINES.length, c = this.cols || 4;
+    if (k === 'left') this.sel = (this.sel + n - 1) % n;
+    else if (k === 'right' || k === 'tab') this.sel = (this.sel + 1) % n;
+    else if (k === 'up') { if (this.sel - c >= 0) this.sel -= c; }
+    else if (k === 'down') { if (this.sel + c < n) this.sel += c; }
     else if (k === 'enter' || k === 'space') this.onPick(MACHINES[this.sel]);
     else if (k === 'escape' || k === 'q') this.onBack();
   }

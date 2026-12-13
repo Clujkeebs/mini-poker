@@ -1200,7 +1200,7 @@ const CASINO_GAMES = [
   { id: 'sicbo', cat: 0, name: 'Sic Bo', icon: '⚂⚄⚅', tag: 'three dice · big/small', stat: () => profile.stats.sicboRounds, unit: 'rolls', go: () => startCasinoGame(SicBoScreen, 'sicbo', 'sic bo') },
   { id: 'wheel', cat: 0, name: 'Big Wheel', icon: '★48×', tag: 'spin for up to 48×', stat: () => profile.stats.wheelRounds, unit: 'spins', go: () => startCasinoGame(WheelScreen, 'wheel', 'big wheel') },
   { id: 'derby', cat: 0, name: 'Derby', icon: '▟▀ 1', tag: 'horse racing · new odds', stat: () => profile.stats.derbyRounds, unit: 'races', go: () => startCasinoGame(DerbyScreen, 'derby', 'derby') },
-  { id: 'slots', cat: 1, name: 'Slots', icon: '7 7 7', tag: '3 machines · jackpot', stat: () => profile.stats.slotRounds, unit: 'spins', go: () => slotLobby() },
+  { id: 'slots', cat: 1, name: 'Slots', icon: '7 7 7', tag: '12 machines · jackpot', stat: () => profile.stats.slotRounds, unit: 'spins', go: () => slotLobby() },
   { id: 'crash', cat: 1, name: 'Crash', icon: '➚ 2.0×', tag: 'cash out in time', stat: () => profile.stats.crashRounds, unit: 'rounds', go: () => startCasinoGame(CrashScreen, 'crash', 'crash') },
   { id: 'plinko', cat: 1, name: 'Plinko', icon: '• ● •', tag: 'drop balls · 170×', stat: () => profile.stats.plinkoRounds, unit: 'balls', go: () => startCasinoGame(PlinkoScreen, 'plinko', 'plinko') },
   { id: 'dice', cat: 1, name: 'Dice', icon: '⚀ ⚅', tag: 'pick your odds', stat: () => profile.stats.diceRounds, unit: 'rolls', go: () => startCasinoGame(DiceScreen, 'dice', 'dice') },
@@ -1208,7 +1208,7 @@ const CASINO_GAMES = [
   { id: 'hilo', cat: 1, name: 'Hi-Lo', icon: '▲ ▼', tag: 'higher or lower', stat: () => profile.stats.hiloRounds, unit: 'rounds', go: () => startCasinoGame(HiLoScreen, 'hilo', 'hi-lo') },
   { id: 'keno', cat: 1, name: 'Keno', icon: '80', tag: 'pick up to 10', stat: () => profile.stats.kenoRounds, unit: 'draws', go: () => startCasinoGame(KenoScreen, 'keno', 'keno') },
   { id: 'tower', cat: 1, name: 'Tower', icon: '▦ ▲', tag: 'climb · dodge the traps', stat: () => profile.stats.towerRounds, unit: 'climbs', go: () => startCasinoGame(TowerScreen, 'tower', 'tower') },
-  { id: 'scratch', cat: 1, name: 'Scratchers', icon: '░$░', tag: 'match 3 · 500× top prize', stat: () => profile.stats.scratchRounds, unit: 'tickets', go: () => startCasinoGame(ScratchScreen, 'scratch', 'scratchers') },
+  { id: 'scratch', cat: 1, name: 'Scratchers', icon: '░$░', tag: '3 tickets · up to 1,000×', stat: () => profile.stats.scratchRounds, unit: 'tickets', go: () => startCasinoGame(ScratchScreen, 'scratch', 'scratchers') },
 ];
 const CASINO_CATS = ['Table games', 'Instant games'];
 

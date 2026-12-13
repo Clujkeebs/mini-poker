@@ -66,7 +66,7 @@ class DiceScreen extends CasinoScreen {
   draw(cv) {
     const W = cv.w, H = cv.h;
     const ph = 6, tH = H - ph;
-    this.drawFelt(cv, tH, { shape: 'oval' });
+    this.drawStage(cv, tH, 'grid', [[10, 18, 40], [4, 6, 16]], [60, 200, 255]);
     cv.center(1, 'D  I  C  E', this.ink(), null, true);
     const chance = chanceOf(this.target, this.over), pay = payoutFor(chance);
     // slider
