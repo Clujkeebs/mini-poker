@@ -24,6 +24,27 @@ const ART = {
             Q: { name: 'PLUM', art: [' ▄▄▄ ', '█████', ' ▀▀▀ '], fg: [190, 90, 255], bg: [30, 10, 40] },
             J: { name: 'ORANGE', art: [' ▄▄▄ ', '█████', ' ▀▀▀ '], fg: [255, 150, 40], bg: [40, 20, 10] },
             T: { name: 'MELON', art: ['▄▄▄▄▄', '█▓▓▓█', '▀▀▀▀▀'], fg: [90, 220, 90], bg: [10, 36, 14] } },
+  pharaoh: { W: { name: 'WILD', art: ['  ▲  ', ' GOLD', '  ▼  '], fg: [255, 230, 120], bg: [150, 110, 10] },
+            S: { name: 'SCARAB', art: [' ✦✦✦ ', 'SCARAB', ' ✦✦✦ '], fg: [255, 255, 255], bg: [90, 40, 160] },
+            C: { name: 'PHARAOH', art: [' ▄█▄ ', '▐███▌', 'PHARAOH'.slice(0, 7)], fg: [255, 215, 80], bg: [80, 50, 10] },
+            G: { name: 'ANKH', art: ['  ║  ', ' ═╬═ ', '  ║  '], fg: [90, 230, 255], bg: [10, 50, 90] },
+            O: { name: 'GOLD', art: ['●●●●', '●GOLD●', '●●●●'], fg: [255, 200, 60], bg: [80, 60, 10] },
+            A: { name: 'A', art: ['', ' A ', ''], fg: [255, 120, 120], bg: [40, 20, 28] },
+            K: { name: 'K', art: ['', ' K ', ''], fg: [120, 200, 255], bg: [20, 30, 44] },
+            Q: { name: 'Q', art: ['', ' Q ', ''], fg: [180, 140, 255], bg: [30, 22, 44] },
+            J: { name: 'J', art: ['', ' J ', ''], fg: [120, 240, 160], bg: [18, 36, 26] },
+            T: { name: '10', art: ['', '10', ''], fg: [255, 210, 120], bg: [40, 32, 18] } },
+  clover:  { W: { name: 'WILD', art: [' ♣♣♣ ', 'WILD×3', ' ♣♣♣ '], fg: [120, 255, 140], bg: [20, 90, 40] },
+            S: { name: 'BONUS', art: [' ★ ★ ', 'BONUS', ' ★ ★ '], fg: [20, 20, 20], bg: [255, 230, 60] },
+            C: { name: 'POT', art: [' ▄█▄ ', '▐███▌', '  POT '], fg: [255, 215, 80], bg: [80, 50, 10] },
+            G: { name: 'COIN', art: [' ▄▀▄ ', '▐◆◆◆▌', ' ▀▄▀ '], fg: [255, 220, 60], bg: [70, 50, 10] },
+            O: { name: 'RAINBOW', art: [' ▄▀▄ ', '▐███▌', 'RAINBOW'.slice(0,7)], fg: [120, 255, 200], bg: [10, 60, 40] },
+            A: { name: 'A', art: ['', ' A ', ''], fg: [255, 120, 120], bg: [40, 20, 28] },
+            K: { name: 'K', art: ['', ' K ', ''], fg: [120, 200, 255], bg: [20, 30, 44] },
+            Q: { name: 'Q', art: ['', ' Q ', ''], fg: [180, 140, 255], bg: [30, 22, 44] },
+            J: { name: 'J', art: ['', ' J ', ''], fg: [120, 240, 160], bg: [18, 36, 26] },
+            T: { name: '10', art: ['', '10', ''], fg: [255, 210, 120], bg: [40, 32, 18] } },
+
 };
 
 
@@ -54,6 +75,30 @@ const MACHINES = [
       reels: [0, 1, 2, 3, 4].map(r => ({ W: r >= 1 && r <= 3 ? 1 : 0, S: 2, C: 3, G: 4, O: 5, A: 7, K: 8, Q: 8, J: 9, T: 10 })),
     },
   },
+
+  {
+    id: 'pharaoh', name: "Pharaoh's Tomb", kind: 'video', tag: '5 reels · expanding wilds ×2',
+    blurb: 'GOLD WILDs on the middle reels expand to fill the reel. 3+ SCARAB = free spins, every win doubled.',
+    colors: { cab: [[90, 70, 10], [20, 14, 4]], accent: [255, 215, 90] }, art: ART.pharaoh,
+    def: {
+      wild: 'W', scatter: 'S', expandingWild: true, freeMult: 2,
+      pays: { W: { 3: 57, 4: 227, 5: 1443 }, C: { 3: 50, 4: 155, 5: 619 }, G: { 3: 37, 4: 108, 5: 412 }, O: { 3: 29, 4: 83, 5: 268 }, A: { 3: 16, 4: 50, 5: 196 }, K: { 3: 16, 4: 41, 5: 165 }, Q: { 3: 13, 4: 33, 5: 134 }, J: { 3: 9, 4: 27, 5: 103 }, T: { 3: 9, 4: 27, 5: 83 } },
+      scatterPays: { 3: 2, 4: 8, 5: 40 }, freeSpins: { 3: 9, 4: 13, 5: 22 },
+      reels: [0, 1, 2, 3, 4].map(r => ({ W: r >= 1 && r <= 3 ? 1 : 0, S: 2, C: 3, G: 4, O: 5, A: 7, K: 8, Q: 8, J: 9, T: 10 })),
+    },
+  },
+  {
+    id: 'clover', name: 'Lucky Clover', kind: 'video', tag: '5 reels · wilds pay ×3',
+    blurb: 'WILD clovers triple any line they join. 3+ BONUS = free spins with every win tripled.',
+    colors: { cab: [[10, 60, 30], [2, 14, 8]], accent: [120, 255, 140] }, art: ART.clover,
+    def: {
+      wild: 'W', scatter: 'S', wildMult: 2, freeMult: 3,
+      pays: { W: { 3: 33, 4: 133, 5: 773 }, C: { 3: 29, 4: 94, 5: 375 }, G: { 3: 22, 4: 66, 5: 254 }, O: { 3: 18, 4: 51, 5: 171 }, A: { 3: 10, 4: 31, 5: 121 }, K: { 3: 10, 4: 27, 5: 105 }, Q: { 3: 9, 4: 22, 5: 86 }, J: { 3: 6, 4: 18, 5: 64 }, T: { 3: 6, 4: 18, 5: 51 } },
+      scatterPays: { 3: 2, 4: 10, 5: 50 }, freeSpins: { 3: 10, 4: 15, 5: 25 },
+      reels: [0, 1, 2, 3, 4].map(r => ({ W: 2, S: 2, C: 3, G: 4, O: 5, A: 7, K: 8, Q: 8, J: 9, T: 9 })),
+    },
+  },
+
 ];
 
 // Scale line pays so each video machine lands near its target payback.

@@ -76,13 +76,14 @@ class PlinkoScreen extends CasinoScreen {
   draw(cv) {
     const W = cv.w, H = cv.h, now = Date.now();
     const ph = 6, tH = H - ph;
-    this.drawFelt(cv, tH, { shape: 'oval' });
+    // Plinko plays on a dark board, not a casino felt: the pegs and the multipliers are the show.
+    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix([14, 16, 30], [4, 6, 14], y / tH + Math.abs(x - W/2)/(W/2)*0.25));
     const sp = W >= 96 ? 6 : W >= 72 ? 5 : 4;
     const cx = Math.round(W / 2), rowH = tH >= 26 ? 1.5 : 1;
     const y0 = Math.max(1, Math.round(tH / 2 - (ROWS * rowH + 3) / 2));
     const X = (i, k) => Math.round(cx + (k - i / 2) * sp);
     const Y = i => y0 + Math.round(i * rowH);
-    const peg = mix(this.ink2(), [255, 255, 255], 0.3);
+    const peg = [170, 180, 200];
     for (let i = 0; i < ROWS; i++) for (let j = 0; j <= i + 2; j++) cv.set(Math.round(cx + (j - (i + 2) / 2) * sp), Y(i), '•', peg, null);
     // slots
     const pays = PAYS[this.risk], sy = Y(ROWS) + 1;
