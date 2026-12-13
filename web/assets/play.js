@@ -49,7 +49,7 @@
       s.buffer = b; g.gain.value = Math.min(1, vol); s.connect(g); g.connect(master); s.start();
     });
   }
-  function music(name, vol) {
+  function music(name, vol, title) {
     wantMusic = { name, vol };
     if (!ctx) return;
     const target = muted.music || name === 'off' ? 0 : Math.min(1, vol * 0.8);
@@ -64,13 +64,13 @@
       musicSrc = s;
       musicGain.gain.cancelScheduledValues(ctx.currentTime);
       musicGain.gain.setTargetAtTime(target, ctx.currentTime + 0.3, 0.6);
-      $('#np').textContent = { lounge: '♪ Lounge', floor: '♪ Casino Floor', lofi: '♪ Study Beats', neon: '♪ Neon Nights' }[name] || '♪';
+      $('#np').textContent = '♪ ' + (title || name);
     });
   }
   term.parser.registerOscHandler(7771, data => {
-    const [kind, a, b] = data.split(';');
+    const [kind, a, b, c] = data.split(';');
     if (kind === 'sfx') sfx(a, Number(b) || 0.7);
-    else if (kind === 'music') music(a, Number(b) || 0.35);
+    else if (kind === 'music') music(a, Number(b) || 0.35, c);
     return true;
   });
 

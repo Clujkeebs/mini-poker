@@ -489,6 +489,7 @@ function lead(f, dur, { bright = 1 } = {}) {
 function snare(v = 1) { const b = buf(0.3); add(b, filt(noiseBurst(0.28, 0.001, 18), 'bp', 2200, 0.6), 0, 0.9 * v); add(b, sweep(240, 170, 0.12, { attack: 0.001, decay: 30 }), 0, 0.5 * v); return b; }
 function vinyl(len) { const b = buf(len); for (let i = 0; i < b.length; i++) { const r = rnd(); b[i] = (r > 0.9993 ? noise() * 0.9 : 0) + noise() * 0.012; } return filt(b, 'bp', 3000, 0.4); }
 function renderMusic(name) {
+  if (SONG_DEFS[name]) return renderSong(SONG_DEFS[name], name);
   seed = 4242 + name.length * 31 + name.charCodeAt(0);
   const T = {
     lounge: { bpm: 92, prog: [[50, [65, 69, 72, 76]], [55, [65, 69, 71, 76]], [48, [64, 67, 71, 74]], [57, [64, 67, 72, 73]], [50, [65, 69, 72, 76]], [55, [65, 70, 71, 76]], [52, [62, 67, 71, 74]], [57, [61, 67, 70, 76]]], per: 2 },
@@ -563,6 +564,111 @@ function renderMusic(name) {
   for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
   return master(out, 0.7);
 }
+// ── the big playlist: data-driven songs (src/songs.js) ─────────
+const { SONGS: SONG_DEFS, PLAYLIST } = require('./songs');
+const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], mixo: [0, 2, 4, 5, 7, 9, 10] };
+function square(f, dur, { decay = 3, bright = 1 } = {}) {
+  const b = buf(dur);
+  for (let i = 0; i < b.length; i++) { const t = i / FS; let v = 0; for (let h = 1; h <= 11; h += 2) v += Math.sin(2 * Math.PI * f * h * t) / h; b[i] = v * 0.7 * Math.min(1, t / 0.003) * Math.exp(-t * decay) * Math.min(1, (dur - t) / 0.02); }
+  return filt(b, 'lp', 3000 + 3000 * bright);
+}
+function saw(f, dur, { cut = 3200, attack = 0.01, decay = 1.2, voices = 3 } = {}) {
+  const b = buf(dur), det = [1, 1.006, 0.994].slice(0, voices);
+  for (let i = 0; i < b.length; i++) {
+    const t = i / FS; let v = 0;
+    for (const d of det) for (let h = 1; h <= 12; h++) v += Math.sin(2 * Math.PI * f * d * h * t + h * d) / h;
+    b[i] = v * 0.3 / det.length * Math.min(1, t / attack) * (0.6 + 0.4 * Math.exp(-t * decay)) * Math.min(1, (dur - t) / 0.05);
+  }
+  return filt(b, 'lp', cut);
+}
+function sub808(f, dur) {
+  const b = buf(dur); let ph = 0;
+  for (let i = 0; i < b.length; i++) { const t = i / FS, ff = f * (1 + 0.6 * Math.exp(-t * 40)); ph += 2 * Math.PI * ff / FS; b[i] = Math.tanh(Math.sin(ph) * 1.6) * 0.8 * Math.min(1, t / 0.003) * Math.exp(-t * 1.2) * Math.min(1, (dur - t) / 0.05); }
+  return b;
+}
+function whistle(f, dur) {
+  const b = buf(dur);
+  for (let i = 0; i < b.length; i++) { const t = i / FS, vib = 1 + 0.008 * Math.sin(2 * Math.PI * 5.5 * t) * Math.min(1, t * 3); b[i] = (Math.sin(2 * Math.PI * f * vib * t) + 0.12 * Math.sin(4 * Math.PI * f * vib * t)) * 0.6 * Math.min(1, t / 0.03) * Math.min(1, (dur - t) / 0.06); }
+  add(b, filt(noiseBurst(dur, 0.02, 3), 'bp', f * 2, 2), 0, 0.03);
+  return b;
+}
+function horn(f, dur) { const b = saw(f, dur, { cut: 2600, attack: 0.035, decay: 2.5, voices: 2 }); return filt(b, 'peak', 1200, 0.8, 4); }
+function voice(name, f, dur) {
+  switch (name) {
+    case 'whistle': return whistle(f, dur);
+    case 'square': return square(f, dur, { decay: 2 });
+    case 'saw': return saw(f, dur);
+    case 'brass': return horn(f, dur);
+    case 'bell': return bell(f, dur + 0.8);
+    case 'marimba': return marimba(f, dur + 0.4);
+    case 'clav': return filt(pluck(f, dur), 'hp', 300);
+    case 'nylon': return filt(pluck(f, dur + 0.4), 'lp', 2600);
+    case 'epiano': return epiano(f, dur + 0.3, 0.5);
+    default: return lead(f, dur);
+  }
+}
+function renderSong(d, name) {
+  seed = 777 + name.length * 131 + name.charCodeAt(0) * 7;
+  const sc = SCALES[d.mode] || SCALES.major;
+  const note = deg => d.key + 12 * Math.floor(deg / 7) + sc[((deg % 7) + 7) % 7];
+  const beat = 60 / d.bpm, step = beat / 4, bars = MUSIC_BARS, bar = beat * 4, len = bar * bars;
+  const s = stereo(len + 0.01), sw = d.swing || 0;
+  const at16 = (t0, e) => t0 + e * step + (e % 2 ? step * sw * 2 : 0);
+  const chordAt = b => { const [deg, sev] = d.prog[b % d.prog.length]; const ns = [0, 2, 4].concat(sev ? [6] : []).map(k => note(deg + k)); return { root: note(deg), ns }; };
+  // form: intro 4 · verse 8 · chorus 8 · break 4 · final chorus 8
+  const section = b => b < 4 ? 'intro' : b < 12 ? 'verse' : b < 20 ? 'chorus' : b < 24 ? 'break' : 'final';
+  const hit = (ch, i) => ch && ch[i] !== '.' && ch[i] !== undefined ? (ch[i] === 'x' ? 1 : 0.55) : 0;
+  for (let b = 0; b < bars; b++) {
+    const t0 = b * bar, sec = section(b), { root, ns } = chordAt(b), big = sec === 'chorus' || sec === 'final';
+    const drumsOn = sec !== 'break' && !(sec === 'intro' && b < 2), dr = d.drums;
+    // drums
+    for (let e = 0; e < 16; e++) {
+      const at = at16(t0, e);
+      if (drumsOn && sec !== 'intro' && hit(dr.k, e)) put(s, d.bassTone === '808' ? kick(1.15) : kick(1), at, 0.5 * hit(dr.k, e), 0);
+      if (drumsOn && sec !== 'intro' && hit(dr.s, e)) put(s, d.chip ? filt(noiseBurst(0.12, 0.001, 25), 'bp', 2500, 0.7) : snare(1), at, 0.28 * hit(dr.s, e), 0.05);
+      if (drumsOn && sec !== 'intro' && hit(dr.c, e)) put(s, clap(), at, 0.24 * hit(dr.c, e), -0.1);
+      if (drumsOn && hit(dr.h, e)) put(s, hat(), at, (big ? 0.11 : 0.08) * hit(dr.h, e), 0.3);
+      if (drumsOn && hit(dr.o, e)) put(s, filt(noiseBurst(0.25, 0.001, 12), 'hp', 6000), at, 0.06 * hit(dr.o, e), -0.3);
+      if (drumsOn && hit(dr.r, e)) put(s, filt(sweep(900, 700, 0.05, { attack: 0.001, decay: 60 }), 'hp', 400), at, 0.18 * hit(dr.r, e), 0.2);
+      if (drumsOn && hit(dr.ride, e)) put(s, ride(), at, 0.13 * hit(dr.ride, e), 0.35);
+    }
+    // a roll into each big section
+    if (b === 11 || b === 23 || b === bars - 1) for (let e = 8; e < 16; e++) put(s, d.chip ? filt(noiseBurst(0.1, 0.001, 30), 'bp', 2500, 0.7) : snare(0.4 + e / 30), at16(t0, e), 0.09 + e * 0.004, 0);
+    // bass
+    if (sec !== 'intro' && sec !== 'break') for (const [st, iv, l] of d.bass) {
+      const f = midi(root - 24 + iv), dur = l * step * 0.95;
+      const v = d.bassTone === '808' ? sub808(midi(root - 24 + iv), dur + step * 2) : d.bassTone === 'square' ? square(f * 2, dur, { decay: 4, bright: 0.2 }) : d.bassTone === 'synth' ? filt(saw(f, dur, { cut: 700, voices: 1, decay: 3 }), 'lp', 600) : bassPluck(f, dur);
+      put(s, v, at16(t0, st), d.bassTone === '808' ? 0.7 : 0.75, 0);
+    }
+    // chords
+    const cg = sec === 'break' ? 0.07 : big ? 0.09 : 0.075;
+    if (d.chords === 'pad' || d.pad) ns.forEach((n, k) => put(s, pad(midi(n - 12), bar + 0.3, { attack: sec === 'intro' ? 1.2 : 0.4, release: 0.6 }), t0, cg * (d.chords === 'pad' ? 1 : 0.6), -0.45 + k * 0.3));
+    if (d.chords === 'epiano') for (const [pos, l] of b % 2 ? [[0, 1.5], [2.5, 1.2]] : [[0.5, 1], [2, 1.8]]) ns.forEach((n, k) => put(s, epiano(midi(n - 12), l * beat + 0.3, 0.55), t0 + pos * beat + k * 0.006, 0.13, -0.3 + k * 0.2));
+    if (d.chords === 'arp') for (let e = 0; e < 16; e++) put(s, square(midi(ns[[0, 1, 2, 1][e % 4]] + (e >= 8 ? 12 : 0)), step * 0.9, { decay: 8, bright: 0.5 }), t0 + e * step, sec === 'break' ? 0.05 : 0.07, Math.sin(e) * 0.4);
+    if (d.stabSteps && sec !== 'intro') for (const st of d.stabSteps) ns.forEach((n, k) => put(s, voice(d.stabTone || 'clav', midi(n), step * 1.6), at16(t0, st) + k * 0.004, (d.stabTone === 'saw' ? 0.035 : 0.06) * (sec === 'break' ? 0.5 : 1), -0.35 + k * 0.25));
+    if (d.chords === 'stab' && sec === 'intro') ns.forEach((n, k) => put(s, voice(d.stabTone || 'clav', midi(n), beat), t0 + k * 0.01, 0.05, -0.3 + k * 0.2));
+    // riser into the choruses
+    if (b === 11 || b === 23) put(s, whoosh(bar, 300, 6000, 1.5, { attack: bar * 0.9, release: 0.05 }), t0, 0.08, 0);
+    if (b === 12 || b === 24) put(s, filt(noiseBurst(1.6, 0.001, 2.2), 'hp', 3000), t0, 0.08, 0.2); // crash
+  }
+  // the hook: verse = hook, answer, hook, answer; chorus = same an octave up, doubled by a bell
+  const gain = d.soft ? 0.07 : d.lead === 'saw' || d.lead === 'brass' ? 0.07 : 0.1;
+  for (let b = 4; b < bars; b += 2) {
+    const sec = section(b), phrase = (Math.floor((b - 4) / 2) % 2 ? d.answer : d.hook) || d.hook;
+    if (sec === 'intro') continue;
+    const t0 = b * bar, up = sec === 'chorus' || sec === 'final' ? 12 : 0;
+    for (const [at, deg, l] of phrase) {
+      const t = t0 + at * beat + ((at * 2) % 2 ? beat * sw : 0), n = note(deg) + 12 + up - (d.key > 62 ? 12 : 0);
+      if (sec === 'break') { put(s, bell(midi(n), l * beat + 0.8), t, 0.07, 0.1); continue; }
+      put(s, voice(d.lead, midi(n), Math.min(l, 2) * beat * 0.95), t, gain, 0.12);
+      if (up) put(s, bell(midi(n + 12), l * beat + 0.5), t, 0.025, -0.25);
+    }
+  }
+  const out = reverb(s, d.soft ? 0.24 : 0.17, 1.2, 0.01, 0.5);
+  const n = N(len);
+  for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
+  return master(out, 0.7);
+}
 function bassPluck(f, dur) {
   const b = buf(dur);
   for (let i = 0; i < b.length; i++) { const t = i / FS; b[i] = (Math.sin(2 * Math.PI * f * t) + 0.35 * Math.sin(4 * Math.PI * f * t) * Math.exp(-t * 8)) * Math.min(1, t / 0.006) * Math.exp(-t * 2.6) * Math.min(1, (dur - t) / 0.04); }
@@ -590,7 +696,8 @@ function wav({ L, R }) {
   return out;
 }
 const fileName = (name, v) => (v ? `${name}_${v}` : name) + '.wav';
-const MUSIC = ['lounge', 'floor', 'lofi', 'neon'];
+const CORE = ['lounge', 'floor', 'lofi', 'neon'];
+const MUSIC = Object.keys(PLAYLIST); // the four originals, then the big playlist
 const musicFile = m => `music2_${m}.wav`; // bump the name when the songs change so old caches re-render
 function missing() {
   const list = [];
@@ -599,11 +706,12 @@ function missing() {
 }
 // Render everything (called in a child process). Writes via a temp file so a
 // half-written WAV is never played.
-function renderAll() {
+function renderAll(which = 'core') {
   fs.mkdirSync(SDIR, { recursive: true });
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, wav(data)); fs.renameSync(tmp, f); };
   for (const [name, v] of missing()) { seed = 1234567 + name.length * 977 + v * 7919; write(path.join(SDIR, fileName(name, v)), SOUNDS[name](v)); }
-  for (const m of MUSIC) { const f = path.join(SDIR, musicFile(m)); if (!fs.existsSync(f)) write(f, renderMusic(m)); }
+  const list = which === 'all' ? MUSIC : which === 'core' ? CORE : [which].filter(m => MUSIC.includes(m));
+  for (const m of list) { const f = path.join(SDIR, musicFile(m)); if (!fs.existsSync(f)) write(f, renderMusic(m)); }
 }
 
 function detectPlayer() {
@@ -615,15 +723,22 @@ function detectPlayer() {
   return null;
 }
 
-function startRender() {
-  if (rendering) return;
-  rendering = 'busy';
+// Renders in a child process. 'core' = sound effects + the four original songs (first launch);
+// a song id renders just that song the first time it is picked; 'all' = everything (the web server).
+const renderingNow = new Set();
+const hasSong = m => fs.existsSync(path.join(SDIR, musicFile(m)));
+function startRender(which = 'core') {
+  if (renderingNow.has(which)) return;
+  const main = which === 'core' || which === 'all';
+  const need = main ? missing().length || (which === 'all' ? MUSIC : CORE).some(m => !hasSong(m)) : !hasSong(which);
+  if (!need) { if (main) rendering = 'done'; return; }
+  renderingNow.add(which);
+  if (main) rendering = 'busy';
+  const done = () => { renderingNow.delete(which); if (main) rendering = 'done'; if (musicWanted) setTrack(musicWanted, true); };
   try {
-    if (!missing().length && MUSIC.every(m => fs.existsSync(path.join(SDIR, musicFile(m))))) { rendering = 'done'; return; }
-    const p = spawn(process.execPath, [__filename, '--render'], { stdio: 'ignore', detached: false });
-    p.on('exit', () => { rendering = 'done'; if (musicWanted) setTrack(musicWanted, true); });
-    p.on('error', () => { rendering = 'done'; });
-  } catch { rendering = 'done'; }
+    const p = spawn(process.execPath, [__filename, '--render', which], { stdio: 'ignore', detached: false });
+    p.on('exit', done); p.on('error', done);
+  } catch { done(); }
 }
 
 function init(cfg) {
@@ -683,23 +798,43 @@ function play(name, { gain = 1, minGap = 60, step } = {}) {
 // doesn't change or restart as you move between tabs. Only the game-only track (neon,
 // for hidden casinos and online tables) hands back to the menu music.
 function menuTrack(name) {
-  if (track && track !== 'neon' && track !== 'off') { musicWanted = track; return; }
+  if (name === 'shuffle' && musicWanted === 'shuffle' && track) return;
+  if (track && track !== 'neon' && track !== 'off' && name !== 'shuffle') { musicWanted = track; return; }
   setTrack(name);
+}
+// Shuffle: play a random song from the playlist, then move on to another when it ends.
+let shuffleTimer = null;
+const songSecs = m => { try { return (fs.statSync(path.join(SDIR, musicFile(m))).size - 44) / (FS * 4); } catch { return 75; } };
+function shufflePick() {
+  const ready = process.env.HOLDEM_WEB ? MUSIC : MUSIC.filter(hasSong);
+  const pool = (ready.length ? ready : CORE).filter(m => m !== track && m !== 'neon');
+  if (!process.env.HOLDEM_WEB) { const later = MUSIC.find(m => !hasSong(m)); if (later && rendering === 'done') startRender(later); } // render the rest one by one
+  return pool[Math.floor(Math.random() * pool.length)] || 'lounge';
 }
 function stopMusic() {
   track = null;
   if (musicProc) { const p = musicProc; musicProc = null; try { p.kill(); } catch {} }
 }
 function setTrack(name, force = false) {
+  if (shuffleTimer && (name !== 'shuffle' || force)) { clearTimeout(shuffleTimer); shuffleTimer = null; }
+  if (name === 'shuffle') {
+    if (shuffleTimer && !force) return;
+    const pick = shufflePick();
+    setTrack(pick, true);
+    musicWanted = 'shuffle';
+    shuffleTimer = setTimeout(() => { shuffleTimer = null; if (musicWanted === 'shuffle') setTrack('shuffle', true); }, Math.max(30, songSecs(pick)) * 1000);
+    if (shuffleTimer.unref) shuffleTimer.unref();
+    return;
+  }
   musicWanted = name;
-  if (process.env.HOLDEM_WEB) { if (force || track !== name) { track = name; webCue('music', settings.music && settings.musicVolume ? name : 'off', (settings.musicVolume / 100).toFixed(2)); } return; }
+  if (process.env.HOLDEM_WEB) { if (force || track !== name) { track = name; webCue('music', settings.music && settings.musicVolume ? name : 'off', (settings.musicVolume / 100).toFixed(2), (PLAYLIST[name] || '').replace(/;/g, ',')); } return; }
   if (process.env.HOLDEM_REMOTE || !settings.music || !settings.musicVolume) { stopMusic(); return; }
   if (!force && track === name && musicProc) return;
   stopMusic();
   if (!player) player = detectPlayer();
   if (!player) return;
   const f = path.join(SDIR, musicFile(name));
-  if (!fs.existsSync(f)) { startRender(); return; }
+  if (!fs.existsSync(f)) { startRender(CORE.includes(name) ? 'core' : name); return; }
   track = name;
   const vol = Math.max(0, Math.min(1, settings.musicVolume / 100 * 0.6));
   const loop = () => {
@@ -719,13 +854,14 @@ function setTrack(name, force = false) {
 process.on('exit', stopMusic);
 
 if (require.main === module && process.argv[2] === '--render') {
-  try { renderAll(); } catch (e) { process.exitCode = 1; }
+  try { renderAll(process.argv[3] || 'core'); } catch (e) { process.exitCode = 1; }
 }
 
 module.exports = {
-  init, play, setTrack, menuTrack, stopMusic,
+  init, play, setTrack, menuTrack, stopMusic, nowPlaying: () => track,
   available: () => !!process.env.HOLDEM_WEB || (!process.env.HOLDEM_REMOTE && (!!player || process.platform === 'darwin')),
   names: Object.keys(SOUNDS),
   _render: { SOUNDS, renderMusic, wav }, // for tests
-  web: { SDIR, MUSIC, musicFile, fileName, startRender, ready: () => rendering === 'done' }, // the website serves these to the browser version
+  PLAYLIST,
+  web: { SDIR, MUSIC, musicFile, fileName, startRender: () => startRender('all'), ready: () => rendering === 'done' }, // the website serves these to the browser version
 };

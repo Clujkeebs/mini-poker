@@ -104,8 +104,47 @@ function setScreen(s) {
   if (tutorial.active()) tutorial.close();
   if (s && s.tutorialId) tutorial.openFirstTime(s.tutorialId);
 }
-const SONGS = { lounge: 'Lounge', floor: 'Casino Floor', lofi: 'Study Beats', neon: 'Neon Nights' };
-const menuSong = () => (SONGS[cfg.song] ? cfg.song : 'lounge');
+const SONGS = Object.assign({ shuffle: '⇄ Shuffle all' }, sound.PLAYLIST);
+const GENRE = { lounge: 'jazz lounge', floor: 'casino house', lofi: 'lo-fi beats', neon: 'synthwave', sunny: 'feel-good pop', cruise: 'yacht rock', pixel: '8-bit chiptune',
+  funk: 'funk', island: 'tropical house', disco: 'nu-disco', drive: 'chill synth', bossa: 'bossa nova', stakes: 'trap', bigband: 'big band swing', moonlit: 'ambient', anthem: 'festival anthem' };
+// new players get the whole playlist on shuffle; anyone who picked a song keeps it
+const menuSong = () => (SONGS[cfg.song] ? cfg.song : 'shuffle');
+
+// The jukebox: every song in the game. Enter plays it; it keeps playing in all the menus.
+class JukeboxScreen {
+  constructor(back) { this.back = back; const ids = Object.keys(SONGS); this.ids = ids; this.sel = Math.max(0, ids.indexOf(menuSong())); }
+  pick(id) { cfg.song = id; config.save(cfg); if (!cfg.music) { cfg.music = true; if (!cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); } sound.setTrack(id, true); }
+  draw(cv) {
+    backdrop(cv);
+    const W = cv.w, H = cv.h, now = Date.now(), playing = sound.nowPlaying(), mine = menuSong();
+    cv.center(1, '♫  J U K E B O X  ♫', mix(T.gold, [255, 255, 255], 0.3 + 0.3 * Math.sin(now / 280)), null, true);
+    cv.center(2, `${this.ids.length - 1} original songs · made for Mini Poker`, T.gray);
+    const w = Math.min(64, W - 4), x0 = Math.round(W / 2 - w / 2), y0 = 4;
+    const rows = Math.max(3, H - y0 - 4), top = Math.max(0, Math.min(this.ids.length - rows, this.sel - Math.floor(rows / 2)));
+    this.ids.slice(top, top + rows).forEach((id, k) => {
+      const i = top + k, y = y0 + k, on = i === this.sel, isPlaying = id === playing || (id === 'shuffle' && mine === 'shuffle');
+      const bg = on ? [50, 40, 90] : k % 2 ? [16, 16, 30] : [20, 20, 36];
+      cv.fill(x0, y, w, 1, bg);
+      // little equalizer on the song that is playing
+      if (isPlaying && id !== 'shuffle') for (let b = 0; b < 3; b++) cv.set(x0 + 1 + b, y, '▁▂▃▄▅▆▇'[Math.floor((Math.sin(now / (120 + b * 37) + b * 2) * 0.5 + 0.5) * 6.99)], T.green, bg);
+      else cv.text(x0 + 1, y, id === 'shuffle' ? '' : String(i).padStart(2), T.dim, bg);
+      cv.text(x0 + 5, y, SONGS[id], on ? [255, 255, 255] : isPlaying ? T.green : [215, 215, 230], bg, on || isPlaying);
+      const tag = id === 'shuffle' ? (mine === 'shuffle' ? 'ON · new song when one ends' : 'plays them all') : GENRE[id] || '';
+      cv.text(x0 + w - tag.length - 2, y, tag, on ? T.gold : [140, 140, 170], bg);
+      screen.addHot(x0, y, w, null, () => { this.sel = i; this.pick(id); });
+    });
+    const p = playing && SONGS[playing];
+    cv.center(H - 3, p ? `Now playing: ${p}${mine === 'shuffle' ? '  (shuffle)' : ''}` : cfg.music ? 'Loading music…' : 'Music is off · pick a song to turn it on', p ? T.green : T.gray, null, true);
+    cv.center(H - 1, '↑↓ choose · Enter play · Esc back', T.dim);
+  }
+  key(k) {
+    const n = this.ids.length;
+    if (k === 'up') this.sel = (this.sel + n - 1) % n;
+    else if (k === 'down') this.sel = (this.sel + 1) % n;
+    else if (k === 'enter' || k === 'space') { this.pick(this.ids[this.sel]); sound.play('select'); }
+    else if (k === 'escape' || k === 'q' || k === 'backspace') this.back();
+  }
+}
 function click() { sound.play('click', { gain: 0.6, minGap: 20 }); }
 function select() { sound.play('select', { gain: 0.7 }); }
 
@@ -340,8 +379,9 @@ function settingsRows(ctx = {}) {
   H('Audio');
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
-  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, '4 original songs: lounge, casino floor, study beats, neon nights');
+  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, `${Object.keys(sound.PLAYLIST).length} original songs, from lo-fi to disco to 8-bit`);
   opt('Song', () => SONGS[menuSong()], d => { cfg.song = cycle(Object.keys(SONGS), menuSong(), d); sound.setTrack(cfg.song, true); }, 'Plays in all the menus and keeps going as you move around');
+  rows.push({ label: '♫ Jukebox', get: () => 'browse all songs ▸', edit: back => setScreen(new JukeboxScreen(back)), hint: 'See the whole playlist and pick what plays' });
   opt('Music volume', () => `${'▮'.repeat(cfg.musicVolume / 10)}${'▯'.repeat(10 - cfg.musicVolume / 10)} ${cfg.musicVolume}%`, d => { cfg.musicVolume = clamp(cfg.musicVolume + d * 10, 0, 100); cfg.music = cfg.musicVolume > 0; sound.init(cfg); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
   rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'flop', 'chip', 'bet', 'raise', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
@@ -2358,4 +2398,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };

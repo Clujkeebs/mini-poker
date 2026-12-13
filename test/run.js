@@ -599,6 +599,26 @@ test('high-roller tour: casinos up to a $5B buy-in, each with its own look; limi
   assert.ok(require('../src/profile').ACHIEVEMENTS.some(a => a.id === 'bank_10b'));
 });
 
+test('big playlist: 16 songs, each with a hook, answer and valid parts; new songs render', () => {
+  const assert = require('assert');
+  const { SONGS, PLAYLIST } = require('../src/songs');
+  const sound = require('../src/sound');
+  assert.ok(Object.keys(PLAYLIST).length >= 16);
+  assert.deepStrictEqual(sound.web.MUSIC, Object.keys(PLAYLIST));
+  for (const [id, d] of Object.entries(SONGS)) {
+    assert.ok(d.title && d.bpm >= 60 && d.bpm <= 180, id);
+    for (const ph of [d.hook, d.answer]) { assert.ok(ph.length >= 5, id + ' hook'); for (const [b, , l] of ph) assert.ok(b >= 0 && b + l <= 8.01, `${id} hook note fits in 2 bars`); }
+    for (const k of Object.keys(d.drums)) assert.strictEqual(d.drums[k].length, 16, `${id} drum ${k}`);
+    for (const [st, , l] of d.bass) assert.ok(st >= 0 && st < 16 && l > 0, id + ' bass');
+  }
+  for (const id of ['pixel', 'bossa']) {
+    const o = sound._render.renderMusic(id);
+    assert.ok(o.L.length / 44100 > 45, id + ' at least 45s');
+    let pk = 0; for (const v of o.L) { assert.ok(v === v, 'no NaN'); pk = Math.max(pk, Math.abs(v)); }
+    assert.ok(pk > 0.3 && pk <= 0.8, id + ' level');
+  }
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');
