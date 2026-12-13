@@ -1,4 +1,5 @@
 'use strict';
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 const T = require('./ui/theme');
 const { Canvas, mix, shade, clamp, addHot } = require('./ui/screen');
 const { drawCard, drawSlot, SIZES } = require('./ui/cards');
@@ -32,7 +33,9 @@ class BlackjackScreen {
     this.anim = new Map();
     this.lastAt = 0;
     this.coach = cfg.bjCoach !== false;
-    this.counting = !!cfg.bjCount;
+    // card counting: 0 off, 1 show the count, 2 test me (hidden; asked every few rounds)
+    this.countMode = cfg.bjCount === true ? 1 : +cfg.bjCount || 0;
+    this.rounds = 0;
     this.sidePP = false; this.side21 = false;
     this.streak = 0;
     this.live = true;
@@ -162,9 +165,48 @@ class BlackjackScreen {
     else if (net === 0) sound.play('check');
     else sound.play('lose', { gain: 0.6 });
     this.result = { net, at: Date.now(), won, lost };
+    // count test: every 4th round, ask for the running count
+    this.rounds++;
+    if (this.countMode === 2 && this.rounds % 4 === 0 && this.g.dealt.length) {
+      const rc = this.g.dealt.reduce((a, c) => a + hiLo(c), 0);
+      const opts = [...new Set([rc, rc - 2, rc - 1, rc + 1, rc + 2, rc + 3, -rc])].filter(x => x !== rc).sort(() => Math.random() - 0.5).slice(0, 3);
+      const choices = [rc, ...opts].sort((a, b) => a - b);
+      this.countQ = { rc, choices, answer: choices.indexOf(rc), seen: this.g.dealt.length };
+    }
     if (this.bet > p.bankroll) this.bet = BET_STEPS.slice().reverse().find(b => b <= p.bankroll) || 10;
   }
 
+  countKey(K) {
+    const q = this.countQ;
+    if (q.picked != null) { if (K === 'enter' || K === 'space' || K === 'escape') this.countQ = null; return; }
+    if (!/^[1-4]$/.test(K) || +K > q.choices.length) return;
+    q.picked = +K - 1;
+    const ok = q.picked === q.answer;
+    sound.play(ok ? 'win' : 'error', { gain: 0.7 });
+    if (this.academy) {
+      const d = this.academy.rate('pro', 1100 + Math.min(400, q.seen * 8), ok, 0.5);
+      this.academy.emit({ type: 'decision', verdict: ok ? 'good' : 'bad', why: 'Card count', delta: d, game: 'blackjack' });
+      this.academy.save();
+      q.delta = d;
+    }
+  }
+  drawCountQ(cv, W, H) {
+    const q = this.countQ, w = 52, h = 9, x = Math.round(W / 2 - w / 2), y = Math.round(H / 2 - h / 2) - 2;
+    cv.fill(x, y, w, h, [16, 20, 36]);
+    cv.center(y + 1, 'COUNT CHECK', T.gold, [16, 20, 36], true);
+    cv.center(y + 2, `${q.seen} cards dealt since the shuffle. Running count?`, T.white, [16, 20, 36]);
+    let bx = x + 4;
+    q.choices.forEach((c, j) => {
+      let bg = [40, 46, 80];
+      if (q.picked != null) bg = j === q.answer ? [24, 70, 40] : j === q.picked ? [80, 24, 30] : [26, 30, 46];
+      const t = ` ${j + 1}  ${signed(c)} `; cv.text(bx, y + 4, t, T.white, bg, true); bx += t.length + 3;
+    });
+    if (q.picked != null) {
+      const ok = q.picked === q.answer;
+      cv.center(y + 6, `${ok ? 'Correct!' : `It was ${signed(q.rc)}.`}${q.delta != null ? `  Skill ${this.academy.rating} (${signed(Math.round(q.delta))})` : ''}`, ok ? T.green : T.red, [16, 20, 36], true);
+      cv.center(y + 7, 'Enter to continue', T.dim, [16, 20, 36]);
+    } else cv.center(y + 7, '2-6 = +1 · 7-9 = 0 · 10-A = −1', T.dim, [16, 20, 36]);
+  }
   flash(msg) { this.message = { msg, at: Date.now() }; }
 
   act(move) {
@@ -188,7 +230,7 @@ class BlackjackScreen {
     }
     if (this.academy && !(move === 'H' && !c.hit)) {
       const r = this.academy.noteBlackjack(move, before.cards, before.up, before.can);
-      if (r) this.grade = { at: Date.now(), ok: r.ok, text: `${r.ok ? '✓' : '✗'} ${r.why}   Skill ${this.academy.rating} (${r.delta >= 0 ? '+' : ''}${Math.round(r.delta)})` };
+      if (r) this.grade = { at: Date.now(), ok: r.ok, text: `${r.ok ? '✓' : '✗'} ${r.why}   Skill ${this.academy.rating} (${signed(Math.round(r.delta))})` };
     }
     this.nextDealerStep = Date.now() + 500 * this.speed;
     this.syncAnim();
@@ -201,7 +243,8 @@ class BlackjackScreen {
     if (K === 'escape' || K === 'q') { this.menu = { sel: 0 }; sound.play('select'); return; }
     if (K === '?') { tutorial.open('blackjack'); return; }
     if (K === 'c' && g.state !== 'insurance') { this.coach = !this.coach; this.cfg.bjCoach = this.coach; return; }
-    if (K === 'k') { this.counting = !this.counting; this.cfg.bjCount = this.counting; this.flash(this.counting ? 'Card-count trainer on (Hi-Lo)' : 'Card-count trainer off'); return; }
+    if (this.countQ) return this.countKey(K);
+    if (K === 'k') { this.countMode = (this.countMode + 1) % 3; this.cfg.bjCount = this.countMode; this.flash(['Card counting off', 'Card counting: showing the Hi-Lo count', 'Count test: keep the Hi-Lo count yourself, I ask every 4 rounds'][this.countMode]); return; }
     if (g.state === 'betting' || g.state === 'done') {
       if (!this.settled || this.busy()) return;
       if (K === 'left' || K === 'down') this.stepBet(-1);
@@ -438,20 +481,22 @@ class BlackjackScreen {
       cv.text(ax, y0 + 2, `${sp} ${st === 'dealer' ? 'Dealer plays…' : 'Dealing…'}`, T.gray, null, true);
     }
     // card-count trainer
-    if (this.counting) {
+    if (this.countMode === 2) cv.text(2, y0 + 4, 'Count test: keep the Hi-Lo count in your head', T.gray, null, true);
+    if (this.countMode === 1) {
       const visible = g.dealt.filter((c, i) => !(g.holeHidden && g.dealer[1] === c));
       const rc = visible.reduce((a, c) => a + hiLo(c), 0);
       const decks = Math.max(0.5, g.shoe.length / 52);
       const tc = rc / decks;
-      cv.text(2, y0 + 4, `Count ${rc >= 0 ? '+' : ''}${rc} · true ${tc >= 0 ? '+' : ''}${tc.toFixed(1)} · ${tc >= 2 ? 'bet bigger!' : tc <= -1 ? 'bet small' : 'neutral'}`, tc >= 2 ? T.green : tc <= -1 ? T.orange : T.gray, null, true);
+      cv.text(2, y0 + 4, `Count ${signed(rc)} · true ${tc >= 0 ? '+' : '−'}${Math.abs(tc).toFixed(1)} · ${tc >= 2 ? 'bet bigger!' : tc <= -1 ? 'bet small' : 'neutral'}`, tc >= 2 ? T.green : tc <= -1 ? T.orange : T.gray, null, true);
     }
     // side bet results
     if (this.sideResults && this.sideResults.length && g.state !== 'betting') {
       let sx = 34;
       for (const r of this.sideResults) { const t = `${r.name} ${r.win > 0 ? '+' + fmt(r.win) : '✗'}`; cv.text(sx, y0 + 2, t, r.win > 0 ? T.gold : T.dim, null, r.win > 0); sx += t.length + 2; if (sx > ax - 4) break; }
     }
-    const help = 'Esc menu · C coach · K count';
+    const help = 'Esc menu · C coach · K counting';
     cv.text(W - help.length - 1, y0 + ph - 1, help, T.dim);
+    if (this.countQ) this.drawCountQ(cv, W, y0);
   }
 
   drawMenu(cv) {

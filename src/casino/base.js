@@ -10,7 +10,8 @@ const tutorial = require('../ui/tutorial');
 // House limit: the most you can have riding on one round in any casino game.
 const TABLE_MAX = 10000;
 const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
-const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
+// same chip colours as the poker tables (ui/table.js)
+const CHIP_DENOMS = require('../ui/table').CHIPS;
 // bet × multiplier, rounded down to whole chips. The epsilon stops float error from shaving a chip
 // off exact results (25 × 1.16 = 28.999999999999996 in floating point).
 const payout = (bet, m) => Math.floor(bet * m + 1e-6);
@@ -31,8 +32,11 @@ function chipStack(cv, cx, baseY, amount, maxRows = 4) {
   const chips = [];
   let a = amount;
   for (const [v, col, stripe] of CHIP_DENOMS) while (a >= v && chips.length < 30) { chips.push([col, stripe]); a -= v; }
-  chips.slice(0, maxRows).reverse().forEach(([col, stripe], k) => {
-    for (let i = 0; i < 5; i++) cv.set(cx - 2 + i, baseY - k, i % 2 ? '▐' : '▌', mix(stripe, col, 0.15), shade(col, 0.85 + k * 0.05));
+  const shown = chips.slice(0, maxRows).reverse();
+  shown.forEach(([col, stripe], k) => {
+    // edge spots like a real clay chip; the top chip is lit a little brighter
+    const top = k === shown.length - 1;
+    for (let i = 0; i < 5; i++) cv.set(cx - 2 + i, baseY - k, i % 2 ? '▐' : '▌', mix(stripe, col, 0.15), shade(col, top ? 1.05 : 0.8 + k * 0.05));
   });
 }
 
@@ -93,6 +97,8 @@ class CasinoScreen {
     p.checkBankroll(); p.save();
     this.session.rounds++;
     this.session.history.push(p.bankroll);
+    (this.session.results || (this.session.results = [])).push(net);
+    if (net > (this.session.best || 0)) this.session.best = net;
     p.event(this.game + 'Round');
     if (net > 0) p.event('casinoWin');
     if (net > 0) sound.play(net >= staked * 25 ? 'jackpot' : net >= staked * 3 ? 'bigwin' : (this.winSound || 'win'));
@@ -169,7 +175,15 @@ class CasinoScreen {
     cv.text(2, y0 + 1, title, T.gold, null, true);
     cv.text(4 + title.length, y0 + 1, bank, T.white, null, true);
     const sess = p.bankroll + p.inPlay - this.session.start;
-    cv.text(2, y0 + 2, `Session ${sess >= 0 ? '+' : ''}${fmt(sess)}`, sess >= 0 ? T.green : T.red, null, true);
+    const st = `Session ${sess >= 0 ? '+' : '−'}${fmt(Math.abs(sess))}`;
+    cv.text(2, y0 + 2, st, sess >= 0 ? T.green : T.red, null, true);
+    // recent results at a glance: ▲ win, ▼ loss, · push, plus the best win this session
+    const res = (this.session.results || []).slice(-12);
+    if (res.length && 4 + st.length + 16 < ax) {
+      let x = 4 + st.length;
+      for (const n of res) cv.set(x++, y0 + 2, n > 0 ? '▲' : n < 0 ? '▼' : '·', n > 0 ? T.green : n < 0 ? [200, 70, 80] : T.gray, null, true);
+      if (this.session.best > 0 && x + 14 < ax) cv.text(x + 2, y0 + 2, `best +${fmt(this.session.best)}`, T.gold);
+    }
     const help = 'Esc menu' + (this.helpHint ? ' · ' + this.helpHint : '');
     cv.text(W - help.length - 1, y0 + ph - 1, help, T.dim);
   }

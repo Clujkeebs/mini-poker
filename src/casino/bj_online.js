@@ -1,4 +1,5 @@
 'use strict';
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 // Multiplayer blackjack client screen (server runs the table: src/net/bjtable.js).
 const T = require('../ui/theme');
 const { mix, shade, addHot } = require('../ui/screen');
@@ -91,7 +92,7 @@ class BJOnlineScreen extends CasinoScreen {
         if (h && up) {
           const two = h.cards.length === 2;
           const r = this.academy.noteBlackjack(map[K], h.cards, up, { canDouble: two && me.chips >= h.bet, canSplit: two && h.cards[0].r === h.cards[1].r && me.chips >= h.bet, canSurrender: false });
-          if (r) this.grade = { at: Date.now(), ok: r.ok, text: `${r.ok ? '✓' : '✗'} ${r.why}   Skill ${this.academy.rating} (${r.delta >= 0 ? '+' : ''}${Math.round(r.delta)})` };
+          if (r) this.grade = { at: Date.now(), ok: r.ok, text: `${r.ok ? '✓' : '✗'} ${r.why}   Skill ${this.academy.rating} (${signed(Math.round(r.delta))})` };
         }
       }
       if (map[K]) { this.conn.send({ t: 'bj_act', move: map[K] }); if (map[K] === 'D' || map[K] === 'P') sound.play('bet'); }

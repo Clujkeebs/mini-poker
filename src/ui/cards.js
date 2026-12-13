@@ -195,7 +195,7 @@ function drawBack(cv, x, y, size, opts = {}) {
   }
   if (size !== 'md') {
     const cx = x + Math.floor(w / 2), cy = y + Math.floor(h / 2);
-    const em = B.pattern === 'diamond' ? '♠' : '◆';
+    const em = B.mark || (B.pattern === 'diamond' ? '♠' : '◆'); // casinos stamp their own emblem
     cv.set(cx, cy, em, dimF(B.emblem), cellBg(Math.floor(iw / 2), Math.floor(ih / 2), iw, ih), true);
     if (size === 'xl') { cv.set(cx - 1, cy, '◂', dimF(B.emblem), cellBg(1, 1, iw, ih)); cv.set(cx + 1, cy, '▸', dimF(B.emblem), cellBg(1, 1, iw, ih)); }
   }

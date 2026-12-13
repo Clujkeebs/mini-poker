@@ -63,7 +63,11 @@ class Engine {
     return -1;
   }
 
-  _say(msg, kind = 'info') { this.log.push({ msg, kind, t: Date.now() }); if (this.log.length > 60) this.log.shift(); }
+  _say(msg, kind = 'info') {
+    // readable numbers (77,775) and "You call", not "You calls"
+    msg = msg.replace(/(^|[^#\d,.])(\d{4,})(?![\d,.])/g, (m, pre, n) => pre + Number(n).toLocaleString('en-US'));
+    msg = msg.replace(/(^|── )You (calls|raises|checks|folds|bets|goes|posts|wins|shows|mucks|has|splits|collects|is)\b/g, (m, pre, v) => pre + 'You ' + ({ goes: 'go', has: 'have', is: 'are' }[v] || v.replace(/s$/, '')));
+    this.log.push({ msg, kind, t: Date.now() }); if (this.log.length > 60) this.log.shift(); }
 
   startHand(rand = Math.random) {
     // clean up leavers / reset
@@ -83,7 +87,7 @@ class Engine {
     const headsUp = active.length === 2;
     this.sbSeat = headsUp ? this.dealer : this._next(this.dealer, p => p.inHand);
     this.bbSeat = this._next(this.sbSeat, p => p.inHand);
-    this._say(`── Hand #${this.handNo} ── ${this.seats[this.dealer].name === "You" ? "You have" : this.seats[this.dealer].name + " has"} the dealer button`, 'hand');
+    this._say(`── Hand #${this.handNo} ── ${this.seats[this.dealer].name} has the dealer button`, 'hand');
     this._post(this.sbSeat, this.sb, 'SB');
     this._post(this.bbSeat, this.bb, 'BB');
     // deal two rounds starting left of dealer

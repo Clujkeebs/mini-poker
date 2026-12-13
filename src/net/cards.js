@@ -150,8 +150,9 @@ function hash(t) { return crypto.createHash('sha256').update(String(t)).digest('
 
 function catalog() {
   const fel = {}, bak = {};
-  for (const [k, v] of Object.entries(FELTS)) fel[k] = v;
-  for (const [k, v] of Object.entries(BACKS)) bak[k] = v;
+  // venue-only looks belong to the casinos, not the Card Studio
+  for (const [k, v] of Object.entries(FELTS)) if (!v.venue) fel[k] = v;
+  for (const [k, v] of Object.entries(BACKS)) if (!v.venue) bak[k] = v;
   return { felts: fel, backs: bak, unlocks: UNLOCKS, emblems: EMBLEMS, premiumEmblems: PREMIUM_EMBLEMS, frames: FRAMES, tagColors: TAG_COLORS, defaults: DEFAULT_CARD };
 }
 

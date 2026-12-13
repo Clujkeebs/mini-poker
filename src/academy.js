@@ -18,6 +18,8 @@ const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pick = (rand, a) => a[Math.floor(rand() * a.length)];
 const pct = x => Math.round(x * 100) + '%';
+// +3, 0, −2 (a real minus sign)
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 const deal = (rand, n, not = []) => shuffle(fullDeck().filter(c => !not.some(k => k.r === c.r && k.s === c.s)), rand).slice(0, n);
 const short = h => { const [a, b] = h[0].r >= h[1].r ? h : [h[1], h[0]]; const R = r => (r === 10 ? 'T' : RANK_CHARS[r]); return R(a.r) + R(b.r) + (a.r === b.r ? '' : a.s === b.s ? 's' : 'o'); };
 
@@ -242,18 +244,18 @@ Object.assign(GEN, {
   hiLo(rand) {
     const n = 5 + Math.floor(rand() * 6), cs = shuffle(fullDeck().concat(fullDeck()), rand).slice(0, n);
     const rc = cs.reduce((a, c) => a + BJ.hiLo(c), 0);
-    const c = choicesFrom(rand, (rc > 0 ? '+' : '') + rc, [rc - 2, rc - 1, rc + 1, rc + 2, -rc].filter(x => x !== rc).map(x => (x > 0 ? '+' : '') + x));
-    return { skill: 'pro', diff: 1000 + n * 40, prompt: ['Card counting (Hi-Lo). These cards were dealt from a fresh shoe.', 'What is the running count?'], cards: { seen: cs }, ...c, explain: `2-6 count +1, 7-9 count 0, 10-A count −1. Here: ${cs.map(k => { const v = BJ.hiLo(k); return v > 0 ? '+1' : v < 0 ? '−1' : '0'; }).join(' ')} = ${rc > 0 ? '+' : ''}${rc}. A high count means lots of tens and aces are left, which favours you.` };
+    const c = choicesFrom(rand, signed(rc), [rc - 2, rc - 1, rc + 1, rc + 2, -rc].filter(x => x !== rc).map(signed));
+    return { skill: 'pro', diff: 1000 + n * 40, prompt: ['Card counting (Hi-Lo). These cards were dealt from a fresh shoe.', 'What is the running count?'], cards: { seen: cs }, ...c, explain: `2-6 count +1, 7-9 count 0, 10-A count −1. Here: ${cs.map(k => { const v = BJ.hiLo(k); return v > 0 ? '+1' : v < 0 ? '−1' : '0'; }).join(' ')} = ${signed(rc)}. A high count means lots of tens and aces are left, which favours you.` };
   },
   trueCount(rand) {
     const decks = pick(rand, [1, 2, 3, 4, 5]), tc = Math.floor(rand() * 9) - 2, rc = tc * decks + Math.floor(rand() * decks);
     const t = Math.trunc(rc / decks);
-    const c = choicesFrom(rand, (t > 0 ? '+' : '') + t, [t - 1, t + 1, t + 2, rc, t - 2].filter(x => x !== t).map(x => (x > 0 ? '+' : '') + x));
-    return { skill: 'pro', diff: 1250, prompt: [`Running count ${rc > 0 ? '+' : ''}${rc}, about ${decks} deck${decks > 1 ? 's' : ''} left in the shoe.`, 'What is the true count? (round toward zero)'], ...c, explain: `True count = running count ÷ decks left = ${rc} ÷ ${decks} ≈ ${t}. The same running count matters more when fewer decks are left.` };
+    const c = choicesFrom(rand, signed(t), [t - 1, t + 1, t + 2, rc, t - 2].filter(x => x !== t).map(signed));
+    return { skill: 'pro', diff: 1250, prompt: [`Running count ${signed(rc)}, about ${decks} deck${decks > 1 ? 's' : ''} left in the shoe.`, 'What is the true count? (round toward zero)'], ...c, explain: `True count = running count ÷ decks left = ${rc} ÷ ${decks} ≈ ${t}. The same running count matters more when fewer decks are left.` };
   },
   betRamp(rand) {
     const tc = Math.floor(rand() * 9) - 3, big = tc >= 2, choices = ['Bet the minimum', 'Bet bigger'];
-    return { skill: 'pro', diff: 1100, prompt: [`The true count is ${tc > 0 ? '+' : ''}${tc}.`, 'How should a card counter bet the next hand?'], choices, answer: big ? 1 : 0, explain: big ? `At +${tc} the shoe is rich in tens and aces: blackjacks and dealer busts are more likely, so you have the edge. Bet more (roughly 1 unit per point of true count).` : `At ${tc > 0 ? '+' : ''}${tc} the house still has the edge. Bet the table minimum and wait for the count to rise.` };
+    return { skill: 'pro', diff: 1100, prompt: [`The true count is ${signed(tc)}.`, 'How should a card counter bet the next hand?'], choices, answer: big ? 1 : 0, explain: big ? `At +${tc} the shoe is rich in tens and aces: blackjacks and dealer busts are more likely, so you have the edge. Bet more (roughly 1 unit per point of true count).` : `At ${signed(tc)} the house still has the edge. Bet the table minimum and wait for the count to rise.` };
   },
   combos(rand) {
     const R = 'AKQJT98765432';
@@ -854,4 +856,4 @@ function sceneView(q, youName = 'You') {
   };
 }
 const pick2 = (rand, a) => a[Math.floor(rand() * a.length)];
-module.exports = { TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };
+module.exports = { signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };

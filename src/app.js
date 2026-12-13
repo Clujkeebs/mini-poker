@@ -906,11 +906,11 @@ class GameScreen {
     const g = lastGrade && Date.now() - lastGrade.at < 6000 ? lastGrade : null;
     const maxW = Math.max(20, Math.floor(cv.w / 2) - 13); // stay clear of the top seat
     if (g) {
-      const d = Math.round(g.delta), t = ` ${g.verdict === 'good' ? '✓' : '✗'} Skill ${academy.rating} (${d >= 0 ? '+' : ''}${d}) ${g.verdict === 'good' ? (g.why || 'Good decision') : 'Mistake'} `;
+      const d = Math.round(g.delta), t = ` ${g.verdict === 'good' ? '✓' : '✗'} Skill ${academy.rating} (${ACAD.signed(d)}) ${g.verdict === 'good' ? (g.why || 'Good decision') : 'Mistake'} `;
       cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 215, 215], g.verdict === 'good' ? [20, 70, 40] : [90, 26, 34], true);
     } else if (v.status === 'betting' && v.toAct === v.you) {
       const st = academy.stakes(academy.rating, 0.5);
-      cv.text(1, 0, ` Skill ${academy.rating}${academy.provisional ? '?' : ''}  ▲+${st.win} good  ▼${st.lose} mistake `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
+      cv.text(1, 0, ` Skill ${academy.rating}${academy.provisional ? '?' : ''}  ▲+${st.win} good  ▼${ACAD.signed(st.lose)} mistake `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
     }
   }
   // Celebration banner for monster hands (full house+, or your own flush+)
@@ -1618,6 +1618,11 @@ class AcademyHome {
     if (s.review.length) it.push({ label: 'Review mistakes', right: `${s.review.length}`, hint: 'Questions you missed come back until you get them right', go: () => startQuiz({ title: 'Mistake review', questions: academy.reviewQuestions(), kind: 'review' }) });
     it.push({ label: 'Course map', right: `${Object.keys(s.lessons).length}/${LESSONS0.all.length} lessons`, hint: '9 units, from hand rankings to tournaments and the mental game', go: () => setScreen(new CourseMap()) });
     it.push({ label: 'Practice a skill', right: 'unlimited', hint: 'Endless drills for one skill', go: () => setScreen(new SkillPicker()) });
+    {
+      const hidden = CAREER_TABLES.filter(t => t.secret), found = hidden.filter(secretOpen).length;
+      const next = hidden.filter(t => !secretOpen(t) && t.secret.rating).sort((x, y) => x.secret.rating - y.secret.rating)[0];
+      it.push({ label: 'Hidden casinos', right: `${found}/${hidden.length} found`, hint: next ? `Next one opens at a ${next.secret.rating} skill rating (you: ${a.rating}${a.provisional ? '?' : ''})` : 'You found every skill casino!', go: careerMenu });
+    }
     it.push({ label: 'Poker words', right: ACAD.GLOSSARY.length + ' words', hint: 'Button, river, outs… every poker word in plain English', go: () => setScreen(new GlossaryScreen(this)) });
     it.push({ label: 'Your play style', right: a.style().label, hint: 'What the coach has learned from watching your hands', go: () => setScreen(new StyleScreen()) });
     it.push({ label: 'Daily goal', right: `${s.goal} XP`, hint: '←/→ to change. Casual 10 · Regular 30 · Serious 50 · Insane 100', adj: d => { const v = [10, 30, 50, 100]; s.goal = v[clamp(v.indexOf(s.goal) + d, 0, 3)] || 30; academy.save(); }, go: () => this.items().find(i => i.adj).adj(1) });
@@ -1786,12 +1791,12 @@ class QuizScreen {
       const right = this.picked === q.answer;
       if (!across) y++;
       const d = this.lastDelta || 0;
-      cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}   rating ${d >= 0 ? '+' : ''}${Math.round(d)}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
+      cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}   rating ${ACAD.signed(Math.round(d))}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
       for (const l of wrapText(q.explain, w - 4).slice(0, Math.max(1, cv.h - y - 2))) cv.center(y++, l, [190, 195, 210]);
       cv.center(cv.h - 1, 'Enter continue', T.gold, null, true);
     } else {
       const st = academy.stakes(q.diff, 1);
-      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Skill ${academy.rating}${academy.provisional ? '?' : ''}  ·  right ▲+${st.win}  ·  wrong ▼${st.lose}`, [150, 160, 185]);
+      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Skill ${academy.rating}${academy.provisional ? '?' : ''}  ·  right ▲+${st.win}  ·  wrong ▼${ACAD.signed(st.lose)}`, [150, 160, 185]);
       cv.center(cv.h - 1, `1-${q.choices.length} or ${across ? '←→' : '↑↓'} + Enter to answer · W poker words · Esc leave`, T.dim);
     }
   }

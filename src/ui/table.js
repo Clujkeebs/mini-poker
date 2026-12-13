@@ -18,13 +18,45 @@ function avatarColor(name, isYou, isBot) {
   return isBot ? mix(c, [170, 170, 180], 0.25) : c;
 }
 
-function chipColors(amount) {
-  const D = [[5000, [255, 120, 30]], [1000, [240, 190, 50]], [500, [150, 90, 220]], [100, [35, 35, 40]], [25, [40, 170, 90]], [5, [210, 40, 50]], [1, [235, 235, 235]]];
+// 2.6M, 512K, 950
+function shortAmt(n) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
+  if (a >= 1e4) return Math.round(n / 1e3) + 'K';
+  return fmt(n);
+}
+// Casino chip colours by value, biggest first
+const CHIPS = [
+  [1000000, [24, 24, 28], [240, 200, 90]],   // black & gold
+  [100000, [30, 180, 200], [220, 250, 255]], // teal
+  [25000, [220, 80, 160], [255, 215, 240]],  // pink
+  [5000, [245, 120, 30], [255, 225, 190]],   // orange
+  [1000, [235, 185, 40], [255, 245, 200]],   // yellow
+  [500, [140, 80, 210], [225, 205, 255]],    // purple
+  [100, [36, 36, 42], [210, 210, 220]],      // black
+  [25, [34, 150, 80], [210, 245, 220]],      // green
+  [5, [200, 36, 48], [255, 215, 215]],       // red
+  [1, [228, 228, 228], [120, 120, 130]],     // white
+];
+// the chips that make up an amount (up to 3 denominations); each is [face, ring]
+function chipSet(amount) {
   const out = [];
   let a = amount;
-  for (const [v, c] of D) { if (a >= v) { out.push(c); a %= v; } if (out.length >= 3) break; }
-  return out.length ? out : [D[6][1]];
+  for (const [v, face, ring] of CHIPS) { if (a >= v) { out.push([face, ring, Math.min(3, Math.floor(a / v))]); a %= v; } if (out.length >= 3) break; }
+  return out.length ? out : [[CHIPS[9][1], CHIPS[9][2], 1]];
 }
+function chipColors(amount) { return chipSet(amount).map(c => c[0]); }
+// a row of chips: each denomination is a disc with a striped ring (◎ on the chip colour),
+// with a thin edge mark when there are several of it, so a stack reads as a stack
+function chipRow(cv, x, y, amount) {
+  let sx = x;
+  for (const [face, ring, n] of chipSet(amount)) {
+    cv.set(sx++, y, '◎', ring, face, true);
+    if (n >= 2) cv.set(sx++, y, n >= 3 ? '▐' : '▕', face, null);
+  }
+  return sx - x;
+}
+function chipRowWidth(amount) { return chipSet(amount).reduce((w, c) => w + (c[2] >= 2 ? 2 : 1), 0); }
 
 function layout(W, H) {
   const big = W >= 96 && H >= 32;
@@ -96,11 +128,10 @@ function seatPos(L, disp) {
 }
 
 function drawChips(cv, x, y, amount, center = false) {
-  const cols = chipColors(amount);
   const label = fmt(amount);
-  const total = cols.length + 1 + label.length;
+  const total = chipRowWidth(amount) + 1 + label.length;
   let sx = Math.round(center ? x - total / 2 : x);
-  for (const c of cols) { cv.set(sx++, y, '●', c, null, true); }
+  sx += chipRow(cv, sx, y, amount);
   sx++;
   cv.text(sx, y, label, T.white, null, true);
 }
@@ -191,10 +222,9 @@ function render(view, ui, W, H) {
   const potAmt = view.status === 'hand_done' ? 0 : view.pot;
   if (potAmt > 0) {
     const label = `POT ${fmt(potAmt)}`;
-    const cols = chipColors(view.collected || potAmt);
-    const tw = label.length + cols.length + 1;
+    const tw = label.length + chipRowWidth(view.collected || potAmt) + 1;
     let sx = Math.round(L.cx - tw / 2);
-    for (const c of cols) cv.set(sx++, potY, '●', c, null, true);
+    sx += chipRow(cv, sx, potY, view.collected || potAmt);
     cv.text(sx + 1, potY, label, T.gold, null, true);
   }
 
@@ -275,8 +305,6 @@ function render(view, ui, W, H) {
       cv.text(px + sw - 4, py + 1, ' D ', [20, 20, 20], [245, 245, 240], true);
     } else if (s.style && nm.length < sw - 9) cv.text(px + sw - 1 - Math.min(5, s.style.length), py + 1, s.style.slice(0, 5), T.dim, pbg);
     // chips & status
-    const chipStr = '$' + fmt(s.chips);
-    cv.text(px + 1, py + 2, chipStr, s.chips === 0 && !s.allIn ? T.red : T.gold, pbg, true);
     let status = actionLabel(s.last);
     if (view.positions && view.showPos !== false) status = { text: view.positions[seat] + (s.folded ? ' fold' : ''), color: s.folded ? T.dim : [150, 190, 255] }; // Academy: label every seat's position
     if (s.disconnected) status = { text: 'OFFLINE', color: T.red };
@@ -284,6 +312,10 @@ function render(view, ui, W, H) {
     if (s.allIn) status = { text: 'ALL IN', color: T.action['ALL IN'] };
     if (winner && res) status = { text: '+' + fmt(res.winnings[seat] || 0), color: [255, 240, 150] };
     if (equities && equities[seat] != null) status = { text: Math.round(equities[seat] * 100) + '%', color: equities[seat] > 0.5 ? T.green : T.orange };
+    // stack size: shortened ($2.6M) when it would run into the status
+    let chipStr = '$' + fmt(s.chips);
+    if (status && chipStr.length + status.text.length + 3 > sw) chipStr = '$' + shortAmt(s.chips);
+    cv.text(px + 1, py + 2, chipStr, s.chips === 0 && !s.allIn ? T.red : T.gold, pbg, true);
     if (status) cv.text(px + sw - 1 - status.text.length, py + 2, status.text, status.color, pbg, true);
     // turn timer
     if (acting && view.turnDeadline) {
@@ -534,4 +566,4 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
   cv.text(W - help.length - 1, L.H - 1, help, T.dim);
 }
 
-module.exports = { render, layout, button, fmt };
+module.exports = { render, layout, button, fmt, chipRow, chipRowWidth, CHIPS };
