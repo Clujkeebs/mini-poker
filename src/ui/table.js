@@ -291,7 +291,7 @@ function render(view, ui, W, H) {
     for (let i = 0; i < sw; i++) cv.set(px + i, py, '▔', edge, pbg);
     // name
     const nm = s.name;
-    const nameColor = s.disconnected ? T.dim : isYou ? T.cyan : s.folded && s.inHand ? T.gray : T.white;
+    const nameColor = s.disconnected ? T.dim : isYou ? T.cyan : s.folded && s.inHand ? T.gray : nm.startsWith('★ ') ? T.gold : T.white; // special guests in gold
     const av = avatarColor(s.name, isYou, s.isBot);
     const out = s.folded && s.inHand || s.disconnected;
     cv.text(px + 1, py + 1, (s.isBot ? s.name[0] : s.name[0]).toUpperCase(), [12, 12, 16], out ? shade(av, 0.55) : av, true);

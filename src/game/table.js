@@ -43,13 +43,15 @@ class Table {
 
   addBot(style) {
     const taken = [...this.players.values()].map(p => p.name);
-    const [b] = bot.pickBots(1, taken);
+    const [b] = bot.pickBots(1, taken, { guests: !!this.opts.guests });
     if (!b) return null;
     const id = 'b' + nextId++;
     const seat = this.engine.addPlayer({ id, name: b.name, chips: this.opts.startingChips, isBot: true });
     if (seat < 0) return null;
     const styles = this.opts.botStyles;
-    this.players.set(id, { id, name: b.name, seat, isBot: true, style: style || (styles ? styles[Math.floor(Math.random() * styles.length)] : b.style) });
+    // special guests keep their own style, even at casinos that set the bots' styles
+    this.players.set(id, { id, name: b.name, seat, isBot: true, guest: b.guest || null, style: style || (b.guest ? b.style : styles ? styles[Math.floor(Math.random() * styles.length)] : b.style) });
+    if (b.guest) this.engine._say(`★ Special guest! The ${b.guest.title} ${b.name.slice(2)} sits down: "${b.guest.line}"`, 'win');
     this.broadcast();
     return id;
   }
@@ -261,6 +263,7 @@ class Table {
       const delay = this._d(e.revealAll ? 2000 : 1100, 'street');
       this._later(() => { e.advance(); this.broadcast(); this._step(); }, delay);
     } else if (e.status === 'hand_done') {
+      if (this._guestHand !== e.handNo) { this._guestHand = e.handNo; this._checkGuests(); }
       if (this.opts.afterHand && this._traitHand !== e.handNo) { this._traitHand = e.handNo; try { this.opts.afterHand(e, this); } catch (err) { /* ignore */ } }
       this._banter();
       this.broadcast();
@@ -271,6 +274,21 @@ class Table {
     } else {
       this.broadcast();
       this._kick();
+    }
+  }
+
+  // you knocked out a special guest: they lost all their chips in a hand you won
+  _checkGuests() {
+    const e = this.engine, r = e.result, hero = this.opts.heroId && this.players.get(this.opts.heroId);
+    if (!r || !hero || !this.opts.onGuestBeaten) return;
+    const won = r.winnerSeats.map(Number).includes(hero.seat);
+    for (const p of this.players.values()) {
+      const st = e.seats[p.seat];
+      if (p.guest && st && st.chips === 0 && st.inHand && won && !p.beaten) {
+        p.beaten = true;
+        e._say(`★ You knocked out ${p.name.slice(2)}!`, 'win');
+        try { this.opts.onGuestBeaten(p.guest, e); } catch (err) { /* never break the table */ }
+      }
     }
   }
 

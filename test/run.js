@@ -449,6 +449,32 @@ test('crash: skip-to-crash after cashing out, autoplay keeps chips conserved', (
   assert(Math.abs(r.diff) < 1e-6, 'chips conserved ' + r.diff);
 });
 
+test('bot names and special guests', () => {
+  const assert = require('assert');
+  const bot = require('../src/game/bot');
+  const { Table } = require('../src/game/table');
+  const names = bot.BOT_NAMES.map(x => x[0]);
+  assert.ok(names.length >= 200 && new Set(names).size === names.length, 'unique names');
+  for (const [, st] of bot.BOT_NAMES) assert.ok(bot.PERSONALITIES[st], st);
+  for (const g of bot.GUESTS) assert.ok(bot.isGuest(g.name) && bot.PERSONALITIES[g.style] && g.title && g.line, g.name);
+  // never more than one guest at a table, and none unless asked for
+  let guests = 0;
+  for (let i = 0; i < 2000; i++) { const t = bot.pickBots(5, [], { guests: true }); const k = t.filter(b => b.guest).length; assert.ok(k <= 1); guests += k; }
+  assert.ok(guests > 200 && guests < 900, 'guests show up now and then: ' + guests);
+  for (let i = 0; i < 500; i++) assert.ok(!bot.pickBots(5).some(b => b.guest), 'no guests by default');
+  // knocking one out pays once
+  const t = new Table({ smallBlind: 10, bigBlind: 20, startingChips: 1000, guests: true, onGuestBeaten: g => beaten.push(g.name) });
+  const beaten = [];
+  const hero = t.addHuman('You', () => {}); t.opts.heroId = hero;
+  const real = Math.random; Math.random = () => 0.01; const gid = t.addBot(); Math.random = real;
+  const gp = t.players.get(gid); assert.ok(gp.guest, 'forced guest');
+  const e = t.engine; e.handNo = 5; e.seats[gp.seat].chips = 0; e.seats[gp.seat].inHand = true;
+  e.result = { winnerSeats: [t.players.get(hero).seat], pots: [], showdown: true };
+  t._checkGuests(); t._checkGuests();
+  assert.deepStrictEqual(beaten, [gp.name]);
+  t.stop();
+});
+
 test("gifts need the owner's signature and are locked to one player", () => {
   const assert = require('assert'), crypto = require('crypto'), fs = require('fs');
   const { giftValid, giftMessage } = require('../src/profile');
