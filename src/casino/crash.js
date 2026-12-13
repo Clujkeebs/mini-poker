@@ -114,7 +114,8 @@ class CrashScreen extends CasinoScreen {
   draw(cv) {
     const W = cv.w, H = cv.h;
     const ph = 6, tH = H - ph;
-    this.drawFelt(cv, tH, { shape: 'oval' });
+    // Crash plays against deep space, not a casino felt: the rocket and the curve are the show.
+    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix([8, 10, 22], [2, 4, 12], y / tH + Math.abs(x - W/2)/(W/2)*0.2));
     const flying = this.state === 'flying';
     const m = flying ? this.cur() : this.state === 'over' ? this.crashAt : 1;
     // graph area

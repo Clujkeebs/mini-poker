@@ -36,7 +36,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 |---|---|
 | **Career** | Cash games at 5 venues with rising stakes. Your bankroll, stats and level are saved between sessions. |
 | **Sit & Go** | 6-player tournaments where blinds rise every few hands and the top 3 get paid. Includes a free Turbo Freeroll. |
-| **Casino** | 18 games in two sections. **Table games**: Blackjack (coach, side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel, Derby (horse racing). **Instant games**: Slots (5 machines), Crash (skip-ahead after cashing out, autoplay), Plinko, Dice, Mines, Hi-Lo, Keno, Tower, Scratchers. All use your career bankroll. |
+| **Casino** | 18 games in two sections. **Table games**: Blackjack (coach, side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel, Derby (horse racing). **Instant games**: Slots (6 machines), Crash (skip-ahead after cashing out, autoplay), Plinko, Dice, Mines, Hi-Lo, Keno, Tower, Scratchers. All use your career bankroll. |
 | **Practice table** | Free chips with your own table settings (bots, stack, blinds). Nothing at stake. |
 | **Online** | Private tables with 6-character room codes, chat, reconnect, and bots to fill seats. |
 | **LAN** | Host on your Wi-Fi with no internet server needed. |

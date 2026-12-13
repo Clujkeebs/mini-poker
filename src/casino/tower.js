@@ -87,7 +87,8 @@ class TowerScreen extends CasinoScreen {
   }
   draw(cv) {
     const W = cv.w, H = cv.h, ph = 6, tH = H - ph, L = this.level;
-    this.drawFelt(cv, tH, { shape: 'oval' });
+    // Tower climbs a stone keep, not a casino felt.
+    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix([26, 22, 20], [10, 8, 8], y / tH + Math.abs(x - W/2)/(W/2)*0.15));
     const playing = this.state === 'playing', over = this.state === 'over';
     // tower geometry: floors stack upward; compress rows on short terminals
     const rowH = tH >= 26 ? 2 : 1;
