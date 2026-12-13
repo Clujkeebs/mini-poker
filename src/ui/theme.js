@@ -58,6 +58,12 @@ const FELTS = {
   lava:     { label: 'Lava', venue: true, center: [168, 48, 18], edge: [58, 10, 6], text: [255, 200, 150], rail: [[30, 24, 22], [8, 6, 6]] },
   cosmos:   { label: 'Cosmos', venue: true, center: [34, 24, 78], edge: [4, 4, 20], text: [200, 190, 255], rail: [[90, 96, 120], [24, 26, 40]] },
   vault:    { label: 'Vault', venue: true, center: [96, 100, 108], edge: [34, 36, 42], text: [230, 220, 180], rail: [[196, 160, 70], [100, 74, 24]] },
+  skyline:  { label: 'Sky Lounge', venue: true, center: [20, 70, 90], edge: [6, 22, 34], text: [170, 230, 240], rail: [[210, 180, 110], [110, 84, 40]] },
+  lagoon:   { label: 'Lagoon', venue: true, center: [30, 160, 160], edge: [8, 70, 90], text: [200, 250, 240], rail: [[230, 210, 160], [150, 120, 70]] },
+  regal:    { label: 'Royal Gala', venue: true, center: [90, 24, 90], edge: [34, 6, 40], text: [240, 200, 240], rail: [[230, 200, 120], [130, 96, 30]] },
+  lunar:    { label: 'Lunar', venue: true, center: [80, 84, 96], edge: [20, 22, 30], text: [220, 225, 240], rail: [[180, 190, 210], [70, 76, 96]] },
+  diamond:  { label: 'Diamond', venue: true, center: [200, 220, 235], edge: [90, 110, 140], text: [40, 50, 70], rail: [[250, 250, 255], [150, 160, 180]] },
+  crown:    { label: 'Galaxy Crown', venue: true, center: [40, 14, 70], edge: [4, 2, 14], text: [255, 220, 140], rail: [[255, 210, 90], [150, 90, 10]] },
   nebula:   { label: 'Nebula', center: [70, 30, 120], edge: [10, 14, 50], text: [220, 190, 255], rail: [[90, 200, 230], [30, 60, 110]] },
 };
 
@@ -96,6 +102,12 @@ const BACKS = {
   v_vault:     { label: 'The Vault', venue: true, a: [150, 155, 165], b: [70, 74, 84], line: [230, 200, 110], emblem: [255, 215, 100], pattern: 'lattice', mark: '◉' },
   v_orbital:   { label: 'Orbital', venue: true, a: [10, 10, 30], b: [80, 40, 160], line: [180, 220, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '✦' },
   v_legends:   { label: 'Legends', venue: true, a: [40, 6, 4], b: [200, 90, 20], line: [255, 210, 90], emblem: [255, 230, 140], pattern: 'diamond', mark: '★' },
+  v_dubai:     { label: 'Sky Lounge', venue: true, a: [20, 60, 80], b: [200, 170, 100], line: [255, 240, 200], emblem: [255, 240, 200], pattern: 'gradient', mark: '▲' },
+  v_island:    { label: 'Private Island', venue: true, a: [40, 200, 200], b: [250, 220, 150], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '☼' },
+  v_gala:      { label: 'Royal Gala', venue: true, a: [100, 20, 100], b: [40, 6, 44], line: [240, 200, 110], emblem: [255, 220, 130], pattern: 'lattice', mark: '♛' },
+  v_lunar:     { label: 'Lunar Grand', venue: true, a: [190, 195, 210], b: [40, 44, 60], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '☾' },
+  v_billion:   { label: 'Billion Club', venue: true, a: [240, 245, 255], b: [150, 170, 200], line: [60, 80, 120], emblem: [40, 60, 100], pattern: 'diamond', mark: '◆' },
+  v_crown:     { label: 'Galaxy Crown', venue: true, a: [60, 10, 110], b: [250, 200, 80], line: [255, 240, 180], emblem: [255, 250, 220], pattern: 'gradient', mark: '♔' },
   royalgold: { label: 'Royal Flush', a: [90, 20, 130], b: [40, 6, 60], line: [255, 210, 90], emblem: [255, 225, 120], pattern: 'diamond' },
 };
 
@@ -141,6 +153,13 @@ const VENUES = {
   thevault:   { felt: 'vault', back: 'v_vault', deck: 'four' },
   orbital:    { felt: 'cosmos', back: 'v_orbital', deck: 'four' },
   legends:    { felt: 'lava', back: 'v_legends', deck: 'four' },
+  // the high-roller tour above the yacht
+  dubai:      { felt: 'skyline', back: 'v_dubai', deck: 'four' },
+  island:     { felt: 'lagoon', back: 'v_island', deck: 'four' },
+  gala:       { felt: 'regal', back: 'v_gala', deck: 'four' },
+  lunar:      { felt: 'lunar', back: 'v_lunar', deck: 'four' },
+  billion:    { felt: 'diamond', back: 'v_billion', deck: 'four' },
+  crown:      { felt: 'crown', back: 'v_crown', deck: 'four' },
   'sng-0':    { felt: 'forest', back: 'emerald', deck: 'two' },
   'sng-1':    { felt: 'violet', back: 'sunset', deck: 'two' },
   'sng-2':    { felt: 'midnight', back: 'ocean', deck: 'two' },
@@ -168,7 +187,7 @@ const VENUES = {
 };
 // A felt or card back the player equipped (Profile → Unlockables) replaces the venue's own.
 // Cash-game casinos always show their own felt and cards: walking into a new casino should look different.
-const HOUSE = new Set(['basement', 'riverside', 'goldcoast', 'montecarlo', 'yacht', 'neonalley', 'oasis', 'riverboat', 'tokyo', 'alpine', 'palace', 'highlimit', 'thevault', 'orbital', 'legends']);
+const HOUSE = new Set(['basement', 'riverside', 'goldcoast', 'montecarlo', 'yacht', 'neonalley', 'oasis', 'riverboat', 'tokyo', 'alpine', 'palace', 'highlimit', 'thevault', 'orbital', 'legends', 'dubai', 'island', 'gala', 'lunar', 'billion', 'crown']);
 function useVenue(id, cfg = {}) {
   const look = Object.assign({}, cfg, VENUES[id] || VENUES.menu);
   if (HOUSE.has(id)) return applyTheme(look);

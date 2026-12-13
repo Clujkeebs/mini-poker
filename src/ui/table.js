@@ -21,6 +21,7 @@ function avatarColor(name, isYou, isBot) {
 // 2.6M, 512K, 950
 function shortAmt(n) {
   const a = Math.abs(n);
+  if (a >= 1e9) return String(+(n / 1e9).toFixed(a >= 1e10 ? 1 : 2)) + 'B';
   if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
   if (a >= 1e4) return Math.round(n / 1e3) + 'K';
   return fmt(n);
@@ -146,7 +147,7 @@ function betPos(L, disp, pos, py, sh, top, by, ch) {
 
 function actionLabel(last) {
   if (!last) return null;
-  const amt = last.amount != null && last.type !== 'FOLD' && last.type !== 'CHECK' ? ' ' + fmt(last.amount) : '';
+  const amt = last.amount != null && last.type !== 'FOLD' && last.type !== 'CHECK' ? ' ' + (last.amount >= 1e6 ? shortAmt(last.amount) : fmt(last.amount)) : '';
   return { text: last.type + (last.type === 'SB' || last.type === 'BB' ? '' : amt), color: T.action[last.type] || T.white };
 }
 
