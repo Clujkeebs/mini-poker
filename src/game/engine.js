@@ -331,12 +331,17 @@ class Engine {
     const winnerSeats = new Set(realPots.flatMap(p => p.winners));
     let rabbit = null;
     if (!showdown && this.board.length < 5 && this.deck && this.deck.length > 6) {
+      // Deal out the rest of the board as it would have run: a burn card goes before
+      // the flop, the turn and the river, exactly as in advance().
       const d = this.deck.slice(), out = [];
       const need = 5 - this.board.length;
-      let burns = this.board.length === 0 ? 3 : this.board.length === 3 ? 2 : 1;
       const take = () => d.pop();
-      for (let i = 0; i < need; i++) { if (i === 0 || (this.board.length + i === 3) || (this.board.length + i === 4)) take(); out.push(take()); }
-      rabbit = out; void burns;
+      for (let i = 0; i < need; i++) {
+        const nextStreet = this.board.length + i; // board size before this card lands
+        if (i === 0 || nextStreet === 3 || nextStreet === 4) take(); // burn
+        out.push(take());
+      }
+      rabbit = out;
     }
     this.result = { showdown, winnings, pots: potResults, evals, winnerSeats: [...winnerSeats], at: Date.now(), rabbit };
     this.status = 'hand_done';

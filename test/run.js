@@ -673,6 +673,102 @@ test('unlockables: levels and achievements unlock felts/backs; achievement ids e
   T.useVenue('menu', {});
 });
 
+// Property tests: random hands must always conserve chips, never stall,
+// and never let a bot pick an action the engine rejects.
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
+}
+
+test('engine fuzz: chips conserved, every hand finishes, payouts match pots', () => {
+  const rnd = seeded(12345);
+  let hands = 0;
+  for (let g = 0; g < 300; g++) {
+    const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+    if (rnd() < 0.3) e.ante = 2;
+    if (rnd() < 0.2) e.straddle = true;
+    const n = 2 + Math.floor(rnd() * 5);
+    for (let i = 0; i < n; i++) e.addPlayer({ id: i, name: 'P' + i, chips: 5 + Math.floor(rnd() * 400) });
+    const start = e.seats.reduce((a, p) => a + (p ? p.chips : 0), 0);
+    for (let h = 0; h < 30 && e.startHand(); h++) {
+      hands++;
+      let guard = 0;
+      while (e.status !== 'hand_done') {
+        assert(++guard < 500, 'hand stalled');
+        if (e.status === 'street_done') { e.advance(); continue; }
+        const L = e.legal(e.toAct);
+        assert(L, 'someone must be able to act');
+        const r = rnd();
+        const a = r < 0.15 ? { type: 'fold' } : r < 0.4 ? { type: 'call' } : r < 0.5 ? { type: 'check' }
+          : r < 0.6 ? { type: 'allin' }
+          : { type: 'raise', amount: L.minRaiseTo + Math.floor(rnd() * (L.maxRaiseTo - L.minRaiseTo + 1)) };
+        assert(e.act(e.toAct, a).ok, 'engine rejected ' + a.type);
+      }
+      const paid = Object.values(e.result.winnings).reduce((a, b) => a + b, 0);
+      assert.strictEqual(paid, e.result.pots.reduce((a, p) => a + p.amount, 0), 'payouts = pots');
+      const now = e.seats.reduce((a, p) => a + (p ? p.chips : 0), 0);
+      assert.strictEqual(now, start, 'chips conserved');
+      for (let i = 0; i < e.seats.length; i++) if (e.seats[i] && e.seats[i].chips === 0) e.seats[i] = null;
+      if (e.activeSeats().length < 2) break;
+    }
+  }
+  assert(hands > 1000, 'enough hands played: ' + hands);
+});
+
+test('engine fuzz: players walking out mid-hand never stall the table', () => {
+  const rnd = seeded(777);
+  for (let g = 0; g < 200; g++) {
+    const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+    const n = 2 + Math.floor(rnd() * 5);
+    for (let i = 0; i < n; i++) e.addPlayer({ id: i, name: 'P' + i, chips: 50 + Math.floor(rnd() * 400) });
+    for (let h = 0; h < 25 && e.startHand(); h++) {
+      let guard = 0;
+      while (e.status !== 'hand_done' && e.status !== 'waiting') {
+        assert(++guard < 500, 'stalled after a leave');
+        if (rnd() < 0.03) {
+          const occ = e.seats.map((p, i) => (p && !p.leaving ? i : -1)).filter(i => i >= 0);
+          if (occ.length) e.removePlayer(occ[Math.floor(rnd() * occ.length)]);
+        }
+        if (e.status === 'hand_done' || e.status === 'waiting') break;
+        if (e.status === 'street_done') { e.advance(); continue; }
+        const seat = e.toAct;
+        assert(seat >= 0 && e.seats[seat], 'toAct is a seated player');
+        const L = e.legal(seat);
+        assert(L, 'legal actions for the player to act');
+        const a = rnd() < 0.5 ? { type: 'call' } : rnd() < 0.5 ? { type: 'fold' } : { type: 'raise', amount: L.minRaiseTo };
+        assert(e.act(seat, a).ok, 'action accepted');
+      }
+      for (let i = 0; i < e.seats.length; i++) if (e.seats[i] && (e.seats[i].chips === 0 || e.seats[i].leaving)) e.seats[i] = null;
+      if (e.activeSeats().length < 2) break;
+    }
+  }
+});
+
+test('bots: every decision is a legal engine action (bot vs bot)', () => {
+  const { decide, PERSONALITIES } = require('../src/game/bot');
+  const styles = Object.keys(PERSONALITIES);
+  let decisions = 0;
+  for (let g = 0; g < 25; g++) {
+    const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+    const n = 2 + (g % 5);
+    for (let i = 0; i < n; i++) e.addPlayer({ id: i, name: 'Bot' + i + '_' + g, chips: 300 + (i * 97) % 500, isBot: true });
+    for (let h = 0; h < 15 && e.startHand(); h++) {
+      let guard = 0;
+      while (e.status !== 'hand_done') {
+        assert(++guard < 400, 'bot hand stalled');
+        if (e.status === 'street_done') { e.advance(); continue; }
+        const seat = e.toAct;
+        const a = decide(e.viewFor(seat), styles[(seat + g) % styles.length]);
+        assert(e.act(seat, a).ok, 'bot chose a legal action: ' + JSON.stringify(a));
+        decisions++;
+      }
+      for (let i = 0; i < e.seats.length; i++) if (e.seats[i] && e.seats[i].chips === 0) e.seats[i] = null;
+      if (e.activeSeats().length < 2) break;
+    }
+  }
+  assert(decisions > 500, 'enough bot decisions: ' + decisions);
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); } catch (e) { console.log('  ✗', name); console.error(e); process.exit(1); }
