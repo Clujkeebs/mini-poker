@@ -120,7 +120,8 @@ if (require.main === module && process.argv[2] === '--gen') {
   const f = cacheFile('demo.json');
   const data = { demo: generate(), shots: venueShots(), at: Date.now() };
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f + '.tmp', JSON.stringify(data));
+  data.version = require('../../package.json').version; // a new release re-records
+    fs.writeFileSync(f + '.tmp', JSON.stringify(data));
   fs.renameSync(f + '.tmp', f);
 }
 

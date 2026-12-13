@@ -98,6 +98,7 @@ if (require.main === module && process.argv[2] === '--gen') {
   record().then(data => {
     const f = cacheFile('screens.json');
     fs.mkdirSync(path.dirname(f), { recursive: true });
+    data.version = require('../../package.json').version; // a new release re-records
     fs.writeFileSync(f + '.tmp', JSON.stringify(data));
     fs.renameSync(f + '.tmp', f);
     process.exit(0);

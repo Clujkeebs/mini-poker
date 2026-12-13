@@ -23,7 +23,7 @@ function loadRecordings() {
   const d = read(cacheFile('demo.json')), s = read(cacheFile('screens.json'));
   if (d) recs.demo = d; if (s) recs.screens = s;
   recs.packed.clear();
-  const stale = x => !x || Date.now() - x.at > 6 * 3600e3;
+  const stale = x => !x || Date.now() - x.at > 6 * 3600e3 || x.data.version !== VERSION(); // re-record after every release
   if ((stale(recs.demo) || stale(recs.screens)) && !genBusy && !process.env.MP_NO_RECORD) {
     genBusy = true;
     const run = (file, next) => { try { const p = spawn(process.execPath, [path.join(__dirname, file), '--gen'], { stdio: 'ignore', env: Object.assign({}, process.env) }); p.on('exit', next); p.on('error', next); } catch { next(); } };
