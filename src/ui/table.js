@@ -282,8 +282,8 @@ function render(view, ui, W, H) {
     const winner = winSet.has(seat);
     let pbg = isYou ? [22, 34, 58] : T.panel;
     if (s.folded && s.inHand || !s.inHand && view.status !== 'waiting') pbg = mix(pbg, [0, 0, 0], 0.35);
-    if (acting) pbg = mix(pbg, [80, 70, 20], 0.45 + 0.15 * Math.sin(now / 180));
-    if (winner) pbg = mix([90, 70, 10], [140, 110, 20], 0.5 + 0.5 * Math.sin(now / 150));
+    if (acting) pbg = mix(pbg, [80, 70, 20], 0.45 + (T.still ? 0 : 0.15 * Math.sin(now / 180)));
+    if (winner) pbg = mix([90, 70, 10], [140, 110, 20], (T.still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 150)));
     // panel with soft shadow
     for (let i = 1; i <= sw; i++) cv.set(px + i, py + sh, null, null, shade(cv.getBg(px + i, py + sh), 0.6));
     cv.fill(px, py, sw, sh, pbg);
@@ -390,7 +390,7 @@ function render(view, ui, W, H) {
   // ---- HUD: table name / tournament level ----
   if (view.tournament) {
     const t = view.tournament;
-    const flash = t.levelUpAt && now - t.levelUpAt < 4000 && Math.floor(now / 300) % 2;
+    const flash = t.levelUpAt && !T.still && now - t.levelUpAt < 4000 && Math.floor(now / 300) % 2;
     cv.text(1, 0, ` LEVEL ${t.level} `, [10, 10, 10], flash ? T.orange : T.gold, true);
     cv.text(10 + String(t.level).length, 0, ` ${fmt(t.sb)}/${fmt(t.bb)}`, T.white, null, true);
     cv.text(1, 1, `next ${fmt(t.next[0])}/${fmt(t.next[1])} in ${t.handsLeft}`, T.gray);

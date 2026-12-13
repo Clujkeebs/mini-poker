@@ -107,7 +107,18 @@ function applyTheme(cfg) {
   T.suit = cfg.deck === 'four'
     ? [[22, 24, 34], [208, 28, 48], [28, 96, 214], [22, 140, 62]]
     : [[22, 24, 34], [208, 28, 48], [208, 28, 48], [22, 24, 34]];
-  T.animations = cfg.animations !== false;
+  applyAccess(cfg);
+}
+
+// Accessibility settings. Colorblind mode swaps the red/green used for wins and losses
+// for blue and orange (the most common confusions are red/green). Reduce motion turns off
+// card and chip animations and stops the idle pulsing, marquee and flashing.
+const COLORBLIND = { green: [90, 170, 255], red: [255, 150, 40] };
+const NORMAL = { green: [90, 230, 130], red: [255, 80, 90] };
+function applyAccess(cfg = {}) {
+  Object.assign(T, cfg.colorblind ? COLORBLIND : NORMAL);
+  T.still = !!cfg.reduceMotion;
+  T.animations = cfg.animations !== false && !cfg.reduceMotion;
 }
 applyTheme({});
 
@@ -172,3 +183,4 @@ module.exports.useVenue = useVenue;
 module.exports.FELTS = FELTS;
 module.exports.BACKS = BACKS;
 module.exports.applyTheme = applyTheme;
+module.exports.applyAccess = applyAccess;

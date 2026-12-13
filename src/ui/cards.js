@@ -52,7 +52,7 @@ function drawCard(cv, x, y, card, size = 'lg', opts = {}) {
   const frame = opts.frame || (card ? 'face' : 'back');
   if (opts.glow) {
     const pad = size === 'sm' ? 0 : 1;
-    const pulse = 0.45 + 0.15 * Math.sin(Date.now() / 160);
+    const pulse = 0.45 + (T.still ? 0 : 0.15 * Math.sin(Date.now() / 160));
     cv.tint(x - 1, y - pad, w + 2, h + pad * 2, T.gold, pulse);
   }
   // remember what's under the card so rounded corners blend in

@@ -1,5 +1,8 @@
 'use strict';
 const os = require('os');
+const path = require('path');
+const HH = require('./handhistory');
+const sessionHands = []; // this session's finished hands, newest last
 const screen = require('./ui/screen');
 const { Canvas, mix, shade, clamp } = screen;
 const T = require('./ui/theme');
@@ -340,7 +343,9 @@ function settingsRows(ctx = {}) {
   rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'flop', 'chip', 'bet', 'raise', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
   H('Visuals');
   rows.push({ label: 'Table & cards', get: () => 'set by each casino', hint: 'Every casino, tournament and table has its own felt and deck' });
-  opt('Animations', () => (cfg.animations ? 'On' : 'Off'), () => { cfg.animations = !cfg.animations; T.animations = cfg.animations; }, 'Card flips, chip slides, sheen');
+  opt('Animations', () => (cfg.reduceMotion ? 'Off (reduce motion)' : cfg.animations ? 'On' : 'Off'), () => { cfg.animations = !cfg.animations; T.applyAccess(cfg); }, 'Card flips, chip slides, sheen');
+  opt('Reduce motion', () => (cfg.reduceMotion ? 'On' : 'Off'), () => { cfg.reduceMotion = !cfg.reduceMotion; T.applyAccess(cfg); }, 'Stops all card and chip animation, pulsing lights and marquees');
+  opt('Colorblind colors', () => (cfg.colorblind ? 'On (blue / orange)' : 'Off (green / red)'), () => { cfg.colorblind = !cfg.colorblind; T.applyAccess(cfg); }, 'Wins and losses in blue and orange instead of green and red');
   opt('Mouse clicks', () => (cfg.mouse !== false ? 'On' : 'Off'), () => { cfg.mouse = cfg.mouse === false; screen.setMouse(cfg.mouse); }, 'Click buttons & menus. Hold Option/Shift to select text');
   if (!ctx.inGame) {
     H('Quick Play table');
@@ -391,6 +396,55 @@ class Settings {
     else if ((k === 'left' || k === 'right') && r.adj) { r.adj(k === 'left' ? -1 : 1); click(); config.save(cfg); }
     else if (k === 'enter' || k === 'space') { if (r.edit) r.edit(() => setScreen(this)); else if (r.adj) { r.adj(1); click(); config.save(cfg); } }
     else if (k === 'escape' || k === 'q') { config.save(cfg); this.back(); }
+  }
+}
+
+// ───────────────────────────── hand history ─────────────────────────────
+const { recordHand, handLines, writeExport, pushHand } = HH;
+
+// Replays one of this session's hands. Left/right step through earlier and later hands.
+class ReplayScreen {
+  constructor(idx, back) { this.idx = idx; this.back = back; this.top = 0; }
+  get rec() { return sessionHands[this.idx]; }
+  draw(cv) {
+    backdrop(cv);
+    const rec = this.rec;
+    const w = Math.min(cv.w - 4, 72), h = Math.min(cv.h - 2, 26);
+    const { x, y } = centerBox(cv, w, h, 'Replay');
+    const lines = handLines(rec).slice(0, 400);
+    const visible = h - 4;
+    this.top = clamp(this.top, 0, Math.max(0, lines.length - visible));
+    lines.slice(this.top, this.top + visible).forEach((l, k) => {
+      const head = l.startsWith('Hand #') || l.startsWith('Board:');
+      const color = l.startsWith('Hand #') ? T.gold : head ? T.cyan : l.includes(' won $') ? T.green : [185, 190, 205];
+      cv.text(x + 2, y + 2 + k, l.slice(0, w - 4), color, BOX_BG, l.startsWith('Hand #'));
+    });
+    const pos = `hand ${this.idx + 1} of ${sessionHands.length}`;
+    cv.center(y + h - 1, ` ${pos} · ←→ other hands · ↑↓ scroll · Esc close `, T.dim, BOX_BG, false, x + w / 2);
+  }
+  key(k) {
+    if (k === 'escape' || k === 'q' || k === 'enter') return this.back();
+    if (k === 'left' && this.idx > 0) { this.idx--; this.top = 0; click(); }
+    else if (k === 'right' && this.idx < sessionHands.length - 1) { this.idx++; this.top = 0; click(); }
+    else if (k === 'up') this.top--;
+    else if (k === 'down') this.top++;
+  }
+}
+
+function openReplay(idx) {
+  if (idx < 0 || !sessionHands.length) { toast('No hand yet', 'Play a hand first, then replay it here.', T.gray); return; }
+  const back = current;
+  setScreen(new ReplayScreen(idx, () => setScreen(back)));
+}
+
+function exportHistory(back) {
+  const done = (lines, title) => setScreen(new Message(title, lines, () => setScreen(back)));
+  if (!sessionHands.length) return done(['No hands to export yet.', '', 'Play a hand first.'], 'Hand history');
+  try {
+    const file = writeExport(sessionHands, path.join(config.DIR, 'hands'));
+    done(['Saved your hand history:', '', file, '', `${sessionHands.length} hand${sessionHands.length === 1 ? '' : 's'} from this session`], 'Hand history saved');
+  } catch (e) {
+    done(['Couldn\'t write the file.', '', String(e.message || e)], 'Hand history');
   }
 }
 
@@ -596,7 +650,7 @@ class LuckyWheelScreen {
       if (lx > x + 1 && lx + label.length < x + w - 1) cv.text(lx, ry + 2, label, top ? [255, 225, 120] : T.white, bg, true);
     }
     // pointer
-    const glow = this.result != null ? mix(T.gold, [255, 255, 255], (Math.sin(now / 120) + 1) / 2) : T.gold;
+    const glow = this.result != null ? mix(T.gold, [255, 255, 255], (T.still ? 0.5 : (Math.sin(now / 120) + 1) / 2)) : T.gold;
     cv.text(cx, ry - 1, '▼', glow, BOX_BG, true); cv.text(cx, ry + 5, '▲', glow, BOX_BG, true);
     if (this.result != null) {
       cv.center(ry + 7, ` YOU WON $${fmt(this.result)}! `, [10, 10, 10], T.gold, true, cx);
@@ -846,6 +900,7 @@ class GameScreen {
       if (bets.length && !v.seats.some(s => s && s.bet > 0)) this.ui.collect = { at: Date.now(), bets };
     }
     if (v.status === 'hand_done' && v.result && (!prev || prev.status !== 'hand_done')) {
+      try { pushHand(sessionHands, recordHand(v)); } catch {} // the history must never stop a hand
       const winners = Object.entries(v.result.winnings).map(([seat, amount]) => ({ seat: +seat, amount })).filter(w => w.amount > 0);
       this.ui.payout = { at: Date.now() + 350, winners };
     }
@@ -937,7 +992,7 @@ class GameScreen {
     const sub = `${who} · ${best.e.name}`;
     const w = Math.min(cv.w - 4, Math.max(title.length, sub.length) + 8), h = 5;
     const x = Math.round(cv.w / 2 - w / 2), y = Math.max(0, Math.round(L.cy - (L.big ? 9.5 : 7)));
-    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 140);
+    const pulse = T.still ? 0.5 : 0.5 + 0.5 * Math.sin(Date.now() / 140);
     const bg = mix([40, 28, 6], [70, 50, 10], pulse);
     cv.box(x, y, w, h, mix(T.gold, [255, 255, 255], pulse * 0.5), bg, 'double');
     cv.center(y + 1, title, mix(T.gold, [255, 250, 220], pulse), bg, true, x + w / 2);
@@ -989,6 +1044,8 @@ class GameScreen {
     items.push({ label: 'Win-odds meter', get: () => (cfg.odds ? 'On' : 'Off'), adj: () => { cfg.odds = !cfg.odds; } });
     items.push({ label: 'More settings…', action: () => { const self = this; setScreen(new Settings(() => { self.applyLive(); setScreen(self); }, { inGame: true, underlay: c => { const f = render(self.view, self.ui, c.w, c.h); c.ch = f.ch; c.fg = f.fg; c.bg = f.bg; c.bold = f.bold; } })); } });
     items.push({ label: 'Hand log', action: () => { this.closePause(); this.showLog = true; } });
+    items.push({ label: 'Replay last hand', hint: 'Step through the last hands, with every action', action: () => { this.closePause(); openReplay(sessionHands.length - 1); } });
+    items.push({ label: 'Export hand history', hint: 'Save this session\'s hands to a text file', action: () => { this.closePause(); exportHistory(this); } });
     items.push({ label: 'How to play', action: () => { this.closePause(); tutorial.open('poker'); } });
     items.push({ label: this.mode.leaveLabel || 'Leave table', action: () => this.exit(false), danger: true });
     items.push({ label: 'Quit game', action: () => { this.exit(true); quit(); }, danger: true });
@@ -1238,7 +1295,7 @@ class CasinoLobby {
     let k = 0;
     for (let x = sx; x < sx + sw; x += 2) { bulb(x, 0, k); bulb(sx + sw - 1 - (x - sx), sh - 1, k + 40); k++; }
     for (let y = 1; y < sh - 1; y++) { bulb(sx, y, 90 - y); bulb(sx + sw - 1, y, 60 + y); }
-    cv.center(1, title, mix(T.gold, [255, 255, 255], 0.25 + 0.25 * Math.sin(now / 300)), [28, 10, 20], true);
+    cv.center(1, title, mix(T.gold, [255, 255, 255], T.still ? 0.3 : 0.25 + 0.25 * Math.sin(now / 300)), [28, 10, 20], true);
     cv.center(2, `Bankroll $${fmt(profile.bankroll)}`, [255, 230, 160], [28, 10, 20], true);
     const labels = CASINO_CATS.map((c, i) => ` ${i + 1} ${c} (${CASINO_GAMES.filter(g => g.cat === i).length}) `);
     let tx = Math.round(W / 2 - (labels.reduce((a, l) => a + l.length, 0) + 2) / 2);
@@ -2343,4 +2400,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, Settings, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };

@@ -147,11 +147,11 @@ class VideoSlotScreen extends CasinoScreen {
     cv.center(gy - 2, ` ${jp} `, [10, 10, 10], mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 170)), true);
     // frame with chasing lights
     for (let i = -1; i <= gw; i++) {
-      const on = (Math.floor(now / 110) + i) % 5 === 0;
+      const on = !T.still && (Math.floor(now / 110) + i) % 5 === 0;
       const col = on ? mix(acc, [255, 255, 255], 0.6) : shade(acc, 0.45);
       cv.set(gx + i, gy - 1, '●', col, null); cv.set(gx + i, gy + gh, '●', col, null);
     }
-    for (let j = 0; j < gh; j++) { const on = (Math.floor(now / 110) + j) % 5 === 0; cv.set(gx - 1, gy + j, '●', on ? acc : shade(acc, 0.45), null); cv.set(gx + gw, gy + j, '●', on ? acc : shade(acc, 0.45), null); }
+    for (let j = 0; j < gh; j++) { const on = !T.still && (Math.floor(now / 110) + j) % 5 === 0; cv.set(gx - 1, gy + j, '●', on ? acc : shade(acc, 0.45), null); cv.set(gx + gw, gy + j, '●', on ? acc : shade(acc, 0.45), null); }
     // reels
     const grid = this.sm.grid(this.stops);
     const r = this.res && this.state !== 'spinning' ? this.res : null;
@@ -204,7 +204,7 @@ class VideoSlotScreen extends CasinoScreen {
         cv.set(cx, cy, k % 3 ? '●' : '◆', k % 2 ? T.gold : [255, 240, 170], null, true);
       }
       const bw = 36, bx = Math.round(W / 2 - bw / 2), by = Math.round(tH / 2) - 3;
-      const pulse = 0.5 + 0.5 * Math.sin(now / 100);
+      const pulse = T.still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 100);
       cv.box(bx, by, bw, 6, mix(T.gold, [255, 255, 255], pulse), [50, 30, 0], 'double');
       cv.center(by + 1, this.big.tier.split('').join(' '), mix(T.gold, [255, 255, 255], pulse), [50, 30, 0], true, W / 2);
       cv.center(by + 3, `$${fmt(Math.round(this.big.amount * (1 - Math.pow(1 - t, 3))))}`, T.white, [50, 30, 0], true, W / 2);

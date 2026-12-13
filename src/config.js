@@ -18,6 +18,8 @@ const defaults = {
   nextHand: 'auto',       // auto | key
   sound: true, volume: 45, turnAlert: true, music: true, musicVolume: 30,
   felt: 'emerald', back: 'crimson', deck: 'two', animations: true,
+  colorblind: false,      // blue/orange instead of green/red for wins and losses
+  reduceMotion: false,    // no card/chip animation and no idle pulsing or marquees
 };
 
 function ensureDir() { try { fs.mkdirSync(DIR, { recursive: true }); } catch {} }

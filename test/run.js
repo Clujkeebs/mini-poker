@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('assert');
+const fs = require('fs');
 const { evaluate, handName, equity } = require('../src/game/cards');
 const { Engine } = require('../src/game/engine');
 
@@ -549,6 +550,12 @@ test('website scripts all parse', () => {
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) new Function(fs.readFileSync(path.join(dir, f), 'utf8'));
 });
 
+function withSeed(seed, fn) {
+  const real = Math.random;
+  Math.random = seeded(seed);
+  try { return fn(); } finally { Math.random = real; }
+}
+
 test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   const assert = require('assert');
   const { MACHINES } = require('../src/casino/machines');
@@ -557,7 +564,8 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   assert.strictEqual(new Set(MACHINES.map(m => m.id)).size, 12, 'unique ids');
   for (const m of MACHINES.filter(m => m.kind === 'video')) {
     for (const k of Object.keys(m.def.pays).concat(['S'])) assert.ok(m.art[k], m.id + ' has art for ' + k);
-    const r = new SlotMachine(m.def).rtp(150000);
+    // seeded so the simulated payback is repeatable (high-volatility games swing about ±1% by chance)
+    const r = withSeed(4242, () => new SlotMachine(m.def).rtp(300000));
     assert.ok(r > 0.94 && r < 1.0, `${m.id} payback ${r.toFixed(3)}`);
   }
   const sc = require('../src/casino/scratch');
@@ -767,6 +775,132 @@ test('bots: every decision is a legal engine action (bot vs bot)', () => {
     }
   }
   assert(decisions > 500, 'enough bot decisions: ' + decisions);
+});
+
+// ── hand history, replay, position, accessibility, lockfile ──
+function playRecordedHand() {
+  const e = new Engine({ smallBlind: 5, bigBlind: 10 });
+  e.addPlayer({ id: 'a', name: 'Ann', chips: 500 }); e.addPlayer({ id: 'b', name: 'Bo', chips: 500 });
+  e.startHand(() => 0.37);
+  let guard = 0;
+  while (e.status !== 'hand_done') {
+    assert(++guard < 200, 'stalled');
+    if (e.status === 'street_done') { e.advance(); continue; }
+    e.act(e.toAct, e.legal().canCheck ? { type: 'check' } : { type: 'call' });
+  }
+  return { e, view: e.viewFor(0) };
+}
+
+test('hand history: a finished hand is recorded, formatted and exported', () => {
+  const H = require('../src/handhistory');
+  const { e, view } = playRecordedHand();
+  const rec = H.recordHand(view, 1);
+  assert.strictEqual(rec.no, e.handNo);
+  assert.strictEqual(rec.players.length, 2);
+  assert.strictEqual(rec.board.length, 5, 'checked down to the river');
+  assert(rec.lines[0].startsWith('── Hand #'), 'log starts at the hand header');
+  assert(rec.players.every(p => p.hole), 'showdown reveals both hands');
+  const text = H.formatHand(rec);
+  assert(text.includes('Board:') && text.includes('Ann') && text.includes('Bo'));
+  const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'mp-hands-'));
+  const file = H.writeExport([rec, rec], dir, new Date('2026-12-13T21:00:00Z'));
+  assert(file.endsWith('hands-20261213-210000.txt'), file);
+  const out = fs.readFileSync(file, 'utf8');
+  assert(out.startsWith('Mini Poker hand history') && out.includes('2 hands'));
+  assert.strictEqual(out.split('Hand #' + e.handNo + '  ·  blinds').length - 1, 2, 'one header per hand');
+});
+
+test('hand history keeps only the newest hands', () => {
+  const H = require('../src/handhistory');
+  const list = [];
+  for (let i = 0; i < H.MAX_HANDS + 25; i++) H.pushHand(list, { no: i });
+  assert.strictEqual(list.length, H.MAX_HANDS);
+  assert.strictEqual(list[0].no, 25);
+});
+
+test('replay screen shows a saved hand and steps between hands', () => {
+  const { _test } = require('../src/app');
+  const { Canvas } = require('../src/ui/screen');
+  const H = require('../src/handhistory');
+  const list = _test.handHistory();
+  list.length = 0;
+  H.pushHand(list, H.recordHand(playRecordedHand().view, 1));
+  H.pushHand(list, H.recordHand(playRecordedHand().view, 2));
+  let closed = false;
+  const r = new _test.ReplayScreen(0, () => { closed = true; });
+  const cv = new Canvas(90, 30);
+  r.draw(cv);
+  assert(cv.toString().includes('Hand #'), 'header rendered');
+  r.key('right');
+  assert.strictEqual(r.idx, 1);
+  r.key('right');
+  assert.strictEqual(r.idx, 1, 'stops at the newest hand');
+  r.key('escape');
+  assert(closed);
+  list.length = 0;
+});
+
+test('position: button and cutoff are late, first to act is early, blinds are blinds', () => {
+  const { positionOf } = require('../src/game/bot');
+  const view = dealer => ({
+    dealer, sbSeat: (dealer + 1) % 6, bbSeat: (dealer + 2) % 6,
+    seats: [0, 1, 2, 3, 4, 5].map(() => ({ inHand: true })),
+  });
+  const at = (dealer, you) => positionOf(Object.assign(view(dealer), { you }));
+  assert.strictEqual(at(5, 5), 'late', 'button');
+  assert.strictEqual(at(5, 4), 'late', 'cutoff');
+  assert.strictEqual(at(5, 3), 'middle', 'hijack');
+  assert.strictEqual(at(5, 2), 'early', 'under the gun');
+  assert.strictEqual(at(5, 0), 'blinds', 'small blind');
+  assert.strictEqual(at(5, 1), 'blinds', 'big blind');
+});
+
+test('position: late seats open a wider range than the first to act', () => {
+  const { decide } = require('../src/game/bot');
+  const c = s => ({ r: { A: 14, K: 13, Q: 12, J: 11, T: 10 }[s[0]] || +s[0], s: 'shdc'.indexOf(s[1]) });
+  const view = (dealer, you, hole) => ({
+    you, dealer, sbSeat: (dealer + 1) % 6, bbSeat: (dealer + 2) % 6, bb: 10, pot: 15, board: [], currentBet: 10,
+    seats: [0, 1, 2, 3, 4, 5].map(i => ({ name: 'S' + i, chips: 500, bet: i === (dealer + 1) % 6 ? 5 : i === (dealer + 2) % 6 ? 10 : 0,
+      inHand: true, folded: false, allIn: false, hole: i === you ? hole : [null, null], last: null })),
+    legal: { canCheck: false, toCall: 10, minRaiseTo: 20, maxRaiseTo: 510, canRaise: true },
+  });
+  const openRate = (hole, seat) => withSeed(99, () => {
+    let n = 0;
+    for (let i = 0; i < 3000; i++) { const a = decide(view(5, seat, hole), 'pro'); if (a.type === 'raise' || a.type === 'allin') n++; }
+    return n / 3000;
+  });
+  const eightSeven = [c('8s'), c('7s')];
+  assert(openRate(eightSeven, 4) > openRate(eightSeven, 2) + 0.05, 'cutoff opens 8-7 suited more than under the gun');
+  const aceDeuce = [c('Ac'), c('2h')];
+  assert(openRate(aceDeuce, 5) > openRate(aceDeuce, 2) + 0.1, 'button opens A-2 more than under the gun');
+});
+
+test('accessibility: colorblind swaps win/loss colors, reduce motion stops animation', () => {
+  const T = require('../src/ui/theme');
+  const before = [T.green, T.red];
+  try {
+    T.applyAccess({ colorblind: true });
+    assert.deepStrictEqual(T.green, [90, 170, 255]);
+    assert.deepStrictEqual(T.red, [255, 150, 40]);
+    T.applyAccess({ reduceMotion: true, animations: true });
+    assert.strictEqual(T.animations, false, 'reduce motion overrides animations on');
+    assert.strictEqual(T.still, true);
+    T.applyAccess({ animations: true });
+    assert.strictEqual(T.animations, true);
+    assert.strictEqual(T.still, false);
+    assert.deepStrictEqual([T.green, T.red], [[90, 230, 130], [255, 80, 90]], 'default colors back');
+  } finally {
+    T.applyAccess({});
+    assert.deepStrictEqual([T.green, T.red], before);
+  }
+});
+
+test('lockfile matches package.json (name, version, bin)', () => {
+  const pkg = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'package.json'), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'package-lock.json'), 'utf8'));
+  assert.strictEqual(lock.version, pkg.version);
+  assert.strictEqual(lock.packages[''].version, pkg.version);
+  assert.deepStrictEqual(lock.packages[''].bin, pkg.bin);
 });
 
 (async () => {

@@ -136,7 +136,7 @@ class WheelScreen extends CasinoScreen {
     const bx0 = Math.round(W / 2 - (BETTABLE.length * (bw + 1)) / 2);
     BETTABLE.forEach((s, i) => {
       const x = bx0 + i * (bw + 1), on = i === this.sel && this.state === 'betting';
-      const lit = this.winner === s.id && now - (this.finishedAt || 0) < 4000 && Math.floor(now / 250) % 2;
+      const lit = this.winner === s.id && !T.still && now - (this.finishedAt || 0) < 4000 && Math.floor(now / 250) % 2;
       const bg = lit ? s.col : on ? mix(s.col, [20, 20, 30], 0.55) : mix(s.col, [12, 14, 24], 0.78);
       cv.box(x, by, bw, 4, on ? T.white : mix(s.col, T.white, 0.2), bg, on ? 'heavy' : 'round');
       cv.center(by + 1, s.label, lit ? [10, 10, 10] : T.white, bg, true, x + bw / 2);

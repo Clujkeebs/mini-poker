@@ -1,5 +1,6 @@
 'use strict';
 const { equity, evaluate, fullDeck, sameCard } = require('./cards');
+const { MAX_SEATS } = require('./engine');
 
 // Each personality: preflop hand-strength thresholds (Chen points) + postflop tendencies.
 //  play: limp/call a single bet · open: raise when first in · call3: call a raise · threeBet: re-raise
@@ -166,6 +167,20 @@ function personalityFor(style, name) {
   return quirks.get(key);
 }
 
+// Where you sit relative to the button: 'late' (button, cutoff), 'middle', 'early' (first to act
+// after the blinds), or 'blinds'. Preflop, a player in late position can open a wider range.
+function positionOf(view) {
+  const me = view.you;
+  if (me === view.bbSeat || (me === view.sbSeat && me !== view.dealer)) return 'blinds';
+  const order = [];                       // seats still in the hand, clockwise from the button
+  for (let k = 1; k <= MAX_SEATS; k++) { const i = (view.dealer + k) % MAX_SEATS; if (view.seats[i] && view.seats[i].inHand) order.push(i); }
+  const fromButton = order.length - 1 - order.indexOf(me);   // button = 0, cutoff = 1, ...
+  if (fromButton <= 1) return 'late';
+  if (fromButton >= order.length - 3) return 'early';
+  return 'middle';
+}
+const POSITION_BONUS = { late: 0.6, middle: 0, early: -0.8, blinds: 0 };
+
 function decide(view, style = 'pro') {
   const me0 = view.seats[view.you];
   const P = personalityFor(style, me0 && me0.name);
@@ -192,6 +207,7 @@ function decide(view, style = 'pro') {
   // ── preflop ─────────────────────────────────────────────
   if (view.board.length === 0) {
     let h = chen(me.hole) + (Math.random() - 0.5) * 1.2; // a little unpredictability
+    if (!view.currentBet || view.currentBet <= bb) h += POSITION_BONUS[positionOf(view)]; // open/limp wider on the button
     const facingRaise = view.currentBet > bb;
     const inBB = view.you === view.bbSeat;
     const shortStack = stack < bb * 15;
@@ -252,4 +268,4 @@ function thinkTime(view) {
   return view.legal && view.legal.toCall > view.pot * 0.5 ? base + 900 : base;
 }
 
-module.exports = { decide, pickBots, thinkTime, PERSONALITIES, chen, BOT_NAMES, GUESTS, isGuest };
+module.exports = { decide, pickBots, thinkTime, PERSONALITIES, chen, BOT_NAMES, GUESTS, isGuest, positionOf };
