@@ -60,29 +60,29 @@ const BOT_NAMES = [
   ['Stellan', 'shark'], ['Gemma', 'pro'], ['Boone', 'station'], ['Zed', 'maniac'], ['Hush', 'bluffer'],
 ];
 
-// Special guests: original famous characters (not real people) who turn up now and then.
-// Knock one out to collect them in your Guest Book.
+// Special guests: joke versions of famous people, with obviously made-up pun names.
+// Kept friendly: poker jokes only, nothing mean about anyone. Knock one out to collect them.
 const GUESTS = [
-  { name: '★ Rex Stardust', style: 'maniac', title: 'rock legend', line: 'Turn it up to eleven!' },
-  { name: '★ Velvet Vance', style: 'bluffer', title: 'movie star', line: 'Darling, I never lose on camera.' },
-  { name: '★ Grandmaster Kov', style: 'pro', title: 'chess champion', line: 'I am already twelve moves ahead.' },
-  { name: '★ DJ Neon', style: 'maniac', title: 'superstar DJ', line: 'Drop the beat, raise the pot!' },
-  { name: '★ Captain Gale', style: 'shark', title: 'astronaut', line: 'Houston, we have a full house.' },
-  { name: '★ Chef Bastien', style: 'station', title: 'celebrity chef', line: 'Let me taste this flop.' },
-  { name: '★ Lady Marigold', style: 'whale', title: 'billionaire heiress', line: 'Put it on my tab.' },
-  { name: '★ The Great Zoltan', style: 'bluffer', title: 'stage magician', line: 'Is THIS your card?' },
-  { name: '★ Coach Brick', style: 'rock', title: 'football coach', line: 'Defense wins championships.' },
-  { name: '★ Nova Kai', style: 'shark', title: 'pop idol', line: 'Sign my chips after, okay?' },
-  { name: '★ Dr. Quill', style: 'pro', title: 'famous professor', line: 'Statistically, you should fold.' },
-  { name: '★ Sheriff Dusty', style: 'rock', title: 'TV cowboy', line: "This table ain't big enough." },
-  { name: '★ Baroness Ice', style: 'nit', title: 'fashion queen', line: 'Only the finest hands, please.' },
-  { name: '★ Max Turbo', style: 'maniac', title: 'race car driver', line: 'Full throttle, every hand!' },
-  { name: '★ Pixel Pete', style: 'station', title: 'gaming streamer', line: "Chat says I should call. I'm calling." },
-  { name: '★ Madame Oracle', style: 'shark', title: 'fortune teller', line: 'I have seen the river already.' },
-  { name: '★ Admiral Steel', style: 'rock', title: 'war hero', line: 'Steady as she goes.' },
-  { name: '★ Goldie Glam', style: 'whale', title: 'reality TV star', line: 'Is this on TV? It should be.' },
-  { name: '★ Ivan the Wall', style: 'nit', title: 'boxing champ', line: 'You will not get past me.' },
-  { name: '★ The Phantom', style: 'bluffer', title: 'mystery legend', line: 'No one has ever seen my cards.' },
+  { name: '★ Taylor Shift', style: 'shark', title: 'pop superstar', line: 'I knew you were trouble when you raised.' },
+  { name: '★ Elon Muskrat', style: 'whale', title: 'rocket tycoon', line: 'Taking this pot to Mars.' },
+  { name: '★ The Pebble', style: 'maniac', title: 'action movie star', line: 'Can you smell what the dealer is cooking?' },
+  { name: '★ Snoop Doggo', style: 'station', title: 'rap legend', line: "Fo' shizzle, I'm all in." },
+  { name: '★ Keanu Leaves', style: 'pro', title: 'action hero', line: 'Whoa. Full house.' },
+  { name: '★ Kim Cardashian', style: 'whale', title: 'reality TV star', line: 'Is this table on camera?' },
+  { name: '★ LeBron Jamz', style: 'shark', title: 'basketball king', line: 'Taking my talents to the river.' },
+  { name: '★ Oprah Windfree', style: 'whale', title: 'talk show queen', line: 'You get a chip! YOU get a chip!' },
+  { name: '★ Morgan Freechips', style: 'rock', title: 'famous narrator', line: 'Little did he know, he was already beat.' },
+  { name: '★ Guy Fiery', style: 'maniac', title: 'flame-grilled chef', line: 'Welcome to Chipstown, baby!' },
+  { name: '★ The Chipinator', style: 'rock', title: 'robot from the future', line: "I'll be back. With a rebuy." },
+  { name: '★ Lady Gaggle', style: 'bluffer', title: 'pop icon', line: 'Rah rah, raise-a-raise!' },
+  { name: '★ Mr. Beastly', style: 'maniac', title: 'mega YouTuber', line: 'Last one to fold wins a private island!' },
+  { name: '★ Leo Messy', style: 'pro', title: 'soccer legend', line: 'Goooool! The pot is mine.' },
+  { name: '★ Billie Eyelash', style: 'bluffer', title: 'chart-topping singer', line: "Duh. I'm the bad guy." },
+  { name: '★ Bill Gains', style: 'nit', title: 'software billionaire', line: 'Have you tried folding and rebooting?' },
+  { name: '★ Albert Wonstein', style: 'pro', title: 'genius scientist', line: 'Poker is all relative.' },
+  { name: '★ Ed Sheerluck', style: 'station', title: 'singer-songwriter', line: "I'm in love with the shape of your stack." },
+  { name: '★ Dolly Parted', style: 'rock', title: 'country music queen', line: "Workin' nine to five, folding till dawn." },
+  { name: '★ Serena Wins', style: 'shark', title: 'tennis champion', line: 'Game, set, pot.' },
 ];
 const GUEST_CHANCE = 0.05;
 const isGuest = name => typeof name === 'string' && name.startsWith('★ ');

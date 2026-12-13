@@ -1088,7 +1088,7 @@ function soloOpts(extra) {
 }
 function guestBookScreen() {
   const { GUESTS } = require('./game/bot');
-  const book = profile.stats.guestBook || [];
+  const book = (profile.stats.guestBook || []).filter(n => GUESTS.some(g => g.name === n));
   const lines = [[`${book.length} of ${GUESTS.length} collected`, T.gold, true], ['Special guests (★) sit in now and then at bot tables.', T.gray], ['Knock one out (win the hand that takes their last chip) to collect them.', T.gray], ['First knockout pays a double bounty.', T.gray], ''];
   for (const g of GUESTS) lines.push(book.includes(g.name) ? [`★ ${g.name.slice(2).padEnd(18)} the ${g.title}`, T.white] : ['? ? ?', T.dim]);
   setScreen(new Message('GUEST BOOK', lines, pokerMenu, { color: T.gold }));
@@ -1099,13 +1099,14 @@ function guestBeaten(g, e) {
   const book = profile.stats.guestBook || (profile.stats.guestBook = []);
   const first = !book.includes(g.name);
   if (first) book.push(g.name);
+  const count = book.filter(n => GUESTS.some(x => x.name === n)).length; // ignore guests from older versions
   const bounty = Math.min(1000000, Math.max(1000, e.bb * 25)) * (first ? 2 : 1);
   profile.bankroll += bounty;
   profile.unlock('guest_1');
-  if (book.length >= 10) profile.unlock('guest_10');
-  if (book.length >= GUESTS.length) profile.unlock('guest_all');
+  if (count >= 10) profile.unlock('guest_10');
+  if (count >= GUESTS.length) profile.unlock('guest_all');
   profile.save();
-  toast(`★ ${g.name.slice(2)} knocked out!`, `+$${fmt(bounty)} bounty${first ? ' (first time: double!)' : ''} · Guest Book ${book.length}/${GUESTS.length}`, T.gold);
+  toast(`★ ${g.name.slice(2)} knocked out!`, `+$${fmt(bounty)} bounty${first ? ' (first time: double!)' : ''} · Guest Book ${count}/${GUESTS.length}`, T.gold);
   sound.play('bigwin');
 }
 
@@ -2030,7 +2031,7 @@ function pokerMenu() {
     { label: 'Cash games', right: () => `$${fmt(profile.bankroll)}`, hint: "Career: The Basement up to the Billionaire's Yacht. Your bankroll is saved", action: careerMenu },
     { label: 'Tournaments', right: () => `${profile.stats.sngWins} won`, hint: 'Sit & Go, Spin & Go jackpots and the free Turbo Freeroll', action: sngMenu },
     { label: 'Practice table', right: 'free chips', hint: () => `Nothing at stake: learn or test ideas · ${cfg.bots} bots · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
-    { label: 'Guest Book', right: () => `★ ${(profile.stats.guestBook || []).length}/20`, hint: 'Famous special guests (★) sometimes sit in. Knock them out to collect them', action: guestBookScreen },
+    { label: 'Guest Book', right: () => { const { GUESTS } = require('./game/bot'); return `★ ${(profile.stats.guestBook || []).filter(n => GUESTS.some(g => g.name === n)).length}/${GUESTS.length}`; }, hint: 'Joke versions of famous people (★) sometimes sit in. Knock them out to collect them', action: guestBookScreen },
     { label: 'How to play poker', hint: 'Controls & hand rankings', action: () => setScreen(new Help(pokerMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 52, footer: 'Cash games use your saved bankroll · Practice never does' }));
