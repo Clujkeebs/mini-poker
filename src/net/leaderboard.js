@@ -92,7 +92,7 @@ class Leaderboard {
     const dir = path.join(this.dir, 'players'), rows = [];
     let ids = [];
     try { ids = fs.readdirSync(dir); } catch { return rows; }
-    const { levelFor } = require('../profile');
+    const { levelFor, UNLOCKS } = require('../profile');
     for (const id of ids) {
       try {
         const p = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'profile.json'), 'utf8'));
@@ -100,7 +100,9 @@ class Leaderboard {
         try { name = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'settings.json'), 'utf8')).name || name; } catch {}
         name = cleanName(name);
         const s = p.stats || {};
-        rows.push({ id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), src: 'ssh' });
+        const lv = levelFor(p.xp || 0), ach = p.achievements || {};
+        const unlocks = UNLOCKS.filter(u => !u.supporter && (u.ach ? ach[u.ach] : lv >= u.level)).map(u => u.kind + ':' + u.key);
+        rows.push({ unlocks, id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), src: 'ssh' });
       } catch {}
     }
     return rows;
@@ -115,10 +117,11 @@ class Leaderboard {
   }
   // Top rows per board. With `me` (a player id) each board marks that player and
   // includes their rank even when they are outside the top `limit`.
-  top(limit = 50, me = '', isVip = () => false) {
+  // decorate(row) adds extra public fields (player card, public id) to each listed row
+  top(limit = 50, me = '', decorate = () => null) {
     const rows = this.all(), sorted = this.cache.sorted, data = { players: rows.length, me: {} };
     for (const c of CATS) {
-      data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}, isVip(r.id) ? { vip: true } : {}));
+      data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}, decorate(r) || {}));
       if (me) { const i = sorted[c].findIndex(r => r.id === me); if (i >= 0) data.me[c] = { rank: i + 1, row: PUBLIC(sorted[c][i]) }; }
     }
     return data;

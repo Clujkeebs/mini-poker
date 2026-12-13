@@ -619,7 +619,7 @@ function submitScore(force) {
   lastSubmit = Date.now();
   if (process.env.HOLDEM_REMOTE) { refreshRank(); return; }
   const s = profile.stats;
-  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0) };
+  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
   fetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
     .then(() => { setTimeout(refreshRank, 300); fetchGifts(); }).catch(() => {});
 }
@@ -665,8 +665,10 @@ class LeaderboardScreen {
       cv.fill(x + 2, yy, w - 4, 1, bg);
       const medal = i < 3 ? ['1st', '2nd', '3rd'][i] : String(i + 1).padStart(3);
       cv.text(x + 3, yy, medal, i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
-      const nm = cv.text(x + 9, yy, r.name.slice(0, 14), mine ? T.cyan : T.white, bg, mine);
-      if (r.vip) cv.text(x + 9 + nm, yy, '★', T.gold, bg, true);
+      let nx = x + 9;
+      if (r.tag) { const hex = /^#[0-9a-f]{6}$/i.test(r.tagColor || '') ? r.tagColor : '#ffcc5c'; nx += cv.text(nx, yy, String(r.tag).slice(0, 5), [1, 3, 5].map(k => parseInt(hex.substr(k, 2), 16)), bg, true) + 1; }
+      const nm = cv.text(nx, yy, r.name.slice(0, Math.max(6, 14 - (nx - x - 9))), mine ? T.cyan : T.white, bg, mine);
+      if (r.vip) cv.text(nx + nm, yy, '★', T.gold, bg, true);
       cv.text(x + 25, yy, `Lv ${r.level}`, T.gray, bg);
       const v = val(r); cv.text(x + w - 4 - v.length, yy, v, key === 'net' && r.net < 0 ? T.red : T.gold, bg, true);
     });
@@ -1454,6 +1456,24 @@ function redeemCode(code) {
       setScreen(new Message('★ Thank you!', ["You're now a Mini Poker Supporter.", '', 'Equip your new felts & card backs in', 'Profile → Unlockables.'], profileMenu, { color: T.gold }));
     }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], profileMenu, { color: T.red })));
 }
+// Card Studio: get a one-time code to log in on the website and design your player card
+function cardStudio() {
+  const site = httpBase().replace(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?/, 'https://mini-poker.up.railway.app');
+  if (typeof fetch !== 'function') return setScreen(new Message('Card Studio', ['The Card Studio needs a newer Node.js (18+).'], profileMenu));
+  setScreen(new Message('Card Studio', ['Getting your login code…'], profileMenu));
+  submitScore(true); // so the website knows your latest unlocks
+  fetch(httpBase() + '/api/link/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: myId(), name: cfg.name || 'Player' }), signal: AbortSignal.timeout(8000) })
+    .then(r => r.json()).then(r => {
+      if (!r.ok) return setScreen(new Message('Card Studio', [r.error || "Couldn't get a code.", '', 'Try again in a moment.'], profileMenu, { color: T.red }));
+      sound.play('notify');
+      setScreen(new Message('★ Card Studio', [
+        'Design your player card: a clan tag, colors, an emblem,', 'and the felts & card backs you have unlocked.', '',
+        'Go to   ' + site + '/studio', '', 'and enter this code:', '',
+        '            ' + r.code.split('').join(' '), '',
+        'The code works once, for the next 10 minutes.', 'Your tag then shows on every leaderboard.',
+      ], () => { syncSupporter(); profileMenu(); }, { color: T.gold }));
+    }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], profileMenu, { color: T.red })));
+}
 // restore Supporter status after a reinstall (the server remembers it by player id)
 function syncSupporter() {
   if (typeof fetch !== 'function' || profile.supporter) return;
@@ -1505,7 +1525,8 @@ function profileMenu() {
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
     { label: 'Daily lucky wheel', right: () => (profile.spinReady() ? '★ SPIN READY' : 'spun today'), hint: 'A free spin every day: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
-    { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · get a code at mini-poker.up.railway.app'), action: supporterScreen },
+    { label: 'Card Studio', right: () => 'web', hint: () => 'Design your leaderboard card & tag at mini-poker.up.railway.app/studio', action: cardStudio },
+    { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · mini-poker.up.railway.app/store'), action: supporterScreen },
     { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 52 }));

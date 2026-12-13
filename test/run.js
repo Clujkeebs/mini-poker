@@ -5,7 +5,8 @@ const { Engine } = require('../src/game/engine');
 
 const P = s => s.split(' ').map(x => ({ r: { A: 14, K: 13, Q: 12, J: 11, T: 10 }[x[0]] || +x[0], s: 'shdc'.indexOf(x[1]) }));
 let passed = 0;
-const test = (name, fn) => { fn(); passed++; console.log('  ✓', name); };
+const queue = [];
+const test = (name, fn) => queue.push([name, fn]);
 
 test('hand names', () => {
   assert.strictEqual(handName(evaluate(P('As Ks Qs Js Ts 2d 3c'))), 'Royal Flush');
@@ -198,9 +199,6 @@ test('sound: every effect and both music loops render clean stereo', () => {
 });
 
 test('website + supporter codes', () => {
-  const site = require('../src/net/site');
-  const html = site.indexPage({ version: '9.9.9', players: 1234 });
-  assert(html.includes('9.9.9') && html.includes('1,234') && html.includes('/install | sh') && !/\{\{\w+\}\}/.test(html), 'index filled');
   process.env.DATA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mp-'));
   const { Supporters } = require('../src/net/supporters');
   const s = new Supporters();
@@ -211,6 +209,67 @@ test('website + supporter codes', () => {
   assert(s.isSupporter('player0001'));
   assert(!s.redeem('player0002', code, 'ip').ok, 'a code works for one player only');
   assert(new Supporters().isSupporter('player0001'), 'persisted');
+});
+
+test('player cards: login codes, unlock checks, supporter-only items', () => {
+  const { Supporters } = require('../src/net/supporters');
+  const { Cards } = require('../src/net/cards');
+  const sup = new Supporters(), cards = new Cards(sup);
+  const base = { tag: 'ACE', tagColor: '#ff6b6b', accent: '#4ade80', felt: 'emerald', back: 'crimson', emblem: '♠', frame: 'classic', motto: 'gg' };
+  // login: a code works once; ssh ids only from the game itself (loopback)
+  const { code } = cards.startLink('cardplayer01', 'Ace');
+  assert(/^[A-Z0-9]{6}$/.test(code));
+  const lg = cards.login(code.toLowerCase(), 'ip1');
+  assert(lg.ok && cards.session(lg.token) === 'cardplayer01', 'login works');
+  assert(!cards.login(code, 'ip1').ok, 'code is single-use');
+  assert(!cards.startLink('ssh-acct-bob', 'Bob', false).ok && cards.startLink('ssh-acct-bob', 'Bob', true).ok, 'ssh ids need loopback');
+  for (let i = 0; i < 12; i++) cards.login('WRONG1', 'ip9');
+  assert(/Too many/.test(cards.login('WRONG2', 'ip9').error), 'login brute force is throttled');
+  // pid hides the real id
+  assert(cards.pid('cardplayer01') !== 'cardplayer01' && cards.pid('cardplayer01') === cards.pid('cardplayer01'));
+  // unlocks: level items need the level, supporter items are never self-reported
+  cards.noteUnlocks('cardplayer01', ['felt:royal', 'felt:obsidian', 'felt:diamond', 'felt:nebula'], 2);
+  const own = cards.owned('cardplayer01');
+  assert(own.has('felt:royal') && own.has('felt:emerald'), 'level 2 felt + free felt');
+  assert(!own.has('felt:diamond'), 'supporter felt cannot be self-reported');
+  assert(cards.setCard('cardplayer01', Object.assign({}, base, { felt: 'royal' })).ok);
+  assert(!cards.setCard('cardplayer01', Object.assign({}, base, { felt: 'burgundy' })).ok, 'locked felt refused');
+  assert(!cards.setCard('cardplayer01', Object.assign({}, base, { frame: 'gold' })).ok, 'premium frame needs supporter');
+  assert(!cards.setCard('cardplayer01', Object.assign({}, base, { tag: 'FUCK' })).ok, 'tags are filtered');
+  assert(!cards.setCard('cardplayer01', Object.assign({}, base, { tagColor: 'red;}' })).ok, 'colors are whitelisted');
+  const [c2] = sup.mint(1); sup.redeem('cardplayer01', c2, 'ip');
+  assert(cards.setCard('cardplayer01', Object.assign({}, base, { frame: 'holo', felt: 'diamond', tag: 'ACES5' })).ok, 'supporter perks');
+  assert(cards.publicCard('cardplayer01').vip && cards.publicCard('cardplayer01').tag === 'ACES5');
+  cards.flush();
+  assert.strictEqual(new Cards(sup).card('cardplayer01').frame, 'holo', 'cards persist');
+});
+
+test('website: real game recordings + every page renders', async () => {
+  const demo = require('../src/net/demo');
+  const d = demo.generate({ hands: 1, budgetMs: 8000 });
+  assert(d.hands.length === 1 && d.hands[0].frames.length > 5, 'recorded a hand');
+  const f = d.hands[0].frames[0];
+  assert.strictEqual(f.rows.length, demo.H);
+  for (const row of f.rows) assert.strictEqual(row.reduce((n, r) => n + [...r[0]].length, 0), demo.W, 'every row is exactly the screen width');
+  assert(d.palette.every(c => /^#[0-9a-f]{6}$/.test(c)));
+  // pages through the real server
+  process.env.MP_NO_RECORD = '1';
+  const { startServer } = require('../src/net/server');
+  const srv = await startServer({ port: 0, quiet: true });
+  const port = srv.port;
+  const get = (u, h = {}) => fetch('http://127.0.0.1:' + port + u, { headers: Object.assign({ accept: 'text/html' }, h) });
+  for (const u of ['/', '/games', '/leaderboard', '/leaderboard/net', '/studio', '/store', '/faq', '/player/abcdefghij']) {
+    const r = await get(u); const t = await r.text();
+    assert(r.status === 200 && t.includes('<nav class="tabs"') && t.includes('</html>'), u);
+  }
+  assert.strictEqual((await get('/nope')).status, 404);
+  assert(/mini-poker server OK/.test(await (await get('/', { accept: '*/*' })).text()), 'curl still gets the plain-text install message');
+  assert(Array.isArray((await (await get('/leaderboard', { accept: '*/*' })).json()).bankroll), 'the game still gets JSON');
+  const me = await (await get('/api/me')).json();
+  assert.strictEqual(me.loggedIn, false);
+  const r = await fetch('http://127.0.0.1:' + port + '/api/me/card', { method: 'POST', body: 'card=1', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  assert(r.status >= 400, 'form posts are refused');
+  srv.close();
 });
 
 test('casino games pay back what they claim', () => {
@@ -288,4 +347,11 @@ test('unlockables: levels and achievements unlock felts/backs; achievement ids e
   T.useVenue('menu', {});
 });
 
-console.log(`\n  ${passed} tests passed\n`);
+(async () => {
+  for (const [name, fn] of queue) {
+    try { await fn(); } catch (e) { console.log('  ✗', name); console.error(e); process.exit(1); }
+    passed++; console.log('  ✓', name);
+  }
+  console.log(`\n  ${passed} tests passed\n`);
+  process.exit(0);
+})();

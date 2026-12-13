@@ -80,15 +80,21 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const board = new Leaderboard();
   const supporters = new (require('./supporters').Supporters)();
   const site = require('./site');
+  const cards = new (require('./cards').Cards)(supporters);
+  // SSH players' unlocks come straight from their save on this server
+  cards.extraUnlocks = id => { const r = id.startsWith('ssh-') && board.all().find(x => x.id === id); return (r && r.unlocks) || []; };
+  const web = site.makeSite({ board, supporters, cards, rooms: () => rooms.size, clientIp, log });
   const readBody = (req, max, cb) => { let body = ''; req.on('data', d => { body += d; if (body.length > max) req.destroy(); }); req.on('end', () => { let j = null; try { j = JSON.parse(body); } catch {} cb(j); }); };
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-cache' }); res.end(JSON.stringify(obj)); };
   const isAdmin = req => { const want = process.env.ADMIN_TOKEN || '', got = String(req.headers['x-admin-token'] || ''); return want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want)); };
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
-    if (url === '/leaderboard' && req.method === 'GET') {
+    const wantsHtml = /text\/html/.test(String(req.headers.accept || ''));
+    if (url === '/leaderboard' && req.method === 'GET' && !wantsHtml) {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
       const me = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
-      res.end(JSON.stringify(board.top(50, me, id => supporters.isSupporter(id))));
+      // the game shows tags from player cards; it never needs other players' ids
+      res.end(JSON.stringify(board.top(50, me, r => { const c = cards.publicCard(r.id); return c ? { vip: !!c.vip, tag: c.tag || undefined, tagColor: c.tag ? c.tagColor : undefined } : null; })));
       return;
     }
     if (url === '/gifts' && req.method === 'GET') {
@@ -124,19 +130,19 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     }
     if (url === '/thanks') {
       const sid = (/[?&]session_id=([\w]{10,200})/.exec(req.url || '') || [])[1] || '';
-      supporters.fromStripeSession(sid).then(r => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(site.thanksPage(r)); });
+      supporters.fromStripeSession(sid).then(r => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(site.thanks(r)); });
       return;
     }
     if (url === '/stats.json') {
       return json(res, 200, { version: require('../../package.json').version, players: board.all().length, rooms: rooms.size });
     }
-    if (site.serve(url, req, res)) return;
+    if ((url !== '/' || wantsHtml) && web(req, res, url)) return;
     if (url === '/score' && req.method === 'POST') {
       let body = '';
       req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); });
       req.on('end', () => {
         let ok = false;
-        try { ok = board.submit(JSON.parse(body), clientIp(req)); } catch {}
+        try { const b = JSON.parse(body); ok = board.submit(b, clientIp(req)); if (ok && b && Array.isArray(b.unlocks)) cards.noteUnlocks(String(b.id), b.unlocks, require('../profile').levelFor(Number(b.xp) || 0)); } catch {}
         res.writeHead(ok ? 200 : 429, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok }));
       });
@@ -168,16 +174,12 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       } catch { res.writeHead(500); res.end('installer missing\n'); }
       return;
     }
-    if (url === '/' && /text\/html/.test(String(req.headers.accept || ''))) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-      res.end(site.indexPage({ version: require('../../package.json').version, players: board.all().length }));
-      return;
-    }
     if (url === '/health' || url === '/') {
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
       res.end(`mini-poker server OK · ${rooms.size} room(s)\n\nInstall (Mac/Linux):  curl -fsSL https://mini-poker.up.railway.app/install | sh\nInstall (Windows):    irm https://mini-poker.up.railway.app/install.ps1 | iex\nThen type:            mini poker\n`);
       return;
     }
+    if (/text\/html/.test(String(req.headers.accept || ''))) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); res.end(site.notFound()); return; }
     res.writeHead(404); res.end();
   });
   const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
