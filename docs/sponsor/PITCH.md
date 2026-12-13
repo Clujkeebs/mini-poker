@@ -38,3 +38,32 @@ Thanks,
 ## Before sending
 - Set SPONSOR_CONTACT on Railway so the /sponsor page has a working contact button.
 - Grow the numbers first: itch.io listing (docs/itch/LISTING.md), a "Show HN" post, r/commandline.
+
+## Ready to send: Console newsletter (free feature submission)
+To: hello@console.dev  (verified on https://console.dev/about: "To suggest a tool… email hello@console.dev")
+Subject: Tool suggestion: Mini Poker, a free casino and poker school in the terminal
+
+Hi David,
+
+I'd like to suggest Mini Poker for Console. It's a free, open-source, play-money poker and casino game
+that runs entirely in the terminal.
+
+Try it: npx mini-poker
+Site: https://mini-poker.up.railway.app
+Code: https://github.com/Clujkeebs/mini-poker
+
+What makes it interesting for developers:
+- A full Texas Hold'em engine with bot opponents that have distinct personalities, plus online multiplayer tables.
+- A truecolor terminal renderer: pixel-art cards, felts and animations drawn with Unicode block characters.
+- A built-in Poker Academy: lessons and drills shown on a real table, with a Glicko skill rating (like chess.com).
+- Casino games (blackjack with a card-counting trainer, roulette, slots, crash, Plinko) on one play-money bankroll.
+- No ads, no tracking, no real money: chips can't be bought or cashed out.
+
+It installs with one command and has about 800 installs a month on npm.
+
+Thanks for considering it,
+Clujkeebs
+
+## Other verified places (forms, not email)
+- Terminal Trove: free listing via https://terminaltrove.com/submit/ (needs a PNG/GIF/MP4 preview; docs/itch/shot-*.png work)
+- Console paid ad slots: advertise@console.dev (price on request): only worth it once there's money to spend
