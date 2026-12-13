@@ -39,7 +39,7 @@ const SKILLS = {
 
 const TITLES = [[0, 'Fish'], [600, 'Rookie'], [900, 'Regular'], [1200, 'Grinder'], [1500, 'Shark'], [1800, 'Pro'], [2000, 'Master'], [2200, 'Grandmaster'], [2500, 'Legend']];
 // Glicko-1 (Glickman), as used by chess.com
-const TABLE_WEIGHT = 0.25; // a real-game decision counts a quarter of a quiz answer
+const TABLE_WEIGHT = 0.6; // one graded table decision, before clarity and how much was at stake
 const RD_START = 350, RD_MIN = 45, PROVISIONAL_RD = 110, RD_C = Math.sqrt((350 * 350 - 50 * 50) / 365);
 const LEVELS = [[400, 'New to poker', 'I know what a flush is… mostly'], [800, 'Beginner', 'I know the rules and play casually'], [1200, 'Intermediate', 'I think about position and pot odds'], [1600, 'Advanced', 'I study the game and win regularly']];
 function glicko(r, rd, rj, rdj, score) {
@@ -62,10 +62,14 @@ function division(r) {
   return { name: `${title} ${DIV[d]}`, title, div: DIV[d], floor, next, nextName: d < 2 ? `${title} ${DIV[d + 1]}` : TITLES[i + 1][1] + ' III', frac: (r - floor) / Math.max(1, next - floor), idx: i * 3 + d };
 }
 // chess-style names for graded table decisions, from how clear the spot was (0 = coin flip, 1 = obvious)
-function decisionLabel(verdict, clarity) {
+function decisionLabel(verdict, clarity, mega) {
   if (verdict === 'good') return clarity < 0.35 ? 'Great decision' : 'Good';
+  if (mega) return 'Mega blunder';
   return clarity < 0.35 ? 'Inaccuracy' : clarity < 0.7 ? 'Mistake' : 'Blunder';
 }
+const LABELS = ['Great decision', 'Good', 'Inaccuracy', 'Mistake', 'Blunder', 'Mega blunder'];
+const LABEL_SCORE = { 'Great decision': 1, Good: 1, Inaccuracy: 0.6, Mistake: 0.3, Blunder: 0.1, 'Mega blunder': 0 };
+const CATS = { preflop: 'Preflop hands', raised: 'Facing raises', calls: 'Calling bets', folds: 'Folding to bets', value: 'Betting strong hands', allin: 'All-in spots', free: 'Free checks', blackjack: 'Blackjack moves' };
 
 // ───────────────────────── question generators ─────────────────────────
 // Each returns { skill, diff, prompt:[lines], cards?, choices:[...], answer, explain }
@@ -558,8 +562,8 @@ class Academy {
     const oppRd = weight >= 1 ? 50 : 150;
     const r0 = s.rating, g = glicko(s.rating, s.rd, diff, oppRd, ok ? 1 : 0);
     // a single table decision is only part of a "game": it moves the rating by `weight` of a full result
-    const w = Math.min(1, weight);
-    s.rating = Math.max(100, Math.min(3000, r0 + (g.r - r0) * w)); s.rd = Math.max(RD_MIN, s.rd + (g.rd - s.rd) * w); s.rated++;
+    const w = Math.min(2, weight);
+    s.rating = Math.max(100, Math.min(3000, r0 + (g.r - r0) * w)); s.rd = Math.max(RD_MIN, s.rd + (g.rd - s.rd) * Math.min(1, w)); s.rated++;
     s.lastRated = Date.now();
     if (s.rating > s.peak && s.rd <= PROVISIONAL_RD) s.peak = s.rating;
     if (skillId) {
@@ -575,6 +579,41 @@ class Academy {
     }
     return s.rating - r0;
   }
+  // Quiz answers train your per-skill knowledge (it picks your lessons) but never touch the
+  // skill rating: that only moves with decisions you make while actually playing.
+  rateKnowledge(skillId, diff, ok) {
+    if (!skillId) return 0;
+    const k = this.skill(skillId), r0 = k.r, gk = glicko(k.r, k.rd || RD_START, diff, 50, ok ? 1 : 0);
+    k.r = Math.max(100, Math.min(3000, gk.r)); k.rd = Math.max(RD_MIN, gk.rd); k.n++; if (ok) k.ok++;
+    return k.r - r0;
+  }
+  // a graded play: rating, report and events in one place
+  grade(cat, skill, verdict, clarity, why, opts = {}) {
+    const s = this.s;
+    clarity = Math.max(0, Math.min(1, clarity));
+    const mega = verdict === 'bad' && !!opts.mega;
+    const importance = Math.max(0, Math.min(1, opts.importance == null ? 0.4 : opts.importance));
+    // close spots are harder but the judge is less sure about them; obvious spots are easy, so
+    // blunders there cost the most; decisions with more of your stack on the line count more
+    // harder spots: close calls, big pots, the river, several opponents (top spots rate ~1950, so Legend is earnable)
+    const diff = mega ? 600 : Math.round(1400 - 600 * clarity + 250 * importance + (opts.extra || 0));
+    const weight = (opts.weight || TABLE_WEIGHT) * (0.5 + 0.5 * clarity) * (0.7 + 0.6 * importance) * (mega ? 1.6 : 1);
+    s.decisions[verdict]++;
+    const d = this.rate(skill, diff, verdict === 'good', weight);
+    const label = decisionLabel(verdict, clarity, mega);
+    const R = s.report || (s.report = { labels: {}, cats: {}, recent: [], acc: [] });
+    R.labels[label] = (R.labels[label] || 0) + 1;
+    const c = R.cats[cat] || (R.cats[cat] = [0, 0]); c[1]++; if (verdict === 'good') c[0]++;
+    R.acc.push(LABEL_SCORE[label]); if (R.acc.length > 50) R.acc.shift();
+    R.recent.push({ label, why, delta: Math.round(d * 10) / 10, at: Date.now(), cat, game: opts.game || 'poker' }); if (R.recent.length > 20) R.recent.shift();
+    s.run = verdict === 'good' ? (s.run || 0) + 1 : 0;
+    if (verdict === 'good' && [5, 10, 20, 35, 50].includes(s.run)) { this.addAxp(s.run >= 20 ? 10 : 5); this.emit({ type: 'hot', run: s.run }); }
+    this.emit({ type: 'decision', verdict, label, clarity, why, delta: d, run: s.run, game: opts.game });
+    return d;
+  }
+  // accuracy over your last 50 graded decisions, like chess.com's accuracy score
+  accuracy() { const a = (this.s.report || {}).acc || []; return a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 100) : null; }
+  report() { return Object.assign({ labels: {}, cats: {}, recent: [], acc: [] }, this.s.report || {}); }
   // RD grows with time away (from 50 back to 350 over about a year), so returning players re-settle quickly
   decayRd() {
     const s = this.s; if (!s.lastRated) return;
@@ -590,7 +629,7 @@ class Academy {
     return { win: Math.max(1, Math.round(up)), lose: Math.min(-1, Math.round(Math.max(down, 100 - s.rating))) };
   }
   // what one table decision is worth right now (shown on your turn)
-  tableStakes() { return this.stakes(this.s.rating + 100, TABLE_WEIGHT); }
+  tableStakes() { return this.stakes(this.s.rating + 100, TABLE_WEIGHT * 0.75); }
   division() { return division(this.s.rating); }
   // every blackjack move is checked against basic strategy
   noteBlackjack(move, cards, up, can) {
@@ -600,10 +639,11 @@ class Academy {
       const pair = cards.length === 2 && cards[0].r === cards[1].r;
       const diff = !v.soft && !pair && (v.total >= 17 || v.total <= 8 || v.total === 11) ? 850 : v.soft || pair ? 1300 : 1050;
       const NAME = { H: 'hit', S: 'stand', D: 'double', P: 'split', R: 'surrender' };
-      const d = this.rate('pro', diff, ok, TABLE_WEIGHT);
-      this.s.decisions[ok ? 'good' : 'bad']++;
       const why = ok ? `Basic strategy: ${NAME[best]}` : `Basic strategy says ${NAME[best]} with ${v.soft ? 'soft ' : ''}${v.total} vs ${BJ.cardValue(up) === 11 ? 'A' : BJ.cardValue(up)}`;
-      this.emit({ type: 'decision', verdict: ok ? 'good' : 'bad', why, delta: d, game: 'blackjack' });
+      // hitting a hard 17+ or standing on 8 or less is never right: a mega blunder
+      const mega = !ok && !v.soft && ((move === 'H' && v.total >= 17) || (move === 'S' && v.total <= 8));
+      const clarity = diff <= 850 ? 0.9 : diff >= 1300 ? 0.3 : 0.6;
+      const d = this.grade('blackjack', 'pro', ok ? 'good' : 'bad', clarity, mega ? `Never ${NAME[move]} on ${v.total}! ${why}` : why, { game: 'blackjack', weight: TABLE_WEIGHT * 0.6, mega, importance: 0.4 });
       this.save();
       return { ok, best, delta: d, why };
     } catch { return null; }
@@ -615,7 +655,7 @@ class Academy {
   // ── a quiz answer ──
   answer(q, ok, meta = {}) {
     this.rollDay();
-    const s = this.s, d = this.rate(q.skill, q.diff, ok, meta.weight || 1);
+    const s = this.s, d = this.rateKnowledge(q.skill, q.diff, ok); void meta.weight;
     s.answered++; s.day.q++;
     if (ok) { s.correct++; s.day.ok++; }
     const gain = ok ? Math.max(2, Math.round(q.diff / 300)) : 1;
@@ -623,7 +663,7 @@ class Academy {
     if (!ok && q.gen && q.seed != null && !meta.review) { s.review.push({ gen: q.gen, seed: q.seed }); if (s.review.length > 40) s.review.shift(); }
     if (ok && meta.review) s.review = s.review.filter(r => !(r.gen === q.gen && r.seed === q.seed));
     this.save();
-    return { delta: d, axp: gain };
+    return { delta: 0, knowledge: d, axp: gain };
   }
   addAxp(n) {
     const s = this.s; s.axp += n; s.day.axp += n;
@@ -851,18 +891,26 @@ class Academy {
         else if (eq > 0.8 && aggressive) { verdict = 'good'; why = `Value bet with a strong hand (${pct(eq)}).`; }
       }
     }
-    if (verdict) {
-      this.s.decisions[verdict]++;
-      clarity = Math.max(0, Math.min(1, clarity));
-      // close spots are harder (higher difficulty) but the judge is less sure about them (lower weight);
-      // obvious spots are easy, so blunders there cost the most
-      const diff = Math.round(1350 - 500 * clarity), weight = TABLE_WEIGHT * (0.5 + 0.5 * clarity);
-      const d = this.rate(skill, diff, verdict === 'good', weight);
-      const st = this.s; st.run = verdict === 'good' ? (st.run || 0) + 1 : 0;
-      if (verdict === 'good' && [5, 10, 20, 35, 50].includes(st.run)) { this.addAxp(st.run >= 20 ? 10 : 5); this.emit({ type: 'hot', run: st.run }); }
-      const label = decisionLabel(verdict, clarity);
-      this.emit({ type: 'decision', verdict, label, clarity, why: why || `Good ${type === 'allin' ? 'all-in' : type}`, delta: d, run: st.run });
+    // ── the really bad ones: mega blunders override everything above ──
+    const stack = (L.chips || 0) + (me.bet || 0), bb = v.bb || 1;
+    let mega = false, cat = skill === 'preflop' ? (v.currentBet > v.bb ? 'raised' : 'preflop') : skill === 'aggression' ? 'value' : type === 'fold' ? 'folds' : 'calls';
+    let importance = type === 'fold' ? Math.min(1, v.pot / Math.max(1, stack + v.pot)) : Math.min(1, (L.toCall || 0) / Math.max(1, stack));
+    if (type === 'allin') importance = 1;
+    if (type === 'fold' && L.toCall === 0) { // folding when you could check for free
+      verdict = 'bad'; mega = true; clarity = 1; cat = 'free'; skill = 'odds'; why = 'You folded when checking was free! Never fold if you can check.';
+    } else if (!pre && type === 'fold' && L.toCall > 0) {
+      const eqN = equity([me.hole, ...Array(opp).fill(null)], v.board, 600)[0];
+      if (eqN >= 0.9) { verdict = 'bad'; mega = true; clarity = 1; why = `You folded a monster (${pct(eqN)} to win)! That pot was yours.`; }
+    } else if (pre && type === 'allin' && stack >= 25 * bb && chen(me.hole) <= 5) {
+      verdict = 'bad'; mega = true; clarity = 1; cat = 'allin'; skill = 'preflop'; why = `All-in for ${Math.round(stack / bb)} big blinds with ${short(me.hole)}?! Way too much to risk on junk.`;
+    } else if (pre && type === 'call' && L.toCall >= 20 * bb && chen(me.hole) <= 6) {
+      verdict = 'bad'; mega = true; clarity = 1; cat = 'allin'; skill = 'preflop'; why = `Calling ${Math.round(L.toCall / bb)} big blinds with ${short(me.hole)} is a huge leak.`;
+    } else if (verdict === 'bad' && clarity >= 0.85 && importance >= 0.5) {
+      mega = true; why = why + ' (with most of your stack on the line)';
     }
+    if (type === 'allin' && cat !== 'free') cat = 'allin';
+    const extra = (v.board.length === 5 ? 120 : v.board.length === 4 ? 60 : 0) + 60 * Math.min(3, opp - 1);
+    if (verdict) this.grade(cat, skill, verdict, clarity, why || `Good ${type === 'allin' ? 'all-in' : type}`, { mega, importance, extra });
     this.save();
   }
   _remember(sc) {
@@ -992,4 +1040,4 @@ function sceneView(q, youName = 'You') {
   };
 }
 const pick2 = (rand, a) => a[Math.floor(rand() * a.length)];
-module.exports = { division, decisionLabel, MAX_LEVEL, signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };
+module.exports = { LABELS, CATS, division, decisionLabel, MAX_LEVEL, signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };

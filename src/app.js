@@ -110,6 +110,69 @@ const GENRE = { lounge: 'jazz lounge', floor: 'casino house', lofi: 'lo-fi beats
 // new players get the whole playlist on shuffle; anyone who picked a song keeps it
 const menuSong = () => (SONGS[cfg.song] ? cfg.song : 'shuffle');
 
+// Skill report: how your rating is earned, and where you win and leak.
+const LABEL_COL = { 'Great decision': [110, 200, 255], Good: [100, 220, 140], Inaccuracy: [240, 200, 90], Mistake: [255, 150, 70], Blunder: [255, 80, 90], 'Mega blunder': [255, 40, 200] };
+const LABEL_ICON = { 'Great decision': '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Blunder: '??', 'Mega blunder': '!!!' };
+class SkillReport {
+  constructor(back) { this.back = back; this.page = 0; }
+  draw(cv) {
+    backdrop(cv);
+    const a = academy, R = a.report(), W = cv.w, H = cv.h, dv = a.division(), acc = a.accuracy();
+    const w = Math.min(96, W - 4), x = Math.round(W / 2 - w / 2);
+    cv.center(1, '♟  S K I L L   R E P O R T', T.gold, null, true);
+    cv.center(2, 'Only decisions you make while playing change your rating. Luck, chips won or lost, gifts and quizzes never do.', T.gray);
+    // rank card
+    let y = 4;
+    cv.fill(x, y, w, 4, [22, 24, 40]);
+    cv.text(x + 2, y, `Rating ${a.rating}${a.provisional ? '?' : ''}`, T.white, [22, 24, 40], true);
+    cv.text(x + 2, y + 1, a.provisional ? 'Provisional: keep playing to get placed' : dv.name, a.provisional ? T.gray : T.gold, [22, 24, 40], true);
+    if (!a.provisional) { const bw = Math.min(30, Math.floor(w / 2) - 6); bar(cv, x + 2, y + 2, bw, dv.frac, T.goldDim, T.gold); cv.text(x + 3 + bw, y + 2, `${dv.next - a.rating} to ${dv.nextName}`, T.dim, [22, 24, 40]); }
+    cv.text(x + 2, y + 3, `Peak ${Math.round(a.s.peak)} · ${a.s.decisions.good + a.s.decisions.bad} graded decisions`, T.dim, [22, 24, 40]);
+    const hx = x + Math.floor(w / 2) + 2;
+    cv.text(hx, y, 'Accuracy (last 50)', T.gray, [22, 24, 40]);
+    cv.text(hx, y + 1, acc == null ? '—' : `${acc}%`, acc == null ? T.dim : acc >= 85 ? AC.ok : acc >= 65 ? T.gold : AC.bad, [22, 24, 40], true);
+    if (acc != null) bar(cv, hx, y + 2, Math.min(30, w - (hx - x) - 3), acc / 100, AC.bad, AC.ok);
+    cv.text(hx, y + 3, a.s.run >= 3 ? `On fire: ${a.s.run} good decisions in a row` : 'Good decisions in a row build a streak', a.s.run >= 3 ? AC.fire : T.dim, [22, 24, 40]);
+    y += 5;
+    // grade counts
+    const total = ACAD.LABELS.reduce((t, l) => t + (R.labels[l] || 0), 0) || 1;
+    const colW = Math.floor(w / 2) - 2;
+    cv.text(x, y, 'Your decisions', T.gold, null, true);
+    ACAD.LABELS.forEach((l, i) => {
+      const n = R.labels[l] || 0, yy = y + 1 + i;
+      cv.text(x, yy, `${(LABEL_ICON[l] || '').padEnd(3)} ${l}`, LABEL_COL[l]);
+      const bw = Math.max(4, colW - 24);
+      bar(cv, x + 19, yy, bw, n / total, shade(LABEL_COL[l], 0.5), LABEL_COL[l]);
+      cv.text(x + 20 + bw, yy, String(n), T.white);
+    });
+    // categories
+    const cx = x + colW + 4;
+    cv.text(cx, y, 'Where you win and leak', T.gold, null, true);
+    Object.entries(ACAD.CATS).forEach(([k, name], i) => {
+      const c = R.cats[k], yy = y + 1 + i; if (yy >= H - 3) return;
+      const pc = c && c[1] ? c[0] / c[1] : null;
+      cv.text(cx, yy, name.padEnd(20), c ? [210, 215, 230] : T.dim);
+      cv.text(cx + 21, yy, pc == null ? '—' : `${Math.round(pc * 100)}%`.padStart(4), pc == null ? T.dim : pc >= 0.8 ? AC.ok : pc >= 0.6 ? T.gold : AC.bad, null, true);
+      if (c) cv.text(cx + 26, yy, `of ${c[1]}`, T.dim);
+    });
+    y += Math.max(ACAD.LABELS.length, Object.keys(ACAD.CATS).length) + 2;
+    // recent
+    cv.text(x, y, 'Recent graded decisions', T.gold, null, true); y++;
+    const rec = R.recent.slice().reverse();
+    if (!rec.length) cv.text(x, y, 'Play some hands: every decision the coach can judge shows up here.', T.dim);
+    for (const r of rec) {
+      if (y >= H - 2) break;
+      const d = r.delta >= 0 ? `+${r.delta}` : String(r.delta);
+      cv.text(x, y, `${(LABEL_ICON[r.label] || '').padEnd(3)} ${r.label.padEnd(14)}`, LABEL_COL[r.label] || T.white, null, r.label === 'Mega blunder');
+      cv.text(x + 19, y, d.padStart(6), r.delta >= 0 ? AC.ok : AC.bad);
+      cv.text(x + 27, y, String(r.why || '').slice(0, w - 28), [190, 195, 210]);
+      y++;
+    }
+    cv.center(H - 1, 'Esc back', T.dim);
+  }
+  key(k) { if (k === 'escape' || k === 'q' || k === 'enter' || k === 'backspace') this.back(); }
+}
+
 // The jukebox: every song in the game. Enter plays it; it keeps playing in all the menus.
 class JukeboxScreen {
   constructor(back) { this.back = back; const ids = Object.keys(SONGS); this.ids = ids; this.sel = Math.max(0, ids.indexOf(menuSong())); }
@@ -960,10 +1023,11 @@ class GameScreen {
     const maxW = Math.max(20, Math.floor(cv.w / 2) - 13); // stay clear of the top seat
     if (g) {
       const d = Math.round(g.delta), lab = g.label || (g.verdict === 'good' ? 'Good' : 'Mistake');
-      const icon = { 'Great decision': '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Blunder: '??' }[lab] || '✓';
+      const icon = LABEL_ICON[lab] || '✓';
       const run = g.verdict === 'good' && g.run >= 3 ? ` · ${g.run} in a row` : '';
       const t = ` ${icon} ${lab} · Skill ${academy.rating} (${ACAD.signed(d)})${run} `;
-      const bg = lab === 'Great decision' ? [24, 60, 90] : g.verdict === 'good' ? [20, 70, 40] : lab === 'Inaccuracy' ? [80, 64, 20] : [90, 26, 34];
+      const flash = lab === 'Mega blunder' && Math.floor(Date.now() / 250) % 2;
+      const bg = lab === 'Great decision' ? [24, 60, 90] : g.verdict === 'good' ? [20, 70, 40] : lab === 'Inaccuracy' ? [80, 64, 20] : lab === 'Mega blunder' ? (flash ? [150, 10, 90] : [100, 6, 60]) : [90, 26, 34];
       cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 220, 215], bg, true);
       if (g.verdict === 'bad' && g.why && cv.h > 30) cv.text(1, 1, (' ' + g.why + ' ').slice(0, maxW), [235, 220, 200], [50, 20, 26]);
     } else if (v.status === 'betting' && v.toAct === v.you) {
@@ -1825,6 +1889,7 @@ class AcademyHome {
     it.push({ label: 'Hand of the day', right: hotd ? (hotd.ok ? '✓ solved' : '✗ missed') : 'new · +$2,500', hint: 'One tough spot, the same for every player today', go: () => { if (hotd) { toast('Hand of the day', 'Come back tomorrow for a new one', T.cyan); return; } startQuiz({ title: 'Hand of the day', questions: [academy.handOfTheDay()], kind: 'hotd' }); } });
     if (mist) it.push({ label: 'Hands from your games', right: `${mist} to review`, hint: 'Real decisions the coach flagged while you played. Can you find the better play?', go: () => startQuiz({ title: 'Your hands', questions: academy.realQuestions(8), kind: 'real' }) });
     if (s.review.length) it.push({ label: 'Review mistakes', right: `${s.review.length}`, hint: 'Questions you missed come back until you get them right', go: () => startQuiz({ title: 'Mistake review', questions: academy.reviewQuestions(), kind: 'review' }) });
+    it.push({ label: '♟ Skill report', right: `${a.accuracy() != null ? a.accuracy() + '% accuracy' : 'new'}`, hint: 'How your rating is earned: every graded decision, your accuracy, and where you leak', go: () => { const back = () => academyMenu(); setScreen(new SkillReport(back)); } });
     it.push({ label: 'Course map', right: `${Object.keys(s.lessons).length}/${LESSONS0.all.length} lessons`, hint: '9 units, from hand rankings to tournaments and the mental game', go: () => setScreen(new CourseMap()) });
     it.push({ label: 'Practice a skill', right: 'unlimited', hint: 'Endless drills for one skill', go: () => setScreen(new SkillPicker()) });
     {
@@ -2004,12 +2069,11 @@ class QuizScreen {
       const right = this.picked === q.answer;
       if (!across) y++;
       const d = this.lastDelta || 0;
-      cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}   rating ${ACAD.signed(Math.round(d))}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
+      void d; cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
       for (const l of wrapText(q.explain, w - 4).slice(0, Math.max(1, cv.h - y - 2))) cv.center(y++, l, [190, 195, 210]);
       cv.center(cv.h - 1, 'Enter continue', T.gold, null, true);
     } else {
-      const st = academy.stakes(q.diff, 1);
-      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Skill ${academy.rating}${academy.provisional ? '?' : ''}  ·  right ▲+${st.win}  ·  wrong ▼${ACAD.signed(st.lose)}`, [150, 160, 185]);
+      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Practice: earns XP and trains this skill · your skill rating only moves at the tables`, [150, 160, 185]);
       cv.center(cv.h - 1, `1-${q.choices.length} or ${across ? '←→' : '↑↓'} + Enter to answer · W poker words · Esc leave`, T.dim);
     }
   }
@@ -2059,7 +2123,7 @@ class QuizScreen {
     const D = this.done, lines = [];
     lines.push([`${D.ok}/${D.n} correct${D.bestCombo >= 3 ? ` · best combo ✦${D.bestCombo}` : ''}`, T.white, true]);
     if (D.stars != null) lines.push([`${'★'.repeat(D.stars)}${'☆'.repeat(3 - D.stars)}  ${['Keep practising', 'Lesson passed', 'Great job', 'Perfect!'][D.stars]}`, T.gold, true]);
-    lines.push([`Rating ${D.r0} → ${D.r1}  (${D.r1 - D.r0 >= 0 ? '+' : ''}${D.r1 - D.r0})  ${academy.provisional ? academy.title : academy.division().name}`, D.r1 >= D.r0 ? AC.ok : AC.bad, true]);
+    void D.r0; lines.push([`Skill rating ${academy.rating}${academy.provisional ? '?' : ''} · ${academy.provisional ? 'play hands to get placed' : academy.division().name} (changes only at the tables)`, [170, 180, 205]]);
     lines.push([`+${D.axp} Academy XP · today ${academy.s.day.axp}/${academy.s.goal}${academy.s.day.hit ? ' ✓' : ''}`, [190, 200, 220]]);
     if (D.levelUp) lines.push([D.level >= ACAD.MAX_LEVEL ? '♛ LEGENDARY! This lesson is fully mastered' : `▲ Level up! Now level ${D.level} of ${ACAD.MAX_LEVEL}`, AC.fire, true]);
     else if (this.sess.kind === 'lesson' && D.stars < 2 && D.level) lines.push(['Get 2+ stars to level this lesson up', [170, 180, 200]]);
@@ -2236,7 +2300,8 @@ function initAcademy() {
     if (e.type === 'decision') { lastGrade = Object.assign({ at: Date.now() }, e); if (sessionRating == null) sessionRating = academy.rating - Math.round(e.delta || 0); checkSecretCasinos(); }
     if (e.type === 'rank') { toast(e.placed ? `PLACED: ${e.name}` : e.newTitle ? `NEW RANK: ${e.title.toUpperCase()}!` : `RANK UP! ${e.name}`, e.placed ? 'Your skill rating is settled. Climb the divisions!' : `Skill ${academy.rating} · next: ${academy.division().nextName} at ${academy.division().next}`, e.newTitle ? T.gold : T.cyan); setTimeout(() => sound.play(e.newTitle ? 'levelup' : 'achievement', { minGap: 0 }), 300); }
     if (e.type === 'hot') { toast(`ON FIRE · ${e.run} good decisions in a row`, `+${e.run >= 20 ? 10 : 5} Academy XP · keep it going`, AC.fire); sound.play('select', { minGap: 0 }); }
-    if (e.type === 'decision' && e.verdict === 'bad' && e.game !== 'blackjack' && cfg.coachTips !== false && Date.now() - lastCoachTip > 8000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
+    if (e.type === 'decision' && e.label === 'Mega blunder') { toast(`MEGA BLUNDER  ${ACAD.signed(Math.round(e.delta))} rating`, e.why.slice(0, 70), [255, 60, 200]); sound.play('bust', { minGap: 0 }); lastCoachTip = Date.now(); }
+    if (e.type === 'decision' && e.verdict === 'bad' && e.label !== 'Mega blunder' && e.game !== 'blackjack' && cfg.coachTips !== false && Date.now() - lastCoachTip > 8000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
   });
 }
 
@@ -2410,4 +2475,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };

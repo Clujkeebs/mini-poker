@@ -290,12 +290,14 @@ test('academy: every drill is a valid question, ratings move like Elo, streaks a
   assert.deepStrictEqual(A.GEN.outs(A.rng(42)), A.GEN.outs(A.rng(42)));
   const p = { bankroll: 0, xp: 0, addXp(n) { this.xp += n; }, save() {}, unlock() {} };
   const ac = new A.Academy(p, { file: null });
-  const r0 = ac.rating;
+  // quizzes train the per-skill knowledge score (it picks your lessons), never the skill rating
+  const r0 = ac.skill('odds').r, rating0 = ac.rating;
   ac.answer({ skill: 'odds', diff: 1600 }, true);
-  const up = ac.rating - r0;
+  const up = ac.skill('odds').r - r0;
   ac.answer({ skill: 'odds', diff: 400 }, false);
-  assert(up > 25, 'beating a hard question gains a lot');
-  assert(ac.rating < r0 + up - 25, 'missing an easy one costs a lot');
+  assert(up > 25, 'beating a hard question gains a lot of knowledge');
+  assert(ac.skill('odds').r < r0 + up - 25, 'missing an easy one costs a lot');
+  assert.strictEqual(ac.rating, rating0, 'the skill rating is untouched by quizzes');
   // Glicko like chess.com: new players swing hard, settled players barely move, inactivity loosens it
   const fresh = new A.Academy(p, { file: null });
   assert(fresh.needsLevel() && fresh.provisional);
@@ -640,6 +642,24 @@ test('skill rating: divisions, graded labels, raised pots judged, blunders cost 
   assert.ok(threeBet && threeBet.verdict === 'good' && threeBet.delta > 0);
   const badCall = grade([C(7, 0), C(2, 1)], { board: [C(14, 3), C(9, 2), C(4, 1)], pot: 200, toCall: 100, currentBet: 100 }, 'call');
   assert.ok(badCall && badCall.verdict === 'bad' && Math.abs(badCall.delta) > Math.abs(threeBet.delta));
+});
+
+test('rating only moves with real play: quizzes never change it, mega blunders cost the most', () => {
+  const assert = require('assert');
+  const A = require('../src/academy');
+  const P = () => ({ bankroll: 0, save() {}, addXp() {}, unlock() {} });
+  const a = new A.Academy(P(), { file: null }); Object.assign(a.s, { rating: 1200, rd: 80, levelSet: true });
+  const q = { skill: 'odds', diff: 1500, gen: 'x', seed: 1 };
+  for (let i = 0; i < 20; i++) a.answer(q, i % 2 === 0);
+  assert.strictEqual(a.rating, 1200, 'quiz answers do not touch the skill rating');
+  const C = (r, s) => ({ r, s });
+  const seats = [{ inHand: true, hole: [C(7, 0), C(2, 1)], chips: 1000 }, { inHand: true, chips: 1000 }, { inHand: true, chips: 1000 }];
+  let ev = null; a.listeners.push(e => { if (e.type === 'decision') ev = e; });
+  a.noteDecision({ seats, you: 0, dealer: 1, board: [C(14, 3), C(9, 2), C(4, 1)], bb: 10, pot: 100, currentBet: 0, handNo: 2, legal: { toCall: 0, chips: 1000 } }, { type: 'fold' });
+  assert.ok(ev && ev.label === 'Mega blunder' && ev.delta < -15, 'folding when checking is free is a mega blunder');
+  const rep = a.report();
+  assert.strictEqual(rep.labels['Mega blunder'], 1);
+  assert.ok(rep.recent.length === 1 && a.accuracy() === 0);
 });
 
 test('bot names and special guests', () => {
