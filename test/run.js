@@ -557,7 +557,7 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   assert.strictEqual(new Set(MACHINES.map(m => m.id)).size, 12, 'unique ids');
   for (const m of MACHINES.filter(m => m.kind === 'video')) {
     for (const k of Object.keys(m.def.pays).concat(['S'])) assert.ok(m.art[k], m.id + ' has art for ' + k);
-    const r = new SlotMachine(m.def).rtp(150000);
+    const r = new SlotMachine(m.def).rtp(300000);
     assert.ok(r > 0.94 && r < 1.0, `${m.id} payback ${r.toFixed(3)}`);
   }
   const sc = require('../src/casino/scratch');
