@@ -577,6 +577,28 @@ test('instant games use their own stage, not the card-table felt', () => {
     require('assert').ok(!/drawFelt\(/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'casino', g + '.js'), 'utf8')), g);
 });
 
+test('high-roller tour: casinos up to a $5B buy-in, each with its own look; limits grow with bankroll', () => {
+  const assert = require('assert');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const T = require('../src/ui/theme');
+  const ids = ['dubai', 'island', 'gala', 'lunar', 'billion', 'crown'];
+  let last = 500000;
+  for (const id of ids) {
+    const m = src.match(new RegExp(`id: '${id}', tour: true[^\\n]*buyIn: (\\d+)`));
+    assert.ok(m, id + ' is an open tour table');
+    assert.ok(+m[1] > last, id + ' buy-in climbs'); last = +m[1];
+    assert.ok(T.VENUES[id], id + ' has a venue look');
+  }
+  assert.strictEqual(last, 5e9);
+  const { Profile } = require('../src/profile');
+  const { CasinoScreen } = require('../src/casino/base');
+  const lim = bank => Object.create(CasinoScreen.prototype, { profile: { value: { bankroll: bank, inPlay: 0 } } }).tableMax;
+  assert.strictEqual(lim(50000), 10000);
+  assert.strictEqual(lim(5e7), 500000);
+  assert.strictEqual(lim(5e9), 10000000, 'tops out at $10M a round');
+  assert.ok(require('../src/profile').ACHIEVEMENTS.some(a => a.id === 'bank_10b'));
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');

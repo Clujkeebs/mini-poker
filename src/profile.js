@@ -51,6 +51,14 @@ const ACHIEVEMENTS = [
   { id: 'bank_250k', name: 'High Roller', desc: 'Grow your bankroll to 250,000', xp: 150 },
   { id: 'bank_1m', name: 'Millionaire', desc: 'Grow your bankroll to 1,000,000', xp: 500 },
   { id: 'yacht', name: 'Yacht Party', desc: "Sit down on the Billionaire's Yacht", xp: 100 },
+  { id: 'tour_dubai', name: 'Sky High', desc: 'Sit down in the Dubai Sky Lounge ($2M buy-in)', xp: 150 },
+  { id: 'tour_island', name: 'Island Life', desc: 'Sit down on the Private Island ($10M buy-in)', xp: 200 },
+  { id: 'tour_gala', name: 'Royalty', desc: 'Sit down at the Royal Gala ($40M buy-in)', xp: 250 },
+  { id: 'tour_lunar', name: 'Moonshot', desc: 'Sit down at the Lunar Grand Casino ($200M buy-in)', xp: 300 },
+  { id: 'tour_billion', name: 'Billion Club', desc: 'Sit down at the Billion Club ($1B buy-in)', xp: 400 },
+  { id: 'tour_crown', name: 'Galaxy Crown', desc: 'Sit down at the Galaxy Crown ($5B buy-in)', xp: 500 },
+  { id: 'bank_1b', name: 'Billionaire', desc: 'Reach a $1,000,000,000 bankroll', xp: 400 },
+  { id: 'bank_10b', name: 'Ten Billion', desc: 'Reach a $10,000,000,000 bankroll', xp: 800 },
   // blackjack
   { id: 'bj_natural', name: 'Natural', desc: 'Get dealt a blackjack', xp: 10 },
   { id: 'bj_double', name: 'Double Down', desc: 'Win a doubled blackjack hand', xp: 15 },
@@ -352,6 +360,8 @@ class Profile {
     const b = this.bankroll + this.inPlay;
     if (b < 100) this.unlock('h_broke');
     this.stats.maxBankroll = Math.max(this.stats.maxBankroll, b);
+    if (b >= 1e9) this.unlock('bank_1b');
+    if (b >= 1e10) this.unlock('bank_10b');
     if (b >= 50000) this.unlock('bank_50k');
     if (b >= 250000) this.unlock('bank_250k');
     if (b >= 1000000) this.unlock('bank_1m');

@@ -56,6 +56,13 @@ const CAREER_TABLES = [
   { id: 'goldcoast', name: 'Gold Coast Club', sb: 100, buyIn: 20000, need: 20000, styles: ['rock', 'pro', 'shark', 'maniac', 'nit', 'bluffer'], blurb: 'Regulars who know the game' },
   { id: 'montecarlo', name: 'Monte Carlo', sb: 500, buyIn: 100000, need: 100000, styles: ['pro', 'shark', 'shark', 'rock', 'nit', 'whale'], blurb: 'Tuxedos, sharks, silence' },
   { id: 'yacht', name: "Billionaire's Yacht", sb: 2500, buyIn: 500000, need: 500000, styles: ['shark', 'pro', 'maniac', 'whale', 'whale', 'bluffer'], blurb: 'The biggest game on the water' },
+  // the high-roller tour: where the yacht crowd goes next
+  { id: 'dubai', tour: true, name: 'Dubai Sky Lounge', sb: 10000, buyIn: 2000000, need: 2000000, styles: ['shark', 'whale', 'pro', 'maniac', 'whale', 'rock'], blurb: '120 floors up, glass floor, glass nerves' },
+  { id: 'island', tour: true, name: 'Private Island', sb: 50000, buyIn: 10000000, need: 10000000, styles: ['whale', 'shark', 'pro', 'bluffer', 'whale', 'maniac'], blurb: 'Fly in by seaplane. Nobody leaves early' },
+  { id: 'gala', tour: true, name: 'The Royal Gala', sb: 200000, buyIn: 40000000, need: 40000000, styles: ['pro', 'shark', 'rock', 'whale', 'shark', 'nit'], blurb: 'Ballroom, chandeliers, crowns at the table' },
+  { id: 'lunar', tour: true, name: 'Lunar Grand Casino', sb: 1000000, buyIn: 200000000, need: 200000000, styles: ['shark', 'maniac', 'whale', 'pro', 'shark', 'bluffer'], blurb: 'The first casino on the Moon. Earthrise view' },
+  { id: 'billion', tour: true, name: 'The Billion Club', sb: 5000000, buyIn: 1000000000, need: 1000000000, styles: ['shark', 'shark', 'pro', 'whale', 'rock', 'maniac'], blurb: 'Members only. The buy-in is a billion' },
+  { id: 'crown', tour: true, name: 'The Galaxy Crown', sb: 25000000, buyIn: 5000000000, need: 5000000000, styles: ['shark', 'shark', 'shark', 'pro', 'whale', 'maniac'], blurb: 'The richest game in the universe. 10B club' },
   // Hidden casinos: they stay secret until you get better (skill rating from the Academy, or level)
   { id: 'neonalley', secret: { rating: 700 }, name: 'Neon Alley', sb: 10, buyIn: 2000, need: 2000, styles: ['maniac', 'station', 'bluffer', 'maniac', 'whale', 'nit'], blurb: 'An underground game behind a noodle bar' },
   { id: 'riverboat', secret: { level: 8 }, name: 'The Riverboat Queen', sb: 50, buyIn: 10000, need: 10000, styles: ['station', 'whale', 'rock', 'bluffer', 'pro', 'station'], blurb: 'Paddle wheels, brass and old money' },
@@ -1338,13 +1345,20 @@ function startQuick() {
   setScreen(new GameScreen(conn, { kind: 'quick', venue: 'quick', tableName: 'Practice Table', leaveLabel: 'Back to main menu' }));
 }
 
+// $2,500,000 → 2.5M, $1,000,000,000 → 1B (keeps high-roller menus readable)
+function short(n) {
+  const u = n >= 1e9 ? [1e9, 'B'] : n >= 1e6 ? [1e6, 'M'] : null;
+  if (!u) return fmt(n);
+  const v = n / u[0];
+  return (Number.isInteger(v) ? v : +v.toFixed(1)) + u[1];
+}
 function careerMenu() {
   checkSecretCasinos();
   const open = CAREER_TABLES.filter(t => !t.secret), hidden = CAREER_TABLES.filter(t => t.secret);
   const found = hidden.filter(secretOpen).length;
   const items = open.map(t => ({
     label: `${t.name}`,
-    right: () => `${fmt(t.sb)}/${fmt(t.sb * 2)} · buy-in $${fmt(t.buyIn)}`,
+    right: () => `${short(t.sb)}/${short(t.sb * 2)} · buy-in $${short(t.buyIn)}`,
     hint: () => (profile.bankroll >= Math.max(t.need, t.buyIn) ? t.blurb : `Locked: you need a $${fmt(Math.max(t.need, t.buyIn))} bankroll`),
     locked: () => profile.bankroll < Math.max(t.need, t.buyIn),
     lockText: () => `Need $${fmt(Math.max(t.need, t.buyIn))} bankroll (you have $${fmt(profile.bankroll)})`,
@@ -1371,10 +1385,11 @@ function careerMenu() {
 function startCareer(t) {
   remember('career', t.id, t.name);
   // hidden casinos and the top rooms get the synthwave track
-  if (require('./game/traits').TRAITS[t.id] || t.id === 'yacht') sound.setTrack('neon');
+  if (require('./game/traits').TRAITS[t.id] || t.id === 'yacht' || t.tour) sound.setTrack('neon');
   const buy = t.buyIn;
   profile.bankroll -= buy; profile.inPlay = buy; profile.save();
   if (t.id === 'yacht') profile.unlock('yacht');
+  if (t.tour) profile.unlock('tour_' + t.id);
   const conn = new SoloConnection(soloOpts(applyTrait(t.id, { bots: 5, startingChips: buy, smallBlind: t.sb, botStyles: t.styles })));
   const startBank = profile.bankroll + buy;
   let lastSaved = -1;
