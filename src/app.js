@@ -1786,6 +1786,8 @@ class QuizScreen {
         y += th + 1; tabled = true;
       }
     }
+    // blackjack questions get a blackjack table: dealer at the top, you at the bottom
+    if (!tabled && q.cards && (q.cards.dealer || q.cards.seen) && th >= 14) { y = this.drawBjTable(cv, y, th, q.cards); tabled = true; }
     if (!tabled && q.cards) y = this.drawCards(cv, y, q.cards) + 1;
     if (across) {
       // one row of buttons, like the action buttons at the table
@@ -1826,6 +1828,30 @@ class QuizScreen {
       cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Skill ${academy.rating}${academy.provisional ? '?' : ''}  ·  right ▲+${st.win}  ·  wrong ▼${ACAD.signed(st.lose)}`, [150, 160, 185]);
       cv.center(cv.h - 1, `1-${q.choices.length} or ${across ? '←→' : '↑↓'} + Enter to answer · W poker words · Esc leave`, T.dim);
     }
+  }
+  drawBjTable(cv, y, th, c) {
+    const { Canvas } = require('./ui/screen');
+    const tw = Math.min(cv.w, 110), tx = Math.round(cv.w / 2 - tw / 2);
+    const tcv = new Canvas(tw, th);
+    T.useVenue('blackjack', cfg);
+    require('./casino/base').CasinoScreen.prototype.drawFelt.call({}, tcv, th);
+    const ink = mix(T.feltCenter, T.gold, 0.55), ink2 = mix(T.feltCenter, [255, 255, 255], 0.35);
+    tcv.center(1, 'BLACKJACK PAYS 3 TO 2', ink, null, true);
+    tcv.center(2, 'Dealer stands on all 17s', ink2);
+    const row = (label, cards, cy, size, color) => {
+      const step = size === 'lg' ? 8 : 6, w = cards.length * step - 1;
+      const x0 = Math.round(tw / 2 - w / 2);
+      tcv.center(cy, label, color, null, true);
+      cards.forEach((k, j) => drawCard(tcv, x0 + j * step, cy + 1, k, size));
+    };
+    const big = th >= 24;
+    // the dealer's second card stays face down, like at a real table
+    if (c.dealer) row('Dealer', c.dealer.length === 1 ? [c.dealer[0], null] : c.dealer, 4, big ? 'lg' : 'md', T.white);
+    if (c.seen) row('Cards dealt since the shuffle', c.seen.slice(0, Math.floor((tw - 10) / 6)), Math.round(th / 2) - 3, 'md', ink2);
+    if (c.hole) row('You', c.hole, th - (big ? 8 : 6), big ? 'lg' : 'md', T.cyan);
+    T.useVenue(null, cfg);
+    for (let yy = 0; yy < th; yy++) for (let xx = 0; xx < tw; xx++) { const k = yy * tw + xx; cv.set(tx + xx, y + yy, tcv.ch[k], tcv.fg[k], tcv.bg[k], !!tcv.bold[k]); }
+    return y + th + 1;
   }
   drawCards(cv, y, c) {
     const card = (cx, cy, cards) => cards.forEach((k, j) => drawCard(cv, cx + j * 6, cy, k, 'md'));

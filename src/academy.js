@@ -340,6 +340,26 @@ const STATIC = {
   ],
 };
 STATIC.rules[3].answer = 0;
+// Scenario questions get a real table: the cards are written in the question, so give them to the table too.
+const parseCards = str => (str.match(/(10|[2-9TJQKA])[♠♥♦♣]/g) || []).map(t => ({ r: { T: 10, J: 11, Q: 12, K: 13, A: 14 }[t[0]] || parseInt(t, 10), s: '♠♥♦♣'.indexOf(t[t.length - 1]) }));
+const TABLES = [
+  ['You hold A♠ K♦', { hole: 'A♠ K♦', board: 'Q♣ Q♥ Q♦ Q♠ 2♥' }, { opp: 1, pot: 400 }],
+  ['Why are hands like K♣ 7♦', { hole: 'K♣ 7♦' }, { opp: 2, pot: 30 }],
+  ['The board has three hearts', { hole: 'A♣ Q♦', board: 'K♥ 9♥ 4♥' }, { opp: 2, pot: 240 }],
+  ['On a paired board', { hole: 'K♥ Q♥', board: '8♠ 8♦ 3♣' }, { opp: 1, pot: 180 }],
+  ['A tight player suddenly raises', { hole: 'A♥ J♣', board: '2♠ 7♠ J♦ Q♠ 4♠' }, { opp: 1, pot: 600, bet: 900 }],
+  ['Which seat is the best', null, { opp: 5, pos: 'BTN', foldedToYou: false }],
+  ['Why does acting last matter', null, { opp: 1, pos: 'BTN', pot: 200, street: 3 }],
+  ['You should play ___ hands under the gun', null, { opp: 5, pos: 'UTG' }],
+];
+for (const list of Object.values(STATIC)) for (const q of list) {
+  const t = TABLES.find(([start]) => q.prompt.join(' ').startsWith(start));
+  if (!t) continue;
+  const [, c, scene] = t;
+  if (c) q.cards = { hole: parseCards(c.hole), ...(c.board ? { board: parseCards(c.board) } : {}) };
+  q.scene = scene;
+}
+
 STATIC.reading[0].choices = ['They need two hearts in hand for a flush', 'Anyone with one heart has a flush', 'A flush is impossible'];
 
 // ───────────────────────── the course ─────────────────────────

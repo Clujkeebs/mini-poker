@@ -449,6 +449,17 @@ test('crash: skip-to-crash after cashing out, autoplay keeps chips conserved', (
   assert(Math.abs(r.diff) < 1e-6, 'chips conserved ' + r.diff);
 });
 
+test('every academy question with cards is shown on a table', () => {
+  const assert = require('assert');
+  const A = require('../src/academy');
+  const hasCards = q => !!q.cards || /(10|[2-9TJQKA])[♠♥♦♣]/.test(q.prompt.join(' '));
+  const onTable = q => !!q.scene || !!(q.cards && (q.cards.dealer || q.cards.seen)); // poker table, or blackjack table
+  const r = A.rng(11);
+  for (const [k, g] of Object.entries(A.GEN)) for (let i = 0; i < 20; i++) { const q = g(r); if (q && hasCards(q)) assert.ok(onTable(q), 'generated ' + k); }
+  for (const q of Object.values(A.STATIC).flat()) if (hasCards(q) && !/^Which (hand|starting hand) is (stronger|strongest)|best bluff/.test(q.prompt[0])) assert.ok(onTable(q), 'static: ' + q.prompt[0]);
+  for (const q of Object.values(A.STATIC).flat().filter(q => q.scene)) assert.ok(A.sceneView(q, 'You'), q.prompt[0]);
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');
