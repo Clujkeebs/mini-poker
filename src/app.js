@@ -725,7 +725,7 @@ function fetchGifts() {
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${require('./academy').ratingTitle(r.rating)}`]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}`]];
 class LeaderboardScreen {
   constructor(back) {
     this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
@@ -959,11 +959,18 @@ class GameScreen {
     const g = lastGrade && Date.now() - lastGrade.at < 6000 ? lastGrade : null;
     const maxW = Math.max(20, Math.floor(cv.w / 2) - 13); // stay clear of the top seat
     if (g) {
-      const d = Math.round(g.delta), t = ` ${g.verdict === 'good' ? '✓' : '✗'} Skill ${academy.rating} (${ACAD.signed(d)}) ${g.verdict === 'good' ? (g.why || 'Good decision') : 'Mistake'} `;
-      cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 215, 215], g.verdict === 'good' ? [20, 70, 40] : [90, 26, 34], true);
+      const d = Math.round(g.delta), lab = g.label || (g.verdict === 'good' ? 'Good' : 'Mistake');
+      const icon = { 'Great decision': '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Blunder: '??' }[lab] || '✓';
+      const run = g.verdict === 'good' && g.run >= 3 ? ` · ${g.run} in a row` : '';
+      const t = ` ${icon} ${lab} · Skill ${academy.rating} (${ACAD.signed(d)})${run} `;
+      const bg = lab === 'Great decision' ? [24, 60, 90] : g.verdict === 'good' ? [20, 70, 40] : lab === 'Inaccuracy' ? [80, 64, 20] : [90, 26, 34];
+      cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 220, 215], bg, true);
+      if (g.verdict === 'bad' && g.why && cv.h > 30) cv.text(1, 1, (' ' + g.why + ' ').slice(0, maxW), [235, 220, 200], [50, 20, 26]);
     } else if (v.status === 'betting' && v.toAct === v.you) {
-      const st = academy.stakes(academy.rating, 0.5);
-      cv.text(1, 0, ` Skill ${academy.rating}${academy.provisional ? '?' : ''}  ▲+${st.win} good  ▼${ACAD.signed(st.lose)} mistake `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
+      const st = academy.tableStakes(), dv = academy.division();
+      const sess = sessionRating != null && academy.rating !== sessionRating ? ` · ${ACAD.signed(academy.rating - sessionRating)} today` : '';
+      const bar = '▰'.repeat(Math.round(dv.frac * 5)) + '▱'.repeat(5 - Math.round(dv.frac * 5));
+      cv.text(1, 0, ` ${academy.provisional ? `Skill ${academy.rating}?` : `${dv.name} ${bar}`}  ▲+${st.win} / ▼${ACAD.signed(st.lose)}${sess} `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
     }
   }
   // Celebration banner for monster hands (full house+, or your own flush+)
@@ -1796,8 +1803,11 @@ function academyHeader(cv, y) {
   cv.text(x + 2, y + 3, s.freezes ? `❄ ${s.freezes} streak freeze${s.freezes > 1 ? 's' : ''}` : `best ${s.best} days`, s.freezes ? AC.ice : T.dim, AC.panel);
   const rl = `Rating ${a.rating}${a.provisional ? '?' : ''}`;
   cv.text(x + third + 1, y + 2, rl, T.white, AC.panel, true);
-  cv.text(x + third + 2 + rl.length, y + 2, a.provisional ? 'provisional' : a.title, a.provisional ? T.gray : T.gold, AC.panel, true);
+  const dv = a.division();
+  cv.text(x + third + 2 + rl.length, y + 2, a.provisional ? 'provisional' : dv.name, a.provisional ? T.gray : T.gold, AC.panel, true);
   cv.text(x + third + 1, y + 3, delta ? `${delta > 0 ? '▲ +' : '▼ '}${delta} today · peak ${Math.round(s.peak)}` : `peak ${Math.round(s.peak)}`, delta > 0 ? AC.ok : delta < 0 ? AC.bad : T.dim, AC.panel);
+  if (!a.provisional) { const bw = Math.max(6, third - 4), f = Math.round(dv.frac * bw); cv.text(x + third + 1, y + 4, '━'.repeat(f), T.gold, AC.panel); cv.text(x + third + 1 + f, y + 4, '━'.repeat(bw - f), [60, 60, 80], AC.panel); const lbl = ` ${dv.next - a.rating} to ${dv.nextName}`; if (third > lbl.length + 8) cv.text(x + third + 1 + bw - lbl.length, y + 4, lbl, T.dim, AC.panel); }
+  else cv.text(x + third + 1, y + 4, `${Math.max(0, Math.ceil((s.rd - ACAD.PROVISIONAL_RD) / 12))} more answers to get placed`, T.dim, AC.panel);
   const gx = x + third * 2 + 1, gw = w - third * 2 - 3;
   cv.text(gx, y + 2, s.day.hit ? 'Daily goal ✓' : `Daily goal ${s.day.axp}/${s.goal} XP`, s.day.hit ? AC.ok : T.white, AC.panel, true);
   bar(cv, gx, y + 3, Math.max(6, gw), s.day.axp / s.goal, T.orange, T.gold);
@@ -2049,7 +2059,7 @@ class QuizScreen {
     const D = this.done, lines = [];
     lines.push([`${D.ok}/${D.n} correct${D.bestCombo >= 3 ? ` · best combo ✦${D.bestCombo}` : ''}`, T.white, true]);
     if (D.stars != null) lines.push([`${'★'.repeat(D.stars)}${'☆'.repeat(3 - D.stars)}  ${['Keep practising', 'Lesson passed', 'Great job', 'Perfect!'][D.stars]}`, T.gold, true]);
-    lines.push([`Rating ${D.r0} → ${D.r1}  (${D.r1 - D.r0 >= 0 ? '+' : ''}${D.r1 - D.r0})  ${academy.title}`, D.r1 >= D.r0 ? AC.ok : AC.bad, true]);
+    lines.push([`Rating ${D.r0} → ${D.r1}  (${D.r1 - D.r0 >= 0 ? '+' : ''}${D.r1 - D.r0})  ${academy.provisional ? academy.title : academy.division().name}`, D.r1 >= D.r0 ? AC.ok : AC.bad, true]);
     lines.push([`+${D.axp} Academy XP · today ${academy.s.day.axp}/${academy.s.goal}${academy.s.day.hit ? ' ✓' : ''}`, [190, 200, 220]]);
     if (D.levelUp) lines.push([D.level >= ACAD.MAX_LEVEL ? '♛ LEGENDARY! This lesson is fully mastered' : `▲ Level up! Now level ${D.level} of ${ACAD.MAX_LEVEL}`, AC.fire, true]);
     else if (this.sess.kind === 'lesson' && D.stars < 2 && D.level) lines.push(['Get 2+ stars to level this lesson up', [170, 180, 200]]);
@@ -2216,14 +2226,16 @@ class LevelPicker {
   }
 }
 function academyMenu() { sound.menuTrack(menuSong()); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
-let lastCoachTip = 0, lastGrade = null;
+let lastCoachTip = 0, lastGrade = null, sessionRating = null;
 function initAcademy() {
   academy = new ACAD.Academy(profile);
   academy.listeners.push(e => {
     if (e.type === 'goal') { toast('Daily goal reached!', `${streakText()} · +$${fmt(e.chips)}`, AC.fire); }
     if (e.type === 'freeze') toast('Streak saved', `A streak freeze covered ${e.used} missed day${e.used > 1 ? 's' : ''}`, AC.ice);
     if (e.type === 'freezeEarned') toast('Streak freeze earned', 'It protects your streak if you miss a day', AC.ice);
-    if (e.type === 'decision') { lastGrade = Object.assign({ at: Date.now() }, e); checkSecretCasinos(); }
+    if (e.type === 'decision') { lastGrade = Object.assign({ at: Date.now() }, e); if (sessionRating == null) sessionRating = academy.rating - Math.round(e.delta || 0); checkSecretCasinos(); }
+    if (e.type === 'rank') { toast(e.placed ? `PLACED: ${e.name}` : e.newTitle ? `NEW RANK: ${e.title.toUpperCase()}!` : `RANK UP! ${e.name}`, e.placed ? 'Your skill rating is settled. Climb the divisions!' : `Skill ${academy.rating} · next: ${academy.division().nextName} at ${academy.division().next}`, e.newTitle ? T.gold : T.cyan); setTimeout(() => sound.play(e.newTitle ? 'levelup' : 'achievement', { minGap: 0 }), 300); }
+    if (e.type === 'hot') { toast(`ON FIRE · ${e.run} good decisions in a row`, `+${e.run >= 20 ? 10 : 5} Academy XP · keep it going`, AC.fire); sound.play('select', { minGap: 0 }); }
     if (e.type === 'decision' && e.verdict === 'bad' && e.game !== 'blackjack' && cfg.coachTips !== false && Date.now() - lastCoachTip > 8000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
   });
 }

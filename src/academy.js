@@ -50,6 +50,22 @@ function glicko(r, rd, rj, rdj, score) {
   return { r: r + (q / inv) * g * (score - E), rd: Math.sqrt(1 / inv), E };
 }
 const ratingTitle = r => { let t = TITLES[0][1]; for (const [m, n] of TITLES) if (r >= m) t = n; return t; };
+// Each title is split into three divisions (III → II → I), so there's always a next rank close by.
+// division(1340) → { name: 'Grinder II', title: 'Grinder', div: 'II', floor: 1300, next: 1400, nextName: 'Grinder I', frac: 0.4 }
+function division(r) {
+  r = Math.round(r);
+  let i = 0; for (let k = 0; k < TITLES.length; k++) if (r >= TITLES[k][0]) i = k;
+  const [lo, title] = TITLES[i], hi = TITLES[i + 1] ? TITLES[i + 1][0] : null;
+  if (hi == null) { const step = 100, n = Math.floor((r - lo) / step); return { name: n ? `${title} +${n}` : title, title, div: '', floor: lo + n * step, next: lo + (n + 1) * step, nextName: `${title} +${n + 1}`, frac: (r - lo - n * step) / step, idx: i * 3 + n }; }
+  const step = (hi - lo) / 3, d = Math.min(2, Math.floor((r - lo) / step)), DIV = ['III', 'II', 'I'];
+  const floor = Math.round(lo + d * step), next = Math.round(lo + (d + 1) * step);
+  return { name: `${title} ${DIV[d]}`, title, div: DIV[d], floor, next, nextName: d < 2 ? `${title} ${DIV[d + 1]}` : TITLES[i + 1][1] + ' III', frac: (r - floor) / Math.max(1, next - floor), idx: i * 3 + d };
+}
+// chess-style names for graded table decisions, from how clear the spot was (0 = coin flip, 1 = obvious)
+function decisionLabel(verdict, clarity) {
+  if (verdict === 'good') return clarity < 0.35 ? 'Great decision' : 'Good';
+  return clarity < 0.35 ? 'Inaccuracy' : clarity < 0.7 ? 'Mistake' : 'Blunder';
+}
 
 // ───────────────────────── question generators ─────────────────────────
 // Each returns { skill, diff, prompt:[lines], cards?, choices:[...], answer, explain }
@@ -536,7 +552,7 @@ class Academy {
   // you: new players (RD 350) move fast, settled players (RD ~50) move slowly, and RD
   // creeps back up while you're away. Floor 100, like chess.com.
   rate(skillId, diff, ok, weight = 1) {
-    const s = this.s;
+    const s = this.s, before = division(s.rating), wasProv = this.provisional;
     this.decayRd();
     // real-table decisions are noisier evidence than a clean quiz question: a less certain "opponent"
     const oppRd = weight >= 1 ? 50 : 150;
@@ -553,6 +569,10 @@ class Academy {
     const t = today(), h = s.history;
     if (h.length && h[h.length - 1][0] === t) h[h.length - 1][1] = Math.round(s.rating); else h.push([t, Math.round(s.rating)]);
     if (h.length > 90) h.shift();
+    const after = division(s.rating);
+    if (!this.provisional && (after.idx > before.idx || wasProv)) {
+      if (after.idx > (s.bestDiv == null ? -1 : s.bestDiv)) { const first = s.bestDiv != null || wasProv; s.bestDiv = after.idx; if (first) this.emit({ type: 'rank', up: true, name: after.name, title: after.title, newTitle: after.title !== before.title || wasProv, placed: wasProv }); }
+    }
     return s.rating - r0;
   }
   // RD grows with time away (from 50 back to 350 over about a year), so returning players re-settle quickly
@@ -569,6 +589,9 @@ class Academy {
     const up = (glicko(s.rating, s.rd, diff, oppRd, 1).r - s.rating) * w, down = (glicko(s.rating, s.rd, diff, oppRd, 0).r - s.rating) * w;
     return { win: Math.max(1, Math.round(up)), lose: Math.min(-1, Math.round(Math.max(down, 100 - s.rating))) };
   }
+  // what one table decision is worth right now (shown on your turn)
+  tableStakes() { return this.stakes(this.s.rating + 100, TABLE_WEIGHT); }
+  division() { return division(this.s.rating); }
   // every blackjack move is checked against basic strategy
   noteBlackjack(move, cards, up, can) {
     try {
@@ -783,42 +806,62 @@ class Academy {
       if (L.toCall > 0) { st.facedBet++; if (type === 'fold') st.foldBet++; }
     }
     const Lk = this.s.leaks;
-    let verdict = null, best = null, why = '', diff = 1100, skill = 'odds';
+    let verdict = null, best = null, why = '', clarity = 0.5, skill = 'odds';
+    const seats = v.seats.map((s, i) => (s && s.inHand ? i : -1)).filter(i => i >= 0);
+    const n = seats.length, k = (seats.indexOf(v.you) - seats.indexOf(v.dealer) + n) % n; // 0 = button
+    const pos = n <= 3 ? (k === 0 ? 'BTN' : k === 1 ? 'SB' : 'BB') : k === 0 ? 'BTN' : k === 1 ? 'SB' : k === 2 ? 'BB' : k === n - 1 ? 'CO' : k === n - 2 ? 'HJ' : 'UTG';
     if (pre) {
-      // first in (nobody has raised): judge the open
       const unopened = v.currentBet <= v.bb && L.toCall <= v.bb;
-      if (unopened && L.toCall > 0 || unopened && type !== 'check') {
-        const seats = v.seats.map((s, i) => (s && s.inHand ? i : -1)).filter(i => i >= 0);
-        const n = seats.length, k = (seats.indexOf(v.you) - seats.indexOf(v.dealer) + n) % n; // 0 = button
-        const pos = n <= 3 ? (k === 0 ? 'BTN' : k === 1 ? 'SB' : 'BB') : k === 0 ? 'BTN' : k === 1 ? 'SB' : k === 2 ? 'BB' : k === n - 1 ? 'CO' : k === n - 2 ? 'HJ' : 'UTG';
-        if (pos !== 'BB') {
-          const c = chen(me.hole), thr = OPEN_T[pos] + (n >= 7 && pos === 'UTG' ? 1 : 0);
-          skill = 'preflop';
-          if (type !== 'fold') { Lk.loose[0]++; if (c <= thr - 3) { verdict = 'bad'; best = 'fold'; Lk.loose[1]++; why = `${short(me.hole)} is too weak to play from ${pos}.`; } else if (c >= thr) verdict = 'good'; }
-          if (type === 'fold') { Lk.tight[0]++; if (c >= thr + 3) { verdict = 'bad'; best = 'raise'; Lk.tight[1]++; why = `${short(me.hole)} is a strong hand from ${pos}: open-raise it.`; } else if (c < thr) verdict = 'good'; }
-          diff = Math.abs(c - thr) >= 4 ? 900 : 1150;
-          if (verdict) this._remember({ pre: true, pos, hole: me.hole, board: [], pot: v.pot, toCall: L.toCall, best: best || (type === 'fold' ? 'fold' : 'raise'), why: why || (type === 'fold' ? `Folding ${short(me.hole)} from ${pos} is right.` : `${short(me.hole)} is a fine open from ${pos}.`), verdict });
-        }
+      const c = chen(me.hole);
+      if (unopened && (L.toCall > 0 || type !== 'check') && pos !== 'BB') {
+        // first in (nobody has raised): judge the open by hand strength vs position
+        const thr = OPEN_T[pos] + (n >= 7 && pos === 'UTG' ? 1 : 0);
+        skill = 'preflop';
+        if (type !== 'fold') { Lk.loose[0]++; if (c <= thr - 3) { verdict = 'bad'; best = 'fold'; Lk.loose[1]++; why = `${short(me.hole)} is too weak to play from ${pos}.`; } else if (c >= thr) verdict = 'good'; }
+        if (type === 'fold') { Lk.tight[0]++; if (c >= thr + 3) { verdict = 'bad'; best = 'raise'; Lk.tight[1]++; why = `${short(me.hole)} is a strong hand from ${pos}: open-raise it.`; } else if (c < thr) verdict = 'good'; }
+        clarity = Math.min(1, Math.abs(c - thr) / 6);
+        if (verdict) this._remember({ pre: true, pos, hole: me.hole, board: [], pot: v.pot, toCall: L.toCall, best: best || (type === 'fold' ? 'fold' : 'raise'), why: why || (type === 'fold' ? `Folding ${short(me.hole)} from ${pos} is right.` : `${short(me.hole)} is a fine open from ${pos}.`), verdict });
+      } else if (!unopened && L.toCall > 0) {
+        // someone raised: you need a much better hand to continue (big raises need even more)
+        skill = 'preflop';
+        const size = v.currentBet / v.bb, stiff = size >= 6 ? 1 : 0;
+        const playMin = 9 + stiff, junk = 6 + stiff, premium = 12;
+        if (type !== 'fold') { Lk.loose[0]++; if (c <= junk) { verdict = 'bad'; best = 'fold'; Lk.loose[1]++; why = `${short(me.hole)} is too weak to play against a raise.`; } else if (c >= playMin) verdict = 'good'; clarity = Math.min(1, Math.abs(c - (c <= junk ? junk + 1.5 : playMin - 1.5)) / 5); }
+        else { Lk.tight[0]++; if (c >= premium) { verdict = 'bad'; best = 'raise'; Lk.tight[1]++; why = `${short(me.hole)} is a premium hand: re-raise, don't fold.`; } else if (c <= junk + 1) verdict = 'good'; clarity = Math.min(1, Math.abs(c - (premium - 1.5)) / 6); }
+        if (verdict) this._remember({ pre: true, pos, hole: me.hole, board: [], pot: v.pot, toCall: L.toCall, best: best || (type === 'fold' ? 'fold' : 'call'), why: why || (type === 'fold' ? `Folding ${short(me.hole)} to a raise is right.` : `${short(me.hole)} is strong enough to play against a raise.`), verdict });
       }
     } else {
-      const eq = equity([me.hole, ...Array(opp).fill(null)], v.board, 350)[0];
+      const eq = equity([me.hole, ...Array(opp).fill(null)], v.board, 1000)[0];
       if (L.toCall > 0) {
-        const need = L.toCall / (v.pot + L.toCall), adj = eq * (v.board.length >= 4 ? 0.85 : 0.9); // bettors are stronger than random
-        if (type === 'call') { Lk.call[0]++; if (adj < need - 0.12) { verdict = 'bad'; best = 'fold'; Lk.call[1]++; why = `You needed ${pct(need)} equity but had about ${pct(adj)}.`; } else if (adj >= need) verdict = 'good'; }
-        if (type === 'fold') { Lk.fold[0]++; if (eq > need + 0.22 && eq > 0.45) { verdict = 'bad'; best = 'call'; Lk.fold[1]++; why = `You had about ${pct(eq)} equity and only needed ${pct(need)}.`; } else if (adj < need) verdict = 'good'; }
-        diff = Math.abs(adj - need) > 0.2 ? 950 : 1250;
-        if (verdict) this._remember({ hole: me.hole, board: v.board.slice(), pot: v.pot, toCall: L.toCall, opp, eq, need, best: best || type, why: why || `Equity ${pct(eq)} vs ${pct(need)} needed: ${type} was right.`, verdict });
+        // people who bet are stronger than a random hand, and bigger bets mean stronger hands
+        const before = Math.max(1, v.pot - L.toCall), frac = Math.min(1.5, L.toCall / before);
+        const need = L.toCall / (v.pot + L.toCall), adj = eq * (1 - (v.board.length >= 4 ? 0.1 : 0.06) - 0.12 * frac);
+        // drawing hands on the flop/turn can call a bit lighter: later streets can pay you off
+        const implied = v.board.length < 5 && eq > 0.25 ? 0.04 : 0;
+        if (type === 'call') { Lk.call[0]++; if (adj + implied < need - 0.1) { verdict = 'bad'; best = 'fold'; Lk.call[1]++; why = `You needed ${pct(need)} to win but had about ${pct(adj)}.`; } else if (adj + implied >= need) verdict = 'good'; }
+        if (type === 'fold') { Lk.fold[0]++; if (adj > need + 0.18 && eq > 0.45) { verdict = 'bad'; best = 'call'; Lk.fold[1]++; why = `You had about ${pct(adj)} to win and only needed ${pct(need)}.`; } else if (adj + implied < need) verdict = 'good'; }
+        if ((type === 'raise' || type === 'allin') && adj > need + 0.15) { verdict = 'good'; why = `Strong hand (${pct(adj)}): raising builds the pot.`; }
+        clarity = Math.min(1, Math.abs(adj + implied - need) / 0.3);
+        if (verdict) this._remember({ hole: me.hole, board: v.board.slice(), pot: v.pot, toCall: L.toCall, opp, eq, need, best: best || type, why: why || `About ${pct(adj)} to win vs ${pct(need)} needed: ${type} was right.`, verdict });
       } else if (v.board.length === 5) {
         skill = 'aggression';
         Lk.value[0] += eq > 0.8 ? 1 : 0;
-        if (eq > 0.8 && type === 'check') { verdict = 'bad'; best = 'raise'; Lk.value[1]++; why = `With about ${pct(eq)} equity on the river, bet for value. Worse hands will call.`; diff = 1050; this._remember({ hole: me.hole, board: v.board.slice(), pot: v.pot, toCall: 0, opp, eq, best, why, verdict }); }
-        else if (eq > 0.8 && aggressive) verdict = 'good';
+        clarity = Math.min(1, (eq - 0.8) / 0.15);
+        if (eq > 0.8 && type === 'check') { verdict = 'bad'; best = 'raise'; Lk.value[1]++; why = `With about ${pct(eq)} to win on the river, bet: worse hands will call.`; this._remember({ hole: me.hole, board: v.board.slice(), pot: v.pot, toCall: 0, opp, eq, best, why, verdict }); }
+        else if (eq > 0.8 && aggressive) { verdict = 'good'; why = `Value bet with a strong hand (${pct(eq)}).`; }
       }
     }
     if (verdict) {
       this.s.decisions[verdict]++;
-      const d = this.rate(skill, diff, verdict === 'good', TABLE_WEIGHT);
-      this.emit({ type: 'decision', verdict, why: why || `Good ${type === 'allin' ? 'all-in' : type}`, delta: d });
+      clarity = Math.max(0, Math.min(1, clarity));
+      // close spots are harder (higher difficulty) but the judge is less sure about them (lower weight);
+      // obvious spots are easy, so blunders there cost the most
+      const diff = Math.round(1350 - 500 * clarity), weight = TABLE_WEIGHT * (0.5 + 0.5 * clarity);
+      const d = this.rate(skill, diff, verdict === 'good', weight);
+      const st = this.s; st.run = verdict === 'good' ? (st.run || 0) + 1 : 0;
+      if (verdict === 'good' && [5, 10, 20, 35, 50].includes(st.run)) { this.addAxp(st.run >= 20 ? 10 : 5); this.emit({ type: 'hot', run: st.run }); }
+      const label = decisionLabel(verdict, clarity);
+      this.emit({ type: 'decision', verdict, label, clarity, why: why || `Good ${type === 'allin' ? 'all-in' : type}`, delta: d, run: st.run });
     }
     this.save();
   }
@@ -949,4 +992,4 @@ function sceneView(q, youName = 'You') {
   };
 }
 const pick2 = (rand, a) => a[Math.floor(rand() * a.length)];
-module.exports = { MAX_LEVEL, signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };
+module.exports = { division, decisionLabel, MAX_LEVEL, signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };

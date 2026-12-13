@@ -619,6 +619,29 @@ test('big playlist: 16 songs, each with a hook, answer and valid parts; new song
   }
 });
 
+test('skill rating: divisions, graded labels, raised pots judged, blunders cost more than close calls', () => {
+  const assert = require('assert');
+  const A = require('../src/academy');
+  assert.strictEqual(A.division(1340).name, 'Grinder II');
+  assert.strictEqual(A.division(1499).nextName, 'Shark III');
+  assert.strictEqual(A.decisionLabel('bad', 0.9), 'Blunder');
+  assert.strictEqual(A.decisionLabel('bad', 0.1), 'Inaccuracy');
+  const C = (r, s) => ({ r, s });
+  const grade = (hole, o, type) => {
+    const a = new A.Academy({ bankroll: 0, save() {} }, { file: null }); Object.assign(a.s, { rating: 1200, rd: 80, levelSet: true });
+    let ev = null; a.listeners.push(e => { if (e.type === 'decision') ev = e; });
+    const seats = [{ inHand: true, hole, chips: 1000 }, { inHand: true, chips: 1000 }, { inHand: true, chips: 1000 }];
+    a.noteDecision(Object.assign({ seats, you: 0, dealer: 1, board: [], bb: 10, handNo: 1, legal: { toCall: o.toCall, chips: 1000 } }, o), { type });
+    return ev;
+  };
+  const foldAA = grade([C(14, 0), C(14, 1)], { pot: 45, toCall: 30, currentBet: 30 }, 'fold');
+  assert.ok(foldAA && foldAA.label === 'Blunder' && foldAA.delta < 0, 'folding aces to a raise is a blunder');
+  const threeBet = grade([C(14, 2), C(13, 2)], { pot: 45, toCall: 30, currentBet: 30 }, 'raise');
+  assert.ok(threeBet && threeBet.verdict === 'good' && threeBet.delta > 0);
+  const badCall = grade([C(7, 0), C(2, 1)], { board: [C(14, 3), C(9, 2), C(4, 1)], pot: 200, toCall: 100, currentBet: 100 }, 'call');
+  assert.ok(badCall && badCall.verdict === 'bad' && Math.abs(badCall.delta) > Math.abs(threeBet.delta));
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');
