@@ -51,6 +51,12 @@ const FELTS = {
   aurora:   { label: '★ Aurora', center: [24, 120, 120], edge: [36, 18, 80], text: [190, 255, 230], rail: [[150, 90, 220], [50, 20, 90]] },
   noir:     { label: '★ Velvet Noir', center: [70, 12, 22], edge: [14, 4, 6], text: [255, 200, 120], rail: [[20, 20, 22], [4, 4, 5]] },
   royale:   { label: '★ Casino Royale', center: [16, 84, 60], edge: [4, 30, 22], text: [255, 225, 140], rail: [[240, 200, 100], [130, 90, 30]] },
+  mint:     { label: 'Mint Julep', center: [60, 160, 130], edge: [18, 70, 60], text: [210, 255, 235], rail: [[240, 236, 220], [150, 140, 120]] },
+  plum:     { label: 'Plum Velvet', center: [96, 30, 84], edge: [36, 8, 34], text: [240, 190, 230], rail: [[60, 40, 30], [20, 12, 8]] },
+  copper:   { label: 'Copper', center: [150, 84, 44], edge: [64, 30, 14], text: [255, 214, 170], rail: [[40, 30, 26], [12, 9, 8]] },
+  slate:    { label: 'Slate Blue', center: [60, 80, 110], edge: [20, 28, 44], text: [190, 210, 240], rail: [[180, 150, 100], [90, 70, 40]] },
+  emeraldvip: { label: '★ Emerald VIP', center: [10, 110, 70], edge: [2, 36, 24], text: [255, 230, 150], rail: [[30, 30, 32], [8, 8, 9]] },
+  ocean2:   { label: '★ Deep Sea', center: [10, 70, 120], edge: [2, 14, 40], text: [170, 230, 255], rail: [[220, 200, 150], [120, 100, 60]] },
   // venue-only felts for the hidden casinos (not sold or unlockable)
   dune:     { label: 'Dune', venue: true, center: [190, 112, 52], edge: [96, 48, 18], text: [255, 222, 170], rail: [[110, 70, 36], [50, 28, 12]] },
   sakura:   { label: 'Sakura', venue: true, center: [190, 104, 146], edge: [86, 36, 68], text: [255, 222, 236], rail: [[40, 30, 44], [12, 8, 14]] },
@@ -62,7 +68,7 @@ const FELTS = {
   lagoon:   { label: 'Lagoon', venue: true, center: [30, 160, 160], edge: [8, 70, 90], text: [200, 250, 240], rail: [[230, 210, 160], [150, 120, 70]] },
   regal:    { label: 'Royal Gala', venue: true, center: [90, 24, 90], edge: [34, 6, 40], text: [240, 200, 240], rail: [[230, 200, 120], [130, 96, 30]] },
   lunar:    { label: 'Lunar', venue: true, center: [80, 84, 96], edge: [20, 22, 30], text: [220, 225, 240], rail: [[180, 190, 210], [70, 76, 96]] },
-  diamond:  { label: 'Diamond', venue: true, center: [200, 220, 235], edge: [90, 110, 140], text: [40, 50, 70], rail: [[250, 250, 255], [150, 160, 180]] },
+  brilliant: { label: 'Brilliant', venue: true, center: [200, 220, 235], edge: [90, 110, 140], text: [40, 50, 70], rail: [[250, 250, 255], [150, 160, 180]] },
   crown:    { label: 'Galaxy Crown', venue: true, center: [40, 14, 70], edge: [4, 2, 14], text: [255, 220, 140], rail: [[255, 210, 90], [150, 90, 10]] },
   nebula:   { label: 'Nebula', center: [70, 30, 120], edge: [10, 14, 50], text: [220, 190, 255], rail: [[90, 200, 230], [30, 60, 110]] },
 };
@@ -86,28 +92,39 @@ const BACKS = {
   holo:      { label: '★ Holographic', a: [120, 240, 255], b: [255, 120, 230], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient' },
   midnightstar: { label: '★ Midnight Star', a: [20, 24, 60], b: [4, 6, 20], line: [240, 200, 100], emblem: [255, 230, 140], pattern: 'lattice' },
   emberdeck: { label: '★ Ember', a: [60, 10, 6], b: [20, 4, 2], line: [255, 120, 40], emblem: [255, 200, 90], pattern: 'checker' },
+  // newer patterns
+  tide:      { label: 'Tide', a: [16, 90, 140], b: [6, 34, 70], line: [170, 230, 255], emblem: [240, 250, 255], pattern: 'waves', mark: '≈' },
+  starlight: { label: 'Starlight', a: [24, 20, 70], b: [6, 6, 24], line: [255, 236, 170], emblem: [255, 240, 190], pattern: 'stars', mark: '✦' },
+  koi:       { label: 'Koi Scales', a: [220, 90, 40], b: [120, 30, 20], line: [255, 220, 170], emblem: [255, 245, 220], pattern: 'scales', mark: '●' },
+  sunburst:  { label: 'Sunburst', a: [210, 120, 30], b: [120, 50, 10], line: [255, 230, 150], emblem: [255, 250, 220], pattern: 'rays', mark: '☀' },
+  circuit:   { label: 'Circuit', a: [10, 40, 30], b: [4, 16, 12], line: [80, 255, 160], emblem: [160, 255, 200], pattern: 'circuit', mark: '◉' },
+  baroque:   { label: 'Baroque', a: [70, 14, 30], b: [30, 4, 12], line: [230, 190, 100], emblem: [255, 220, 130], pattern: 'damask', mark: '❦' },
+  mint:      { label: 'Mint Waves', a: [110, 210, 180], b: [40, 120, 110], line: [240, 255, 250], emblem: [255, 255, 255], pattern: 'waves' },
+  cobalt:    { label: 'Cobalt Rays', a: [30, 60, 200], b: [10, 20, 90], line: [170, 200, 255], emblem: [255, 255, 255], pattern: 'rays', mark: '♠' },
+  billionaire: { label: '★ Billionaire', a: [20, 20, 22], b: [4, 4, 6], line: [255, 215, 110], emblem: [255, 230, 150], pattern: 'damask', mark: '$' },
+  shark:     { label: '★ Shark Skin', a: [40, 70, 100], b: [14, 26, 40], line: [180, 220, 255], emblem: [230, 245, 255], pattern: 'scales', mark: '▲' },
   // venue-only backs, each with the casino's own emblem (not sold or unlockable)
   v_basement:  { label: 'Basement', venue: true, a: [70, 60, 50], b: [34, 28, 22], line: [150, 120, 90], emblem: [220, 180, 120], pattern: 'checker', mark: '♣' },
-  v_riverside: { label: 'Riverside', venue: true, a: [30, 90, 150], b: [10, 36, 70], line: [170, 210, 240], emblem: [230, 245, 255], pattern: 'lattice', mark: '≈' },
-  v_goldcoast: { label: 'Gold Coast', venue: true, a: [200, 160, 70], b: [120, 80, 24], line: [255, 236, 170], emblem: [255, 250, 220], pattern: 'diamond', mark: '☀' },
-  v_monte:     { label: 'Monte Carlo', venue: true, a: [24, 24, 30], b: [8, 8, 12], line: [200, 160, 70], emblem: [255, 210, 100], pattern: 'lattice', mark: '♛' },
-  v_yacht:     { label: 'Yacht', venue: true, a: [250, 250, 245], b: [30, 60, 130], line: [30, 60, 130], emblem: [30, 60, 130], pattern: 'gradient', mark: '⚓' },
-  v_neon:      { label: 'Neon Alley', venue: true, a: [255, 40, 160], b: [40, 220, 255], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '☾' },
+  v_riverside: { label: 'Riverside', venue: true, a: [30, 90, 150], b: [10, 36, 70], line: [170, 210, 240], emblem: [230, 245, 255], pattern: 'waves', mark: '≈' },
+  v_goldcoast: { label: 'Gold Coast', venue: true, a: [200, 160, 70], b: [120, 80, 24], line: [255, 236, 170], emblem: [255, 250, 220], pattern: 'rays', mark: '☀' },
+  v_monte:     { label: 'Monte Carlo', venue: true, a: [24, 24, 30], b: [8, 8, 12], line: [200, 160, 70], emblem: [255, 210, 100], pattern: 'damask', mark: '♛' },
+  v_yacht:     { label: 'Yacht', venue: true, a: [250, 250, 245], b: [30, 60, 130], line: [30, 60, 130], emblem: [30, 60, 130], pattern: 'waves', mark: '⚓' },
+  v_neon:      { label: 'Neon Alley', venue: true, a: [255, 40, 160], b: [40, 220, 255], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'circuit', mark: '☾' },
   v_riverboat: { label: 'Riverboat', venue: true, a: [110, 30, 30], b: [50, 12, 10], line: [220, 180, 110], emblem: [240, 210, 150], pattern: 'diamond', mark: '♦' },
-  v_oasis:     { label: 'Oasis', venue: true, a: [230, 170, 90], b: [40, 130, 110], line: [255, 240, 200], emblem: [255, 250, 230], pattern: 'gradient', mark: '✺' },
-  v_tokyo:     { label: 'Tokyo', venue: true, a: [250, 240, 240], b: [200, 30, 50], line: [200, 30, 50], emblem: [200, 30, 50], pattern: 'checker', mark: '●' },
+  v_oasis:     { label: 'Oasis', venue: true, a: [230, 170, 90], b: [40, 130, 110], line: [255, 240, 200], emblem: [255, 250, 230], pattern: 'rays', mark: '✺' },
+  v_tokyo:     { label: 'Tokyo', venue: true, a: [250, 240, 240], b: [200, 30, 50], line: [200, 30, 50], emblem: [200, 30, 50], pattern: 'scales', mark: '●' },
   v_alpine:    { label: 'Alpine', venue: true, a: [200, 40, 40], b: [240, 240, 240], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'checker', mark: '▲' },
-  v_palace:    { label: 'Jade Palace', venue: true, a: [30, 130, 90], b: [8, 50, 34], line: [230, 200, 110], emblem: [255, 220, 120], pattern: 'lattice', mark: '❖' },
+  v_palace:    { label: 'Jade Palace', venue: true, a: [30, 130, 90], b: [8, 50, 34], line: [230, 200, 110], emblem: [255, 220, 120], pattern: 'damask', mark: '❖' },
   v_highlimit: { label: 'High Limit', venue: true, a: [20, 20, 24], b: [60, 10, 20], line: [200, 30, 50], emblem: [255, 80, 100], pattern: 'diamond', mark: '♠' },
-  v_vault:     { label: 'The Vault', venue: true, a: [150, 155, 165], b: [70, 74, 84], line: [230, 200, 110], emblem: [255, 215, 100], pattern: 'lattice', mark: '◉' },
-  v_orbital:   { label: 'Orbital', venue: true, a: [10, 10, 30], b: [80, 40, 160], line: [180, 220, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '✦' },
+  v_vault:     { label: 'The Vault', venue: true, a: [150, 155, 165], b: [70, 74, 84], line: [230, 200, 110], emblem: [255, 215, 100], pattern: 'circuit', mark: '◉' },
+  v_orbital:   { label: 'Orbital', venue: true, a: [10, 10, 30], b: [80, 40, 160], line: [180, 220, 255], emblem: [255, 255, 255], pattern: 'stars', mark: '✦' },
   v_legends:   { label: 'Legends', venue: true, a: [40, 6, 4], b: [200, 90, 20], line: [255, 210, 90], emblem: [255, 230, 140], pattern: 'diamond', mark: '★' },
-  v_dubai:     { label: 'Sky Lounge', venue: true, a: [20, 60, 80], b: [200, 170, 100], line: [255, 240, 200], emblem: [255, 240, 200], pattern: 'gradient', mark: '▲' },
-  v_island:    { label: 'Private Island', venue: true, a: [40, 200, 200], b: [250, 220, 150], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '☼' },
-  v_gala:      { label: 'Royal Gala', venue: true, a: [100, 20, 100], b: [40, 6, 44], line: [240, 200, 110], emblem: [255, 220, 130], pattern: 'lattice', mark: '♛' },
-  v_lunar:     { label: 'Lunar Grand', venue: true, a: [190, 195, 210], b: [40, 44, 60], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '☾' },
+  v_dubai:     { label: 'Sky Lounge', venue: true, a: [20, 60, 80], b: [200, 170, 100], line: [255, 240, 200], emblem: [255, 240, 200], pattern: 'rays', mark: '▲' },
+  v_island:    { label: 'Private Island', venue: true, a: [40, 200, 200], b: [250, 220, 150], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'waves', mark: '☼' },
+  v_gala:      { label: 'Royal Gala', venue: true, a: [100, 20, 100], b: [40, 6, 44], line: [240, 200, 110], emblem: [255, 220, 130], pattern: 'damask', mark: '♛' },
+  v_lunar:     { label: 'Lunar Grand', venue: true, a: [190, 195, 210], b: [40, 44, 60], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'stars', mark: '☾' },
   v_billion:   { label: 'Billion Club', venue: true, a: [240, 245, 255], b: [150, 170, 200], line: [60, 80, 120], emblem: [40, 60, 100], pattern: 'diamond', mark: '◆' },
-  v_crown:     { label: 'Galaxy Crown', venue: true, a: [60, 10, 110], b: [250, 200, 80], line: [255, 240, 180], emblem: [255, 250, 220], pattern: 'gradient', mark: '♔' },
+  v_crown:     { label: 'Galaxy Crown', venue: true, a: [60, 10, 110], b: [250, 200, 80], line: [255, 240, 180], emblem: [255, 250, 220], pattern: 'stars', mark: '♔' },
   royalgold: { label: 'Royal Flush', a: [90, 20, 130], b: [40, 6, 60], line: [255, 210, 90], emblem: [255, 225, 120], pattern: 'diamond' },
 };
 
@@ -147,7 +164,7 @@ const VENUES = {
   island:     { felt: 'lagoon', back: 'v_island', deck: 'four' },
   gala:       { felt: 'regal', back: 'v_gala', deck: 'four' },
   lunar:      { felt: 'lunar', back: 'v_lunar', deck: 'four' },
-  billion:    { felt: 'diamond', back: 'v_billion', deck: 'four' },
+  billion:    { felt: 'brilliant', back: 'v_billion', deck: 'four' },
   crown:      { felt: 'crown', back: 'v_crown', deck: 'four' },
   'sng-0':    { felt: 'forest', back: 'emerald', deck: 'two' },
   'sng-1':    { felt: 'violet', back: 'sunset', deck: 'two' },
@@ -178,6 +195,7 @@ const VENUES = {
 // Cash-game casinos always show their own felt and cards: walking into a new casino should look different.
 const HOUSE = new Set(['basement', 'riverside', 'goldcoast', 'montecarlo', 'yacht', 'neonalley', 'oasis', 'riverboat', 'tokyo', 'alpine', 'palace', 'highlimit', 'thevault', 'orbital', 'legends', 'dubai', 'island', 'gala', 'lunar', 'billion', 'crown']);
 function useVenue(id, cfg = {}) {
+  T.venueId = id; T.venueTitle = null;
   const look = Object.assign({}, cfg, VENUES[id] || VENUES.menu);
   if (HOUSE.has(id)) return applyTheme(look);
   if (cfg.myFelt && FELTS[cfg.myFelt]) look.felt = cfg.myFelt;

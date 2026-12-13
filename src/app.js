@@ -828,7 +828,7 @@ class Help {
 class GameScreen {
   constructor(conn, mode) {
     this.conn = conn; this.mode = mode; this.online = mode.kind === 'online';
-    T.useVenue(mode.venue || 'quick', cfg);
+    T.useVenue(mode.venue || 'quick', cfg); T.venueTitle = mode.tableName || null;
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
     this.ui = { coach: !!cfg.pokerCoach, clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
     this.pause = null; this.showLog = false; this.live = true;

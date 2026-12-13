@@ -181,6 +181,11 @@ const UNLOCKS = [
   { kind: 'back', key: 'neon', level: 24 }, { kind: 'back', key: 'inferno', ach: 'h_crash' }, { kind: 'back', key: 'jade', ach: 'sng_5' },
   { kind: 'felt', key: 'diamond', supporter: true }, { kind: 'felt', key: 'aurora', supporter: true }, { kind: 'felt', key: 'noir', supporter: true }, { kind: 'felt', key: 'royale', supporter: true },
   { kind: 'back', key: 'vip', supporter: true }, { kind: 'back', key: 'holo', supporter: true }, { kind: 'back', key: 'midnightstar', supporter: true }, { kind: 'back', key: 'emberdeck', supporter: true },
+  { kind: 'back', key: 'tide', level: 28 }, { kind: 'back', key: 'koi', level: 32 }, { kind: 'back', key: 'sunburst', level: 36 }, { kind: 'back', key: 'mint', level: 40 },
+  { kind: 'back', key: 'cobalt', level: 45 }, { kind: 'back', key: 'circuit', ach: 'bank_1m' }, { kind: 'back', key: 'starlight', ach: 'tour_lunar' }, { kind: 'back', key: 'baroque', ach: 'tour_gala' },
+  { kind: 'back', key: 'billionaire', ach: 'bank_1b' }, { kind: 'back', key: 'shark', ach: 'acad_shark' },
+  { kind: 'felt', key: 'mint', level: 30 }, { kind: 'felt', key: 'plum', level: 34 }, { kind: 'felt', key: 'copper', level: 38 }, { kind: 'felt', key: 'slate', level: 42 },
+  { kind: 'felt', key: 'emeraldvip', ach: 'bank_10b' }, { kind: 'felt', key: 'ocean2', ach: 'tour_island' },
   { kind: 'back', key: 'platinum', ach: 'hands_1000' }, { kind: 'back', key: 'galaxy', ach: 'ach_25' }, { kind: 'back', key: 'royalgold', ach: 'royal' },
 ];
 const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000, 3000, 50000];
