@@ -449,6 +449,26 @@ test('crash: skip-to-crash after cashing out, autoplay keeps chips conserved', (
   assert(Math.abs(r.diff) < 1e-6, 'chips conserved ' + r.diff);
 });
 
+test("gifts need the owner's signature and are locked to one player", () => {
+  const assert = require('assert'), crypto = require('crypto'), fs = require('fs');
+  const { giftValid, giftMessage } = require('../src/profile');
+  // unsigned and forged gifts are refused
+  assert.ok(!giftValid({ id: 'a', amount: 50000, to: 'me' }, 'me'), 'unsigned');
+  const fake = crypto.generateKeyPairSync('ed25519').privateKey;
+  const g = { id: 'b', amount: 50000, to: 'me' };
+  g.sig = crypto.sign(null, Buffer.from(giftMessage(g)), fake).toString('base64');
+  assert.ok(!giftValid(g, 'me'), "signed with someone else's key");
+  const keyFile = require('path').join(require('os').homedir(), '.mini-poker-gift-key');
+  if (fs.existsSync(keyFile)) { // only on the owner's computer
+    const key = crypto.createPrivateKey(fs.readFileSync(keyFile));
+    const ok = { id: 'c', amount: 1000, to: 'me' };
+    ok.sig = crypto.sign(null, Buffer.from(giftMessage(ok)), key).toString('base64');
+    assert.ok(giftValid(ok, 'me'), 'real gift');
+    assert.ok(!giftValid(ok, 'friend'), "copied into a friend's file");
+    assert.ok(!giftValid(Object.assign({}, ok, { amount: 999999 }), 'me'), 'amount edited');
+  }
+});
+
 test('hidden casino house rules keep chips conserved', () => {
   const { Engine } = require('../src/game/engine');
   const { TRAITS, applyTrait } = require('../src/game/traits');

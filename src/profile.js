@@ -2,6 +2,18 @@
 // Persistent career: bankroll, XP/levels, stats, achievements.
 const { readJSON, writeJSON, PROFILE, DIR } = require('./config');
 const GIFTS = require('path').join(DIR, 'gifts.json');
+// Public half of the gift-signing key. It can only CHECK signatures; the private half that makes them
+// never leaves the owner's computer (~/.mini-poker-gift-key) and is not in the code or the npm package.
+const GIFT_PUBLIC_KEY = 'MCowBQYDK2VwAyEAVC1hz6/vIquC9UkTCTrFCMLgR4/ktv+6unrs0XL136s=';
+const giftMessage = g => `mini-poker-gift|${g.id}|${g.amount}|${g.to}`;
+function giftValid(g, owner) {
+  if (!g.sig || !g.to || !owner || g.to !== owner) return false;
+  try {
+    const c = require('crypto');
+    const key = c.createPublicKey({ key: Buffer.from(GIFT_PUBLIC_KEY, 'base64'), format: 'der', type: 'spki' });
+    return c.verify(null, Buffer.from(giftMessage(g)), key, Buffer.from(g.sig, 'base64'));
+  } catch (e) { return false; }
+}
 
 const START_BANKROLL = 10000;
 
@@ -222,12 +234,17 @@ class Profile {
     this.checkBankroll(); this.save();
     return prize;
   }
-  // Chips granted from outside the game (gifts.json): applied once each, by id.
-  claimGifts(list = readJSON(GIFTS)) {
+  // Chips granted from outside the game, applied once each, by id.
+  // Gifts in gifts.json must be signed with the owner's private key (kept only on the owner's computer)
+  // and addressed to this install, so nobody can write themselves free chips. Gifts fetched from the
+  // official server are trusted (only the admin can create those).
+  claimGifts(list = readJSON(GIFTS), { trusted = false } = {}) {
     if (!Array.isArray(list)) return 0;
     let total = 0;
     for (const g of list) {
       if (!g || !g.id || this.gifts.includes(g.id) || !(g.amount > 0)) continue;
+      // SSH players' gifts.json is written by the server and they can't edit it, so it's trusted
+      if (!trusted && !process.env.HOLDEM_REMOTE && !giftValid(g, this.giftOwner)) continue;
       this.gifts.push(g.id);
       this.bankroll += g.amount; total += g.amount;
       for (const fn of this.listeners) fn({ type: 'gift', amount: g.amount, note: g.note || 'From the house' });
@@ -412,4 +429,4 @@ class Profile {
   }
 }
 
-module.exports = { CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES };

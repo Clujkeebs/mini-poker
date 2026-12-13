@@ -640,6 +640,8 @@ function fetchSponsor() {
   if (typeof fetch !== 'function') return;
   fetch(httpBase() + '/api/sponsor', { signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(d => { if (d && d.sponsor && d.sponsor.name) sponsorInfo = { name: String(d.sponsor.name).replace(/[^\w .,'&!+\-]/g, '').slice(0, 30), tagline: String(d.sponsor.tagline || '').replace(/[^\w .,'&!+\-]/g, '').slice(0, 50) }; }).catch(() => {});
 }
+// only the real game server's gifts are trusted, not a server someone points their game at
+function officialServer() { try { return new URL(httpBase()).hostname === 'mini-poker.up.railway.app'; } catch (e) { return false; } }
 function httpBase() { return config.serverUrl(cfg, cliServer).replace(/^ws/, 'http'); }
 // SSH players are read from disk by the server and are keyed by their account folder.
 function myId() {
@@ -669,7 +671,7 @@ function refreshRank() { fetchBoard().catch(() => {}); }
 function fetchGifts() {
   if (typeof fetch !== 'function' || process.env.HOLDEM_REMOTE) return;
   fetch(httpBase() + '/gifts?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
-    .then(r => r.json()).then(list => { if (Array.isArray(list) && list.length) profile.claimGifts(list); }).catch(() => {});
+    .then(r => r.json()).then(list => { if (Array.isArray(list) && list.length && officialServer()) profile.claimGifts(list, { trusted: true }); }).catch(() => {});
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
@@ -1364,7 +1366,8 @@ function bestTable() {
 // Spin & Go: the prize multiplier is revealed by a spinning wheel before the cards fly.
 // Expected prize is ~2.8x the buy-in across 3 players (like a real site's rake), so
 // grinding Spin & Gos loses slowly on average unless you genuinely out-play the bots.
-const SPIN_TABLE = [[2, 0.78], [3, 0.14], [5, 0.05], [10, 0.025], [25, 0.004], [100, 0.0009], [1000, 0.0001]];
+// prize multipliers and their chances (adds up to 1). 2x used to be 78%: it felt like every spin was $2K
+const SPIN_TABLE = [[2, 0.55], [3, 0.27], [4, 0.12], [5, 0.04], [10, 0.017], [25, 0.0024], [100, 0.0005], [1000, 0.0001]];
 const SPIN_BUYIN = 1000, SPIN_DAILY_MAX = 25;
 function spinsToday() {
   const d = new Date().toDateString();
@@ -2146,6 +2149,7 @@ function run(argv) {
     screen.draw(cv);
   }, 50);
 
+  profile.giftOwner = myId();
   setTimeout(() => { profile.claimGifts(); fetchGifts(); syncSupporter(); }, 1200);
   if (profile.restored) setTimeout(() => toast('Welcome back', `$${fmt(profile.restored)} from your last table was returned to your bankroll`, T.green), 500);
 
