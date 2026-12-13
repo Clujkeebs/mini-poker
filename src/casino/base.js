@@ -89,7 +89,7 @@ class CasinoScreen {
     if (s.casinoRounds >= 500) p.unlock('casino_500');
     if (s.casinoRounds >= 5000) p.unlock('casino_5000');
     trackGame(p, this.game);
-    p.addXp(1 + (net > 0 ? 1 : 0));
+    p.casinoXp(this.game, staked, net);
     p.checkBankroll(); p.save();
     this.session.rounds++;
     this.session.history.push(p.bankroll);

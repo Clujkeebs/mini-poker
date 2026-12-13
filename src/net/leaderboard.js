@@ -5,11 +5,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const CATS = ['bankroll', 'net', 'level', 'biggestPot', 'sngWins', 'casinoBig', 'slotBiggest'];
+const CATS = ['bankroll', 'net', 'level', 'biggestPot', 'sngWins', 'casinoBig', 'slotBiggest', 'rating'];
 // names are shown in everyone's terminal: plain characters only (no escape codes)
 const cleanName = v => String(v || '').replace(/[^\w .'\-]/g, '').trim().slice(0, 14) || 'Player';
 const cleanNote = v => String(v || 'From the house').replace(/[^\w .,'!?$&()+\-]/g, '').trim().slice(0, 60) || 'From the house';
-const PUBLIC = ({ name, bankroll, net, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src }) => ({ name, bankroll, net: net || 0, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src });
+const PUBLIC = ({ name, bankroll, net, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating, streak }) => ({ name, bankroll, net: net || 0, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating: rating || 0, streak: streak || 0 });
 // lifetime winnings across poker, blackjack and every casino game (can be negative)
 const netOf = s => Object.keys(s || {}).reduce((a, k) => a + (/Net$/.test(k) || k === 'netWon' ? Number(s[k]) || 0 : 0), 0);
 const NEW_IDS_PER_IP = 6; // fresh leaderboard entries one address may create per day
@@ -61,7 +61,7 @@ class Leaderboard {
     this.scores[id] = {
       name: cleanName(body.name),
       bankroll, net: signed(body.net), level: Math.min(999, levelFor(xp)), xp, biggestPot: n(body.biggestPot),
-      sngWins: n(body.sngWins), slotBiggest: n(body.slotBiggest), casinoBig: Math.max(n(body.casinoBig), n(body.slotBiggest)), hands: n(body.hands), at: now, src: 'install', id,
+      sngWins: n(body.sngWins), slotBiggest: n(body.slotBiggest), casinoBig: Math.max(n(body.casinoBig), n(body.slotBiggest)), hands: n(body.hands), rating: Math.min(3000, n(body.rating)), streak: Math.min(3650, n(body.streak)), at: now, src: 'install', id,
     };
     this.cache = null;
     if (!this._saveTimer) this._saveTimer = setTimeout(() => { this._saveTimer = null; this.save(); }, 2000);
@@ -101,8 +101,10 @@ class Leaderboard {
         name = cleanName(name);
         const s = p.stats || {};
         const lv = levelFor(p.xp || 0), ach = p.achievements || {};
+        let rating = 0, streak = 0;
+        try { const a = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'academy.json'), 'utf8')); if (a.rated >= 15) rating = Math.round(a.rating) || 0; streak = a.streak || 0; } catch {}
         const unlocks = UNLOCKS.filter(u => !u.supporter && (u.ach ? ach[u.ach] : lv >= u.level)).map(u => u.kind + ':' + u.key);
-        rows.push({ unlocks, id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), src: 'ssh' });
+        rows.push({ unlocks, id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), rating, streak, src: 'ssh' });
       } catch {}
     }
     return rows;

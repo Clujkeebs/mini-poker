@@ -4,7 +4,7 @@
   Promise.all([MPCard.catalog(), api('/api/player/' + el.dataset.pid)]).then(([C, p]) => {
     if (p.error) { el.innerHTML = `<div class="skeleton">${MPCard.esc(p.error)}. <a href="/leaderboard">Back to the leaderboard</a></div>`; return; }
     document.title = p.name + ' · Mini Poker';
-    const R = p.ranks || {}, lab = { richest: 'Richest', net: 'Net won', level: 'Level', pots: 'Biggest pot', tourneys: 'Tourney wins', casino: 'Casino win' };
+    const R = p.ranks || {}, lab = { richest: 'Richest', net: 'Net won', level: 'Level', pots: 'Biggest pot', tourneys: 'Tourney wins', casino: 'Casino win', skill: 'Skill rating' };
     const c = p.card || {};
     el.innerHTML = `<div>${MPCard.render(p, C)}</div>
       <div><span class="kicker">${c.vip ? '★ Supporter · ' : ''}Level ${p.level}${p.src === 'ssh' ? ' · plays over SSH' : ''}</span>

@@ -258,11 +258,14 @@ test('website: real game recordings + every page renders', async () => {
   const srv = await startServer({ port: 0, quiet: true });
   const port = srv.port;
   const get = (u, h = {}) => fetch('http://127.0.0.1:' + port + u, { headers: Object.assign({ accept: 'text/html' }, h) });
-  for (const u of ['/', '/games', '/leaderboard', '/leaderboard/net', '/studio', '/store', '/faq', '/player/abcdefghij']) {
+  for (const u of ['/', '/games', '/academy', '/leaderboard', '/leaderboard/net', '/leaderboard/skill', '/studio', '/store', '/sponsor', '/faq', '/privacy', '/terms', '/player/abcdefghij']) {
     const r = await get(u); const t = await r.text();
     assert(r.status === 200 && t.includes('<nav class="tabs"') && t.includes('</html>'), u);
   }
   assert.strictEqual((await get('/nope')).status, 404);
+  assert((await (await get('/')).text()).includes('id="cookiebar"'), 'cookie notice on every page');
+  assert('sponsor' in (await (await get('/api/sponsor')).json()), 'sponsor endpoint');
+  assert('rating' in (await (await get('/leaderboard', { accept: '*/*' })).json()), 'skill rating board');
   assert(/mini-poker server OK/.test(await (await get('/', { accept: '*/*' })).text()), 'curl still gets the plain-text install message');
   assert(Array.isArray((await (await get('/leaderboard', { accept: '*/*' })).json()).bankroll), 'the game still gets JSON');
   const me = await (await get('/api/me')).json();
@@ -270,6 +273,74 @@ test('website: real game recordings + every page renders', async () => {
   const r = await fetch('http://127.0.0.1:' + port + '/api/me/card', { method: 'POST', body: 'card=1', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   assert(r.status >= 400, 'form posts are refused');
   srv.close();
+});
+
+test('academy: every drill is a valid question, ratings move like Elo, streaks and freezes', () => {
+  const A = require('../src/academy');
+  for (const g of Object.keys(A.GEN)) for (let i = 0; i < 25; i++) {
+    const q = A.GEN[g](A.rng(i * 13 + 7), i % 2 ? 900 : 1500);
+    assert(q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length && new Set(q.choices).size === q.choices.length, g + ' question is well formed');
+    assert(q.explain && q.prompt.length && A.SKILLS[q.skill], g + ' has skill + explanation');
+  }
+  // rebuilt from its seed, a question is identical (mistake review relies on this)
+  assert.deepStrictEqual(A.GEN.outs(A.rng(42)), A.GEN.outs(A.rng(42)));
+  const p = { bankroll: 0, xp: 0, addXp(n) { this.xp += n; }, save() {}, unlock() {} };
+  const ac = new A.Academy(p, { file: null });
+  const r0 = ac.rating;
+  ac.answer({ skill: 'odds', diff: 1600 }, true);
+  const up = ac.rating - r0;
+  ac.answer({ skill: 'odds', diff: 400 }, false);
+  assert(up > 25, 'beating a hard question gains a lot');
+  assert(ac.rating < r0 + up - 25, 'missing an easy one costs a lot');
+  // every lesson builds a session
+  for (const l of A.LESSONS) assert(ac.lessonQuestions(l).length >= 2, l.id);
+  assert.strictEqual(ac.workout(8).length, 8);
+  // streaks: goal hit on consecutive days, a freeze covers one missed day
+  const day = n => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA');
+  Object.assign(ac.s, { streak: 6, lastHit: day(1), freezes: 0 }); ac.s.day = { date: day(0), axp: 0, hit: false, q: 0, ok: 0 };
+  ac.addAxp(ac.s.goal);
+  assert.strictEqual(ac.s.streak, 7); assert.strictEqual(ac.s.freezes, 1, 'a 7-day streak earns a freeze');
+  Object.assign(ac.s, { lastHit: day(2) }); ac.s.day = { date: day(0), axp: 0, hit: false, q: 0, ok: 0 };
+  ac.addAxp(ac.s.goal);
+  assert.strictEqual(ac.s.streak, 8, 'freeze saved the streak'); assert.strictEqual(ac.s.freezes, 0);
+  Object.assign(ac.s, { lastHit: day(3) }); ac.s.day = { date: day(0), axp: 0, hit: false, q: 0, ok: 0 };
+  ac.addAxp(ac.s.goal);
+  assert.strictEqual(ac.s.streak, 1, 'two missed days without freezes reset it');
+  assert(p.bankroll > 0 && p.xp > 0, 'goals pay chips and XP');
+});
+
+test('academy coach: grades real decisions, finds leaks, adapts the course', () => {
+  const A = require('../src/academy');
+  const ac = new A.Academy({ bankroll: 0, addXp() {}, save() {}, unlock() {} }, { file: null });
+  const c = (r, s) => ({ r, s }), me = (hole) => ({ hole, inHand: true, folded: false, chips: 1000 }), opp = () => ({ hole: [null, null], inHand: true, folded: false, chips: 1000 });
+  const river = [c(14, 0), c(13, 1), c(9, 2), c(4, 3), c(2, 0)];
+  for (let h = 0; h < 8; h++) ac.noteDecision({ handNo: h, you: 0, dealer: 1, bb: 20, currentBet: 200, pot: 300, board: river, seats: [me([c(7, 1), c(6, 2)]), opp()], legal: { toCall: 200, chips: 1000 } }, { type: 'call' });
+  assert.strictEqual(ac.s.decisions.bad, 8, 'calling a big river bet with 7-high is a mistake');
+  assert(ac.leakList().some(l => l.key === 'call'), 'leak detected');
+  assert(ac.forYou().some(l => l.skill === 'odds'), 'pot-odds lessons moved up');
+  assert(ac.unlocked(A.LESSON.l_odds1), 'and unlocked early');
+  const qs = ac.realQuestions(2);
+  assert(qs.length && qs[0].choices[qs[0].answer] === 'Fold', 'your own hand comes back as a question');
+  // AA folded on the button is flagged; 72o folded under the gun is praised
+  const six = h => [me(h), opp(), opp(), opp(), opp(), opp()];
+  ac.noteDecision({ handNo: 100, you: 0, dealer: 0, bb: 20, currentBet: 20, pot: 30, board: [], seats: six([c(14, 0), c(14, 1)]), legal: { toCall: 20, chips: 1000 } }, { type: 'fold' });
+  assert.strictEqual(ac.s.decisions.bad, 9);
+  const good = ac.s.decisions.good;
+  ac.noteDecision({ handNo: 101, you: 0, dealer: 3, bb: 20, currentBet: 20, pot: 30, board: [], seats: six([c(7, 0), c(2, 1)]), legal: { toCall: 20, chips: 1000 } }, { type: 'fold' });
+  assert.strictEqual(ac.s.decisions.good, good + 1);
+});
+
+test('plinko: spamming drops cannot farm levels', () => {
+  const { Profile } = require('../src/profile');
+  const fake = { stats: {}, bankroll: 100000, xp: 0, addXp(n) { this.xp += n; } };
+  for (let i = 0; i < 5000; i++) Profile.prototype.casinoXp.call(fake, 'plinko', 1000, i % 3 ? -500 : 400);
+  assert(fake.xp <= 120, `plinko XP is capped per day (got ${fake.xp})`);
+  const tiny = { stats: {}, bankroll: 100000, xp: 0, addXp(n) { this.xp += n; } };
+  for (let i = 0; i < 500; i++) Profile.prototype.casinoXp.call(tiny, 'plinko', 10, 0);
+  assert.strictEqual(tiny.xp, 0, 'minimum bets earn no XP');
+  const slow = { stats: {}, bankroll: 100000, xp: 0, addXp(n) { this.xp += n; } };
+  for (let i = 0; i < 100; i++) Profile.prototype.casinoXp.call(slow, 'blackjack', 1000, 0);
+  assert(slow.xp > 40, 'table games still level you');
 });
 
 test('casino games pay back what they claim', () => {

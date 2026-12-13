@@ -1,0 +1,602 @@
+'use strict';
+// Poker Academy: bite-sized lessons, endless drills, daily goals and streaks, and a
+// chess-style skill rating that moves with your quiz answers AND your real decisions
+// at the table. The course adapts: it watches how you play, finds your leaks and
+// puts the lessons that fix them first.
+const path = require('path');
+const { readJSON, writeJSON, DIR } = require('./config');
+const { fullDeck, shuffle, evaluate, equity, handName, preflopName, CATEGORY, RANK_CHARS } = require('./game/cards');
+const { chen } = require('./game/bot');
+
+const FILE = path.join(DIR, 'academy.json');
+const today = () => new Date().toLocaleDateString('en-CA');
+const dayOf = t => new Date(t).toLocaleDateString('en-CA');
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+
+// seeded PRNG so a question can be rebuilt from {gen, seed} (mistake review, hand of the day)
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const pick = (rand, a) => a[Math.floor(rand() * a.length)];
+const pct = x => Math.round(x * 100) + '%';
+const deal = (rand, n, not = []) => shuffle(fullDeck().filter(c => !not.some(k => k.r === c.r && k.s === c.s)), rand).slice(0, n);
+const short = h => { const [a, b] = h[0].r >= h[1].r ? h : [h[1], h[0]]; const R = r => (r === 10 ? 'T' : RANK_CHARS[r]); return R(a.r) + R(b.r) + (a.r === b.r ? '' : a.s === b.s ? 's' : 'o'); };
+
+const SKILLS = {
+  rules: { name: 'Hand rankings', icon: '♠' },
+  preflop: { name: 'Starting hands', icon: '♥' },
+  position: { name: 'Position', icon: '◎' },
+  odds: { name: 'Pot odds', icon: '%' },
+  outs: { name: 'Outs & equity', icon: '◆' },
+  reading: { name: 'Reading the board', icon: '▦' },
+  sizing: { name: 'Bet sizing', icon: '$' },
+  aggression: { name: 'Aggression & bluffs', icon: '↯' },
+  tourney: { name: 'Tournaments', icon: '♛' },
+  mental: { name: 'Mental game', icon: '☯' },
+};
+
+const TITLES = [[0, 'Fish'], [800, 'Rookie'], [1000, 'Regular'], [1200, 'Grinder'], [1400, 'Shark'], [1600, 'Pro'], [1800, 'Master'], [2000, 'Grandmaster'], [2200, 'Legend']];
+const ratingTitle = r => { let t = TITLES[0][1]; for (const [m, n] of TITLES) if (r >= m) t = n; return t; };
+
+// ───────────────────────── question generators ─────────────────────────
+// Each returns { skill, diff, prompt:[lines], cards?, choices:[...], answer, explain }
+const POS6 = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
+const POS_NAME = { UTG: 'Under the gun', HJ: 'Hijack', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind', BB: 'Big blind' };
+const OPEN_T = { UTG: 8, HJ: 7, CO: 6, BTN: 4, SB: 5 };
+const DRAWS = { 4: 'a gutshot straight draw', 6: 'two overcards', 8: 'an open-ended straight draw', 9: 'a flush draw', 12: 'a flush draw + gutshot', 15: 'a flush draw + open-ender' };
+
+function choicesFrom(rand, correct, pool, n = 4) {
+  const out = [correct];
+  for (const p of shuffle(pool.slice(), rand)) { if (out.length >= n) break; if (!out.includes(p)) out.push(p); }
+  const s = shuffle(out, rand);
+  return { choices: s, answer: s.indexOf(correct) };
+}
+
+const GEN = {
+  handName(rand) {
+    const cs = deal(rand, 7), hole = cs.slice(0, 2), board = cs.slice(2);
+    const ev = evaluate(cs);
+    const c = choicesFrom(rand, CATEGORY[ev.cat], CATEGORY.filter((_, i) => Math.abs(i - ev.cat) <= 3));
+    return { skill: 'rules', diff: 650 + ev.cat * 40, prompt: ['What is your best five-card hand?'], cards: { hole, board }, ...c, explain: `You have ${handName(ev)}. Your best five cards can use both, one or none of your hole cards.` };
+  },
+  whichWins(rand) {
+    for (let t = 0; t < 60; t++) {
+      const cs = deal(rand, 9), a = cs.slice(0, 2), b = cs.slice(2, 4), board = cs.slice(4);
+      const ea = evaluate([...a, ...board]), eb = evaluate([...b, ...board]);
+      const same = ea.cat === eb.cat;
+      if (!same && rand() < 0.6) continue; // favour close, instructive spots
+      const ans = ea.score > eb.score ? 'You win' : ea.score < eb.score ? 'Villain wins' : 'Split pot';
+      const choices = ['You win', 'Villain wins', 'Split pot'];
+      return { skill: 'rules', diff: same ? (ea.score === eb.score ? 1250 : 1100) : 800, prompt: ['Showdown! Who takes the pot?'], cards: { hole: a, villain: b, board }, choices, answer: choices.indexOf(ans), explain: `You: ${handName(ea)}. Villain: ${handName(eb)}.${same ? ' Same hand type, so the higher ranks and then the kickers decide.' : ''}${ea.score === eb.score ? ' The best five cards are identical, so the pot is split.' : ''}` };
+    }
+    return GEN.handName(rand);
+  },
+  outs(rand) {
+    for (let t = 0; t < 600; t++) {
+      const cs = deal(rand, 5), hole = cs.slice(0, 2), flop = cs.slice(2);
+      if (evaluate(cs).cat >= 1) continue;
+      let outs = 0;
+      for (const c of fullDeck()) { if (cs.some(k => k.r === c.r && k.s === c.s)) continue; if (evaluate([...cs, c]).cat >= 4) outs++; }
+      if (![4, 8, 9, 12, 15].includes(outs)) continue;
+      const pool = ['4', '6', '8', '9', '12', '15', '2', '10'];
+      const c = choicesFrom(rand, String(outs), pool);
+      return { skill: 'outs', diff: outs >= 12 ? 1350 : outs === 4 ? 1200 : 1050, prompt: ['How many outs do you have to make a straight or better?'], cards: { hole, board: flop }, ...c, explain: `${outs} outs: you have ${DRAWS[outs]}. A flush draw has 9 outs (13 of a suit minus the 4 you see); an open-ender has 8; a gutshot has 4.` };
+    }
+    return GEN.ruleOf4(rand);
+  },
+  ruleOf4(rand) {
+    const outs = pick(rand, [4, 8, 9, 12, 15]), turn = rand() < 0.5;
+    const eq = turn ? outs / 46 : 1 - ((47 - outs) / 47) * ((46 - outs) / 46);
+    const approx = Math.round(eq * 100);
+    const pool = [approx, Math.round(approx / 2), Math.min(95, approx * 2), approx + 12, Math.max(2, approx - 10), outs].map(v => '~' + v + '%');
+    const c = choicesFrom(rand, '~' + approx + '%', [...new Set(pool)]);
+    return { skill: 'outs', diff: turn ? 1150 : 1250, prompt: [`You have ${DRAWS[outs]} (${outs} outs) on the ${turn ? 'turn' : 'flop'}.`, `Roughly how often will you hit by the river${turn ? ' (one card to come)' : ' (two cards to come)'}?`], ...c, explain: `Rule of ${turn ? 2 : 4}: outs × ${turn ? 2 : 4} ≈ ${outs * (turn ? 2 : 4)}%. Exact: ${approx}%.` };
+  },
+  potOdds(rand) {
+    const pot = 50 * (2 + Math.floor(rand() * 18)), frac = pick(rand, [0.33, 0.5, 0.66, 0.75, 1, 1.5, 2]);
+    const bet = Math.max(25, Math.round((pot * frac) / 25) * 25);
+    const need = bet / (pot + 2 * bet);
+    const ans = pct(need);
+    const pool = [pct(bet / pot), pct(bet / (pot + bet)), pct(need + 0.1), pct(Math.max(0.05, need - 0.08)), pct(need * 1.5)];
+    const c = choicesFrom(rand, ans, [...new Set(pool)].filter(x => x !== ans));
+    return { skill: 'odds', diff: frac >= 1.5 || frac === 0.66 ? 1250 : 1050, prompt: [`The pot is $${pot}. Your opponent bets $${bet}.`, 'How much equity do you need to call?'], ...c, explain: `You call $${bet} to win $${pot + bet} (pot + bet), so the final pot is $${pot + 2 * bet}. Needed equity = call ÷ final pot = ${bet}/${pot + 2 * bet} = ${ans}.` };
+  },
+  callOrFold(rand) {
+    for (let t = 0; t < 40; t++) {
+      const outs = pick(rand, [4, 8, 9, 12, 15]), pot = 50 * (2 + Math.floor(rand() * 16)), bet = Math.round((pot * pick(rand, [0.33, 0.5, 0.75, 1, 1.5])) / 25) * 25 || 25;
+      const eq = outs / 46, need = bet / (pot + 2 * bet);
+      if (Math.abs(eq - need) < 0.04) continue;
+      const call = eq > need;
+      return { skill: 'odds', diff: Math.abs(eq - need) < 0.08 ? 1450 : 1250, prompt: [`Turn. Pot $${pot}. Villain bets $${bet} and is all-in.`, `You have ${DRAWS[outs]} (${outs} outs). Call or fold?`], choices: ['Call', 'Fold'], answer: call ? 0 : 1, explain: `Your equity ≈ ${outs}×2 = ${outs * 2}% (exact ${pct(eq)}). You need ${pct(need)} (${bet}/${pot + 2 * bet}). ${call ? 'Equity beats the price: call.' : 'Not enough equity for the price: fold.'} He's all-in, so there are no future bets to win (no implied odds).` };
+    }
+    return GEN.potOdds(rand);
+  },
+  bluffMath(rand) {
+    const pot = 50 * (2 + Math.floor(rand() * 18)), frac = pick(rand, [0.33, 0.5, 0.75, 1, 1.5, 2]);
+    const bet = Math.max(25, Math.round((pot * frac) / 25) * 25), need = bet / (pot + bet), ans = pct(need);
+    const pool = [pct(bet / (pot + 2 * bet)), pct(bet / pot > 1 ? 0.9 : bet / pot), pct(need + 0.12), pct(Math.max(0.05, need - 0.1))];
+    const c = choicesFrom(rand, ans, [...new Set(pool)].filter(x => x !== ans));
+    return { skill: 'sizing', diff: 1350, prompt: [`You bluff $${bet} into a $${pot} pot with nothing.`, 'How often must your opponent fold for the bluff to break even?'], ...c, explain: `You risk $${bet} to win $${pot}: break-even fold rate = risk ÷ (risk + reward) = ${bet}/${pot + bet} = ${ans}. Bigger bluffs need more folds.` };
+  },
+  preflopOpen(rand, target = 1100) {
+    for (let t = 0; t < 80; t++) {
+      const pos = pick(rand, POS6), hole = deal(rand, 2), c = chen(hole), thr = OPEN_T[pos];
+      const gap = Math.abs(c - thr);
+      if (gap < 1) continue;
+      if (target < 1050 && gap < 3) continue; // beginners get the clear-cut ones
+      const raise = c >= thr;
+      return { skill: pos === 'UTG' || pos === 'BTN' ? 'position' : 'preflop', diff: gap >= 4 ? 850 : gap >= 2 ? 1100 : 1350, prompt: [`6-handed. Everyone folds to you on the ${POS_NAME[pos]} (${pos}).`, `You hold ${preflopName(hole)}. Open-raise or fold?`], cards: { hole }, choices: ['Raise', 'Fold'], answer: raise ? 0 : 1, explain: `${short(hole)} is ${raise ? 'strong enough' : 'too weak'} to open from ${pos}. ${pos === 'UTG' ? 'Under the gun five players act after you, so play tight.' : pos === 'BTN' ? 'On the button you act last on every street, so open wide.' : pos === 'SB' ? 'From the small blind you are out of position postflop: stay fairly tight.' : 'The later your seat, the wider you can open.'}` };
+    }
+    return GEN.handName(rand);
+  },
+  lastToAct(rand) {
+    const order = ['SB', 'BB', 'UTG', 'HJ', 'CO', 'BTN'];
+    const left = shuffle(order.slice(), rand).slice(0, 2 + Math.floor(rand() * 2)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const ans = left[left.length - 1];
+    const choices = shuffle(left.slice(), rand);
+    return { skill: 'position', diff: 800, prompt: [`After the flop, these players are left: ${left.join(', ')}.`, 'Who acts LAST on every street?'], choices, answer: choices.indexOf(ans), explain: `After the flop, action starts left of the button (SB, BB, UTG, HJ, CO) and ends with the button. ${ans} is the latest seat left, so they act last and see everyone's move first.` };
+  },
+  equityGuess(rand) {
+    const RANKS = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
+    for (let t = 0; t < 30; t++) {
+      const cs = deal(rand, 4), a = cs.slice(0, 2), b = cs.slice(2);
+      if (chen(a) < 6 || chen(b) < 4) continue;
+      const e = equity([a, b], [], 1500, rand)[0];
+      const buckets = [[0.27, '~20%'], [0.42, '~35%'], [0.58, '~50%'], [0.73, '~65%'], [1.01, '~80%']];
+      const edges = [0.27, 0.42, 0.58, 0.73];
+      if (edges.some(x => Math.abs(e - x) < 0.025)) continue;
+      const ans = buckets.find(([m]) => e < m)[1];
+      void RANKS;
+      return { skill: 'outs', diff: 1300, prompt: [`All-in preflop: your ${short(a)} vs villain's ${short(b)}.`, 'About how often do you win?'], cards: { hole: a, villain: b }, choices: buckets.map(x => x[1]), answer: buckets.findIndex(x => x[1] === ans), explain: `${short(a)} wins about ${pct(e)} here. Pair vs two overcards ≈ 55/45; a pair vs a lower pair ≈ 80/20; a dominated hand (AK vs AQ) ≈ 25%.` };
+    }
+    return GEN.potOdds(rand);
+  },
+  texture(rand) {
+    for (let t = 0; t < 80; t++) {
+      const flop = deal(rand, 3), suits = new Set(flop.map(c => c.s)).size, rs = flop.map(c => c.r).sort((x, y) => y - x);
+      const span = rs[0] - rs[2], paired = new Set(rs).size < 3;
+      const wet = suits <= 2 && span <= 4 && !paired, dry = suits === 3 && (span >= 7 || paired);
+      if (!wet && !dry) continue;
+      return { skill: 'reading', diff: 900, prompt: ['Is this flop WET (lots of draws) or DRY (few draws)?'], cards: { board: flop }, choices: ['Wet', 'Dry'], answer: wet ? 0 : 1, explain: wet ? 'Two of a suit + connected ranks: flush and straight draws everywhere. Bet bigger to charge draws.' : 'Rainbow (three suits) and disconnected/paired: few draws. Small bets work well here.' };
+    }
+    return GEN.lastToAct(rand);
+  },
+  nuts(rand) {
+    for (let t = 0; t < 20; t++) {
+      const board = deal(rand, 5);
+      const deck = fullDeck().filter(c => !board.some(k => k.r === c.r && k.s === c.s));
+      let best = null;
+      for (let i = 0; i < deck.length; i++) for (let j = i + 1; j < deck.length; j++) { const e = evaluate([deck[i], deck[j], ...board]); if (!best || e.score > best.score) best = e; }
+      if (best.cat < 3) continue;
+      const c = choicesFrom(rand, CATEGORY[best.cat], CATEGORY.filter((_, i) => i >= 2));
+      return { skill: 'reading', diff: 1500, prompt: ['River. What is the NUTS (best possible hand) on this board?'], cards: { board }, ...c, explain: `The nuts is ${handName(best)}. Check in order: straight flush possible? Paired board (quads/full house)? Three of a suit (flush)? Connected (straight)?` };
+    }
+    return GEN.texture(rand);
+  },
+  pushFold(rand) {
+    for (let t = 0; t < 80; t++) {
+      const bb = 3 + Math.floor(rand() * 12), pos = pick(rand, POS6), hole = deal(rand, 2), c = chen(hole);
+      const thr = 3 + bb * 0.5 + { UTG: 2, HJ: 1.5, CO: 1, BTN: 0, SB: -0.5 }[pos];
+      if (Math.abs(c - thr) < 1.5) continue;
+      const shove = c >= thr;
+      return { skill: 'tourney', diff: Math.abs(c - thr) > 3 ? 1150 : 1400, prompt: [`Tournament. You have ${bb} big blinds on the ${POS_NAME[pos]}.`, `Folded to you with ${preflopName(hole)}. All-in or fold?`], cards: { hole }, choices: ['All-in', 'Fold'], answer: shove ? 0 : 1, explain: `With ${bb} BB you're in push-or-fold mode: raising small and folding wastes your stack. ${short(hole)} ${shove ? 'is good enough to shove' : 'is too weak to shove'} from ${pos}. The shorter your stack and the later your seat, the wider you shove.` };
+    }
+    return GEN.preflopOpen(rand);
+  },
+};
+const GEN_SKILL = { handName: 'rules', whichWins: 'rules', outs: 'outs', ruleOf4: 'outs', equityGuess: 'outs', potOdds: 'odds', callOrFold: 'odds', bluffMath: 'sizing', preflopOpen: 'preflop', lastToAct: 'position', texture: 'reading', nuts: 'reading', pushFold: 'tourney' };
+
+// ───────────────────────── concept questions ─────────────────────────
+const Q = (skill, diff, q, choices, explain) => ({ skill, diff, prompt: q.split('\n'), choices, answer: 0, explain });
+const STATIC = {
+  rules: [
+    Q('rules', 600, 'Which hand is stronger?', ['A flush', 'A straight', 'Three of a kind'], 'Flush beats straight beats three of a kind.'),
+    Q('rules', 700, 'Which hand is stronger?', ['A full house', 'A flush', 'Two pair'], 'Full house (trips + a pair) beats a flush.'),
+    Q('rules', 800, 'You hold A♠ K♦. The board is Q♣ Q♥ Q♦ Q♠ 2♥.\nWhat do you have?', ['Four Queens, Ace kicker', 'A full house', 'Two pair'], 'Quads on board; your Ace is the fifth card (kicker). Anyone holding a King or lower loses to you.'),
+    Q('rules', 900, 'Is A-2-3-4-5 a straight?', ['Yes, the lowest one (the wheel)', 'No, Aces are always high', 'Only if suited'], 'The Ace can play low in A-2-3-4-5, the "wheel". It cannot wrap around (Q-K-A-2-3 is not a straight).'),
+  ],
+  preflop: [
+    Q('preflop', 800, 'Which starting hand is strongest?', ['A♠ K♠', 'K♥ Q♥', 'J♣ T♣'], 'High cards that are suited and connected are the best non-pair hands.'),
+    Q('preflop', 900, 'How much does being suited add to a hand\'s equity?', ['About 2–3%', 'About 20%', 'It doubles it'], 'Suitedness helps, but only a little. Don\'t play junk just because it\'s suited.'),
+    Q('preflop', 1000, 'Why are hands like K♣ 7♦ dangerous?', ['When you hit, a better king often has you beat', 'They never make pairs', 'They\'re illegal to raise'], 'Weak kickers are "dominated": when you pair your king, KQ/KJ crush you.'),
+    Q('preflop', 1100, 'What is "limping"?', ['Just calling the big blind preflop', 'Folding to a raise', 'Going all-in'], 'Limping is weak: it gives up the initiative. Usually raise or fold when first in.'),
+  ],
+  position: [
+    Q('position', 800, 'Which seat is the best at the table?', ['The button', 'The small blind', 'Under the gun'], 'The button acts last after the flop on every street: the most information.'),
+    Q('position', 1000, 'Why does acting last matter?', ['You see what everyone does before you decide', 'You get more cards', 'You pay fewer blinds'], 'Information wins. Acting last lets you bluff, value-bet and control the pot better.'),
+    Q('position', 1100, 'You should play ___ hands under the gun than on the button.', ['Fewer', 'More', 'The same'], 'Early position = more players behind who might wake up with a big hand.'),
+  ],
+  odds: [
+    Q('odds', 900, 'What are pot odds?', ['The price of a call vs the size of the pot', 'Your chance of having the best hand', 'How big the pot is'], 'Pot odds compare what you must pay to what you can win. Compare them to your equity.'),
+    Q('odds', 1200, 'What are implied odds?', ['Money you expect to win on later streets if you hit', 'The odds shown on the board', 'Your odds against one player'], 'Implied odds make speculative calls (small pairs, suited connectors) profitable when stacks are deep.'),
+    Q('odds', 1100, 'A pot-sized bet gives you what pot odds?', ['2 to 1 (you need 33%)', '1 to 1 (you need 50%)', '3 to 1 (you need 25%)'], 'Pay 1 pot to win 2 pots: you need 1/3 = 33% equity.'),
+  ],
+  outs: [
+    Q('outs', 900, 'What is an "out"?', ['A card that improves you to the likely winner', 'A card that\'s been folded', 'A way to leave the table'], 'Count the unseen cards that turn your hand into the best one.'),
+    Q('outs', 1100, 'Rule of 2 and 4: on the FLOP with two cards to come, multiply outs by…', ['4', '2', '10'], 'Outs × 4 on the flop (two cards to come), × 2 on the turn (one card to come).'),
+    Q('outs', 1300, 'Why should you "discount" some outs?', ['They may also give your opponent a better hand', 'They\'re less likely to come', 'The dealer skips them'], 'If the card that makes your straight also puts four to a flush on board, it\'s not a clean out.'),
+  ],
+  reading: [
+    Q('reading', 1000, 'The board has three hearts. What does that mean?', ['Anyone with one more heart may have a flush… no, they need TWO hearts', 'Anyone with one heart has a flush', 'Nothing'], 'With three of a suit on board, a player needs two of that suit in hand for a flush (on a 4-flush board, one is enough).'),
+    Q('reading', 1100, 'On a paired board (e.g. 8-8-3), which hands become possible?', ['Full houses and quads', 'Only flushes', 'Only straights'], 'Paired boards make full houses and quads possible; flushes and straights drop in value.'),
+    Q('reading', 1300, 'A tight player suddenly raises big on a 4-flush river. Usually that means…', ['A flush or better', 'A bluff', 'Two pair'], 'Tight players rarely bluff big on scary rivers. Believe them and fold medium hands.'),
+  ],
+  sizing: [
+    Q('sizing', 1000, 'Why bet bigger on wet boards?', ['To charge draws a bad price', 'Because it looks strong', 'The rules require it'], 'Make drawing hands pay more than their pot odds allow.'),
+    Q('sizing', 1100, 'A good default preflop open-raise is…', ['2.5–3× the big blind', '10× the big blind', 'Exactly the big blind'], 'Add about 1 BB for each limper ahead of you.'),
+    Q('sizing', 1300, 'Why use the same bet size with your bluffs and your value hands?', ['So opponents can\'t tell them apart', 'To save chips', 'It\'s required by the rules'], 'If your sizes tell a story, observant players will read it.'),
+  ],
+  aggression: [
+    Q('aggression', 1000, 'Why is betting usually better than calling?', ['You can win by them folding OR by having the best hand', 'Betting is cheaper', 'Calling isn\'t allowed after the flop'], 'Betting gives you two ways to win. Calling only wins at showdown.'),
+    Q('aggression', 1150, 'What is a continuation bet (c-bet)?', ['Betting the flop after you raised preflop', 'Calling twice in a row', 'A bet on the river only'], 'The preflop raiser often bets the flop: you represent strength whether you hit or not.'),
+    Q('aggression', 1300, 'Which hand makes the best bluff on a busted river?', ['One that blocks their strong hands and can\'t win at showdown', 'Second pair', 'The nuts'], 'Bluff with hands that can\'t win otherwise. Holding the Ace of their flush suit makes them less likely to have the nut flush.'),
+    Q('aggression', 1400, 'A "semi-bluff" is…', ['Betting a draw that can improve to the best hand', 'Betting half the pot', 'A bluff on the river'], 'Semi-bluffs win when they fold AND when you hit. That\'s why draws are great hands to bet.'),
+  ],
+  tourney: [
+    Q('tourney', 1000, 'Below about 12 big blinds you should mostly…', ['Go all-in or fold', 'Limp and see flops', 'Min-raise every hand'], 'Short stacks lose too much by raising and folding. Shove-or-fold maximizes fold equity.'),
+    Q('tourney', 1200, 'Near the money bubble, big stacks should…', ['Attack the medium stacks who fear busting', 'Play only aces', 'Never raise'], 'Players afraid of busting before the money fold too much. Pressure them.'),
+    Q('tourney', 1400, 'Why are tournament chips not worth the same as cash?', ['Winning chips adds less prize value than losing them costs (ICM)', 'They are made of plastic', 'They are worth more'], 'Busting ends your tournament. Survival has value, so avoid marginal all-ins against covering stacks.'),
+  ],
+  mental: [
+    Q('mental', 700, 'What is "tilt"?', ['Playing worse because you\'re upset', 'A bad table', 'Folding too much'], 'Tilt costs more chips than any bad beat. Take a break after a big loss.'),
+    Q('mental', 900, 'A good cash-game bankroll is about…', ['20–40 buy-ins for your stakes', '1 buy-in', '2 buy-ins'], 'Variance is huge. With 20+ buy-ins a downswing won\'t knock you out of the game.'),
+    Q('mental', 1100, 'You got all-in as an 80% favourite and lost. That was…', ['A good decision with a bad result', 'A mistake', 'Bad luck you should avoid next time'], 'Judge decisions, not results. Make that play every time and you\'ll profit long-term.'),
+    Q('mental', 1200, 'When should you move down in stakes?', ['When your bankroll drops below your buy-in rule', 'Never', 'After every losing hand'], 'Moving down protects your bankroll and confidence. It\'s what pros do.'),
+  ],
+};
+STATIC.rules[3].answer = 0;
+STATIC.reading[0].choices = ['They need two hearts in hand for a flush', 'Anyone with one heart has a flush', 'A flush is impossible'];
+
+// ───────────────────────── the course ─────────────────────────
+const UNITS = [
+  { name: 'The Basics', lessons: [
+    { id: 'l_rank', title: 'Hand rankings', skill: 'rules', gens: ['handName', 'handName', 'whichWins'], teach: [
+      ['Every hand is your best FIVE cards out of seven:', 'your 2 hole cards + the 5 on the board.', '', 'From strongest to weakest:', 'Royal flush › Straight flush › Four of a kind ›', 'Full house › Flush › Straight › Three of a kind ›', 'Two pair › One pair › High card'],
+      ['Ties are broken by the ranks, then by kickers:', 'A♠ K♣ beats A♦ Q♥ on an A-7-4-3-2 board,', 'because the King kicker plays.', '', 'If the five best cards are the same, the pot is split.']] },
+    { id: 'l_show', title: 'Showdowns', skill: 'rules', gens: ['whichWins', 'whichWins', 'handName'], teach: [
+      ['At showdown the best five cards win.', '', 'Watch for:', '• the board playing (everyone has the same 5)', '• kickers deciding pairs and two pair', '• the wheel: A-2-3-4-5 is the lowest straight']] },
+  ] },
+  { name: 'Starting Hands', lessons: [
+    { id: 'l_pre1', title: 'What to play', skill: 'preflop', gens: ['preflopOpen', 'preflopOpen', 'equityGuess'], teach: [
+      ['Most hands you\'re dealt should be FOLDED.', '', 'Play: big pairs, big Aces (AK, AQ, AJ),', 'suited Broadway (KQs, QJs) and, in late seats,', 'small pairs and suited connectors (87s, 65s).', '', 'Avoid weak Aces and Kings offsuit: when you', 'hit, a better kicker has you crushed.']] },
+    { id: 'l_pre2', title: 'Raise, don\'t limp', skill: 'preflop', gens: ['preflopOpen', 'preflopOpen'], teach: [
+      ['When you\'re first in, RAISE (about 2.5–3 BB)', 'or FOLD. Don\'t just call the big blind.', '', 'Raising wins the blinds right away, thins the', 'field and puts you in control of the hand.']] },
+  ] },
+  { name: 'Position', lessons: [
+    { id: 'l_pos1', title: 'Why position wins', skill: 'position', gens: ['lastToAct', 'lastToAct', 'preflopOpen'], teach: [
+      ['Seats, from first to act to last after the flop:', 'SB, BB, UTG, HJ, CO, BTN.', '', 'The button (BTN) acts LAST on the flop, turn', 'and river. It sees everyone\'s move first,', 'so it can play many more hands profitably.']] },
+    { id: 'l_pos2', title: 'Opening by seat', skill: 'position', gens: ['preflopOpen', 'preflopOpen', 'preflopOpen'], teach: [
+      ['Open tight early, wide late:', '', 'UTG  ~15% of hands  (77+, AJ+, KQs)', 'CO   ~27%           (adds suited Aces, connectors)', 'BTN  ~45%           (most suited hands, broadways)', '', 'The fewer players left to act, the fewer big', 'hands you can run into.']] },
+  ] },
+  { name: 'Pot Odds', lessons: [
+    { id: 'l_odds1', title: 'The price of a call', skill: 'odds', gens: ['potOdds', 'potOdds', 'potOdds'], teach: [
+      ['Pot odds tell you how often you must win', 'for a call to break even:', '', '   needed equity = call ÷ (pot after you call)', '', 'Pot $100, bet $50 → call $50 into $200 = 25%.', 'Pot-sized bet → 33%. Half pot → 25%.']] },
+    { id: 'l_odds2', title: 'Call or fold?', skill: 'odds', gens: ['callOrFold', 'callOrFold', 'potOdds'], teach: [
+      ['Compare your equity to the price:', '', '   equity > needed → CALL', '   equity < needed → FOLD', '', 'Implied odds (money you win later when you hit)', 'can justify a slightly worse price, but not', 'when your opponent is already all-in.']] },
+  ] },
+  { name: 'Outs & Equity', lessons: [
+    { id: 'l_outs1', title: 'Counting outs', skill: 'outs', gens: ['outs', 'outs', 'outs'], teach: [
+      ['An OUT is a card that makes your hand.', '', 'Flush draw (4 to a suit) ......... 9 outs', 'Open-ended straight draw ........ 8 outs', 'Gutshot (inside straight) ........ 4 outs', 'Flush draw + open-ender ......... 15 outs']] },
+    { id: 'l_outs2', title: 'The rule of 2 and 4', skill: 'outs', gens: ['ruleOf4', 'ruleOf4', 'equityGuess'], teach: [
+      ['Quick equity from outs:', '', '   Flop (2 cards to come): outs × 4', '   Turn (1 card to come):  outs × 2', '', '9-out flush draw on the flop ≈ 36%, on the turn ≈ 18%.', 'Classic all-ins: pair vs overcards ≈ 55/45,', 'pair vs lower pair ≈ 80/20.']] },
+  ] },
+  { name: 'Reading the Board', lessons: [
+    { id: 'l_read1', title: 'Wet and dry boards', skill: 'reading', gens: ['texture', 'texture', 'texture'], teach: [
+      ['DRY board: K♠ 7♦ 2♣ (rainbow, disconnected).', 'Few draws. Whoever raised preflop usually wins.', '', 'WET board: J♥ T♥ 8♣ (two-tone, connected).', 'Tons of draws. Bet bigger to charge them,', 'and be careful with one pair.']] },
+    { id: 'l_read2', title: 'Finding the nuts', skill: 'reading', gens: ['nuts', 'nuts', 'texture'], teach: [
+      ['The NUTS is the best possible hand right now.', '', 'Scan the board in order:', '1. Three to a suit + connected? Straight flush.', '2. Paired board? Quads / full houses.', '3. Three of a suit? Flush.', '4. Three cards within 5 ranks? Straight.']] },
+  ] },
+  { name: 'Betting', lessons: [
+    { id: 'l_bet1', title: 'Bet sizing', skill: 'sizing', gens: ['bluffMath', 'potOdds', 'bluffMath'], teach: [
+      ['Size with a purpose:', '', '• Small (⅓ pot) on dry boards and for thin value', '• Big (⅔–1 pot) on wet boards to charge draws', '', 'A bluff of B into pot P must work B/(P+B) of', 'the time: a pot-sized bluff needs 50% folds.']] },
+    { id: 'l_bet2', title: 'Value and bluffs', skill: 'aggression', gens: ['texture', 'callOrFold'], teach: [
+      ['Bet for VALUE when worse hands will call.', 'BLUFF when better hands will fold.', '', 'Draws make the best bluffs (semi-bluffs):', 'they win when you fold them out AND when you hit.', '', 'Betting gives you two ways to win; calling only one.']] },
+  ] },
+  { name: 'Tournaments', lessons: [
+    { id: 'l_mtt1', title: 'Push or fold', skill: 'tourney', gens: ['pushFold', 'pushFold', 'pushFold'], teach: [
+      ['Under ~12 big blinds, stop raising small.', 'Go ALL-IN or FOLD.', '', 'Your shove wins the blinds when they fold,', 'and you still have equity when called.', 'Shorter stack + later seat = shove wider.']] },
+    { id: 'l_mtt2', title: 'Stacks and the bubble', skill: 'tourney', gens: ['pushFold', 'pushFold'], teach: [
+      ['Tournament chips aren\'t cash: busting ends', 'your run, so survival has value (ICM).', '', 'Near the money, medium stacks fold a lot.', 'Big stacks should attack them; short stacks', 'must pick spots before the blinds eat them.']] },
+  ] },
+  { name: 'Mental Game', lessons: [
+    { id: 'l_mind1', title: 'Bankroll', skill: 'mental', gens: [], teach: [
+      ['Keep 20–40 buy-ins for the stakes you play.', '', 'Even great players lose 10+ buy-ins in a', 'downswing. A proper bankroll keeps you in', 'the game long enough for skill to win.']] },
+    { id: 'l_mind2', title: 'Tilt and variance', skill: 'mental', gens: [], teach: [
+      ['Judge DECISIONS, not results.', '', 'Getting your money in as an 80% favourite', 'and losing is still a winning play.', '', 'Lost a big pot and feel angry? Take a break.', 'Tilt costs more than any bad beat.']] },
+  ] },
+];
+const LESSONS = UNITS.flatMap((u, ui) => u.lessons.map((l, li) => Object.assign(l, { unit: ui, index: li })));
+const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
+
+// ───────────────────────── state ─────────────────────────
+function fresh() {
+  return { v: 1, rating: 800, peak: 800, rated: 0, skills: {}, lessons: {}, axp: 0, day: { date: today(), axp: 0, hit: false, q: 0, ok: 0 }, goal: 30, streak: 0, best: 0, lastHit: null, freezes: 0, history: [], review: [], real: [], style: { hands: 0, vpip: 0, pfr: 0, aggr: 0, calls: 0, facedBet: 0, foldBet: 0, hand: -1, acted: false }, leaks: { call: [0, 0], fold: [0, 0], loose: [0, 0], tight: [0, 0], value: [0, 0] }, decisions: { good: 0, bad: 0 }, hotd: null, answered: 0, correct: 0 };
+}
+
+class Academy {
+  // opts.file: where to save (tests pass a scratch path, or null to never save)
+  constructor(profile, opts = {}) {
+    this.profile = profile;
+    this.file = 'file' in opts ? opts.file : FILE;
+    this.s = Object.assign(fresh(), (this.file && readJSON(this.file)) || {});
+    this.listeners = [];
+    this.rollDay();
+  }
+  save() { if (this.file) try { writeJSON(this.file, this.s); } catch {} }
+  emit(e) { for (const fn of this.listeners) try { fn(e); } catch {} }
+  rollDay() { const t = today(); if (this.s.day.date !== t) this.s.day = { date: t, axp: 0, hit: false, q: 0, ok: 0 }; }
+  get rating() { return Math.round(this.s.rating); }
+  get title() { return ratingTitle(this.s.rating); }
+  // Streak still alive? (met yesterday, met today, or a freeze would cover the gap)
+  liveStreak() {
+    const s = this.s; if (!s.lastHit) return 0;
+    const gap = daysBetween(s.lastHit, today());
+    return gap <= 1 || gap - 1 <= s.freezes ? s.streak : 0;
+  }
+  skill(id) { return this.s.skills[id] || (this.s.skills[id] = { r: this.s.rating, n: 0, ok: 0 }); }
+
+  // ── rating ──
+  rate(skillId, diff, ok, weight = 1) {
+    const s = this.s, K = (s.rated < 30 ? 40 : s.rated < 150 ? 24 : 16) * weight;
+    const E = 1 / (1 + Math.pow(10, (diff - s.rating) / 400));
+    const d = K * ((ok ? 1 : 0) - E);
+    s.rating = Math.max(100, Math.min(3000, s.rating + d)); s.rated++;
+    if (s.rating > s.peak) s.peak = s.rating;
+    if (skillId) {
+      const k = this.skill(skillId), Es = 1 / (1 + Math.pow(10, (diff - k.r) / 400));
+      k.r = Math.max(100, Math.min(3000, k.r + 32 * weight * ((ok ? 1 : 0) - Es))); k.n++; if (ok) k.ok++;
+    }
+    const t = today(), h = s.history;
+    if (h.length && h[h.length - 1][0] === t) h[h.length - 1][1] = Math.round(s.rating); else h.push([t, Math.round(s.rating)]);
+    if (h.length > 90) h.shift();
+    return d;
+  }
+
+  // ── a quiz answer ──
+  answer(q, ok, meta = {}) {
+    this.rollDay();
+    const s = this.s, d = this.rate(q.skill, q.diff, ok, meta.weight || 1);
+    s.answered++; s.day.q++;
+    if (ok) { s.correct++; s.day.ok++; }
+    const gain = ok ? Math.max(2, Math.round(q.diff / 300)) : 1;
+    this.addAxp(gain);
+    if (!ok && q.gen && q.seed != null && !meta.review) { s.review.push({ gen: q.gen, seed: q.seed }); if (s.review.length > 40) s.review.shift(); }
+    if (ok && meta.review) s.review = s.review.filter(r => !(r.gen === q.gen && r.seed === q.seed));
+    this.save();
+    return { delta: d, axp: gain };
+  }
+  addAxp(n) {
+    const s = this.s; s.axp += n; s.day.axp += n;
+    if (!s.day.hit && s.day.axp >= s.goal) this.hitGoal();
+  }
+  hitGoal() {
+    const s = this.s, t = today();
+    s.day.hit = true;
+    if (s.lastHit !== t) {
+      const gap = s.lastHit ? daysBetween(s.lastHit, t) : 99;
+      if (gap === 1) s.streak++;
+      else if (gap > 1 && gap - 1 <= s.freezes) { s.freezes -= gap - 1; s.streak++; this.emit({ type: 'freeze', used: gap - 1 }); }
+      else s.streak = 1;
+      s.lastHit = t;
+      s.best = Math.max(s.best, s.streak);
+      if (s.streak % 7 === 0 && s.freezes < 2) { s.freezes++; this.emit({ type: 'freezeEarned' }); }
+    }
+    const chips = 1000 + Math.min(30, s.streak) * 250;
+    const p = this.profile; p.bankroll += chips; p.addXp(25); p.save();
+    p.unlock && p.unlock('acad_goal');
+    if (s.streak >= 7) p.unlock && p.unlock('acad_streak7');
+    if (s.streak >= 30) p.unlock && p.unlock('acad_streak30');
+    this.emit({ type: 'goal', streak: s.streak, chips });
+  }
+
+  // ── lessons ──
+  unlocked(l) {
+    if (l.unit === 0 && l.index === 0) return true;
+    if (this.s.lessons[l.id]) return true;
+    if (this.forYou().some(x => x.id === l.id)) return true; // the course jumps ahead to fix a leak
+    const prev = LESSONS[LESSONS.indexOf(l) - 1];
+    return !!(prev && this.s.lessons[prev.id]);
+  }
+  nextLesson() { return LESSONS.find(l => !this.s.lessons[l.id] && this.unlocked(l)) || null; }
+  finishLesson(l, ok, total) {
+    const s = this.s, first = !s.lessons[l.id], acc = total ? ok / total : 1;
+    const stars = acc >= 1 ? 3 : acc >= 0.8 ? 2 : acc >= 0.5 ? 1 : 0;
+    const prev = s.lessons[l.id] || { stars: 0, best: 0, done: 0, plays: 0 };
+    s.lessons[l.id] = { stars: Math.max(prev.stars, stars), best: Math.max(prev.best, acc), done: prev.done || Date.now(), plays: prev.plays + 1 };
+    const p = this.profile;
+    let chips = 0, xp = 0;
+    if (first && stars > 0) { chips = 1500 + l.unit * 750; xp = 30; }
+    else if (stars > prev.stars) { chips = 500 * (stars - prev.stars); xp = 10; }
+    if (chips) { p.bankroll += chips; p.addXp(xp); }
+    this.addAxp(10 + (stars === 3 ? 5 : 0));
+    p.unlock && p.unlock('acad_first');
+    if (LESSONS.every(x => s.lessons[x.id])) p.unlock && p.unlock('acad_grad');
+    p.save(); this.save();
+    return { stars, chips, xp, first };
+  }
+
+  // ── adaptive engine ──
+  // weakness 0..1 per skill from quiz accuracy, skill rating and leaks seen at the table
+  weakness() {
+    const s = this.s, L = s.leaks, rate = ([n, bad]) => (n >= 6 ? bad / n : 0);
+    const play = { odds: Math.max(rate(L.call), rate(L.fold) * 0.8), outs: rate(L.fold) * 0.6, preflop: Math.max(rate(L.loose), rate(L.tight)), position: rate(L.loose) * 0.8, aggression: rate(L.value), sizing: rate(L.value) * 0.5 };
+    const out = {};
+    for (const id of Object.keys(SKILLS)) {
+      const k = s.skills[id];
+      const quiz = k && k.n >= 3 ? Math.max(0, Math.min(1, (s.rating - k.r) / 300 + (1 - k.ok / k.n) * 0.5)) : 0.35;
+      out[id] = Math.min(1, quiz * 0.6 + (play[id] || 0) * 1.4);
+    }
+    return out;
+  }
+  leakList() {
+    const L = this.s.leaks, out = [];
+    const add = (k, skill, text, fix) => { const [n, bad] = L[k]; if (n >= 6 && bad / n >= 0.25) out.push({ key: k, skill, rate: bad / n, n, text, fix }); };
+    add('call', 'odds', 'You call bets without the odds', 'Pot Odds');
+    add('fold', 'odds', 'You fold hands that had the odds to call', 'Outs & Equity');
+    add('loose', 'preflop', 'You play too many weak hands preflop', 'Starting Hands');
+    add('tight', 'preflop', 'You fold strong hands preflop', 'Starting Hands');
+    add('value', 'aggression', 'You check strong hands instead of betting', 'Betting');
+    return out.sort((a, b) => b.rate - a.rate);
+  }
+  forYou() {
+    const leaks = this.leakList(), done = this.s.lessons, out = [];
+    for (const lk of leaks) for (const l of LESSONS) if (l.skill === lk.skill && !done[l.id] && !out.includes(l)) out.push(l);
+    return out.slice(0, 2);
+  }
+  style() {
+    const st = this.s.style;
+    if (st.hands < 20) return { label: 'Analysing…', desc: `Play ${20 - st.hands} more hands so the coach can read your style`, vpip: 0, pfr: 0, af: 0, hands: st.hands };
+    const vpip = st.vpip / st.hands, pfr = st.pfr / st.hands, af = st.calls ? st.aggr / st.calls : st.aggr;
+    let label, desc;
+    if (vpip < 0.14) { label = 'Rock'; desc = 'Very tight: you wait for monsters. Open more hands in late position.'; }
+    else if (vpip > 0.42 && af < 1) { label = 'Calling Station'; desc = 'You play lots of hands and call too much. Fold more, raise more.'; }
+    else if (vpip > 0.42) { label = 'Maniac'; desc = 'Loose and wild. Scary to play against, but tighten your ranges.'; }
+    else if (af < 1 || pfr < vpip * 0.45) { label = vpip < 0.25 ? 'Tight-Passive' : 'Loose-Passive'; desc = 'You call more than you bet. Aggression wins pots: raise or fold.'; }
+    else if (vpip <= 0.28) { label = 'Tight-Aggressive (TAG)'; desc = 'The classic winning style. Keep it up.'; }
+    else { label = 'Loose-Aggressive (LAG)'; desc = 'Wide and aggressive: powerful if your reads are sharp.'; }
+    return { label, desc, vpip, pfr, af, hands: st.hands };
+  }
+
+  // ── building sessions ──
+  makeGen(gen, seed, target) {
+    const q = GEN[gen](rng(seed), target != null ? target : this.s.rating);
+    return Object.assign(q, { gen, seed });
+  }
+  seed() { return (Math.random() * 2 ** 31) >>> 0; }
+  lessonQuestions(l) {
+    const qs = [];
+    for (const g of l.gens) qs.push(this.makeGen(g, this.seed()));
+    const st = shuffle((STATIC[l.skill] || []).slice()).slice(0, l.gens.length ? 2 : 4);
+    qs.push(...st.map(shuffleChoices));
+    while (qs.length < 5 && l.gens.length) qs.push(this.makeGen(pick(Math.random, l.gens), this.seed()));
+    return shuffle(qs);
+  }
+  // adaptive daily workout: weighted by weakness, difficulty near your rating, plus a real hand
+  workout(n = 8) {
+    const w = this.weakness(), skills = Object.keys(SKILLS);
+    const gensBy = {}; for (const [g, sk] of Object.entries(GEN_SKILL)) (gensBy[sk] = gensBy[sk] || []).push(g);
+    const qs = [];
+    const real = this.realQuestions(2);
+    qs.push(...real);
+    const rev = this.s.review.slice(-2).map(r => Object.assign(this.makeGen(r.gen, r.seed), { review: true }));
+    qs.push(...rev);
+    let guard = 0;
+    while (qs.length < n && guard++ < 100) {
+      const tot = skills.reduce((a, k) => a + 0.15 + w[k], 0);
+      let x = Math.random() * tot, sk = skills[0];
+      for (const k of skills) { x -= 0.15 + w[k]; if (x <= 0) { sk = k; break; } }
+      if (gensBy[sk] && Math.random() < 0.75) {
+        let best = null;
+        for (let t = 0; t < 4; t++) { const q = this.makeGen(pick(Math.random, gensBy[sk]), this.seed()); if (!best || Math.abs(q.diff - this.s.rating) < Math.abs(best.diff - this.s.rating)) best = q; }
+        qs.push(best);
+      } else if (STATIC[sk]) qs.push(shuffleChoices(pick(Math.random, STATIC[sk])));
+    }
+    return shuffle(qs.slice(0, n));
+  }
+  practice(skillId, n = 8) {
+    const gens = Object.keys(GEN_SKILL).filter(g => GEN_SKILL[g] === skillId);
+    const qs = [];
+    for (let i = 0; i < n; i++) qs.push(gens.length && (i % 3 !== 2 || !STATIC[skillId]) ? this.makeGen(pick(Math.random, gens), this.seed()) : shuffleChoices(pick(Math.random, STATIC[skillId])));
+    return qs;
+  }
+  reviewQuestions() { return this.s.review.slice(-10).map(r => Object.assign(this.makeGen(r.gen, r.seed), { review: true })); }
+  // the same tough spot for every player today
+  handOfTheDay() {
+    let h = 0; for (const c of today() + 'hotd') h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const gens = ['callOrFold', 'nuts', 'pushFold', 'equityGuess', 'outs', 'bluffMath', 'whichWins'];
+    const q = this.makeGen(gens[h % gens.length], h, 1500);
+    q.diff = Math.max(q.diff, 1400); q.hotd = true;
+    return q;
+  }
+  hotdDone() { return this.s.hotd && this.s.hotd.date === today() ? this.s.hotd : null; }
+  finishHotd(ok) {
+    this.s.hotd = { date: today(), ok };
+    if (ok) { this.profile.bankroll += 2500; this.profile.addXp(10); this.profile.save(); }
+    this.save();
+  }
+
+  // ── watching real play ──
+  // Called with the table view right before the human's action is sent.
+  noteDecision(v, action) {
+    try { this._note(v, action); } catch {}
+  }
+  _note(v, action) {
+    const me = v.seats[v.you], L = v.legal;
+    if (!me || !L || !me.hole || !me.hole[0]) return;
+    const st = this.s.style, type = action.type, pre = v.board.length === 0;
+    const opp = v.seats.filter((s, i) => s && i !== v.you && s.inHand && !s.folded).length;
+    if (!opp) return;
+    if (v.handNo !== st.hand) { st.hand = v.handNo; st.acted = false; st.hands++; }
+    const aggressive = type === 'raise' || type === 'allin' && L.chips > L.toCall;
+    if (pre && !st.acted) {
+      st.acted = true;
+      if (type !== 'fold' && !(type === 'check')) st.vpip++;
+      if (aggressive) st.pfr++;
+    }
+    if (!pre) {
+      if (aggressive || (type === 'raise')) st.aggr++;
+      else if (type === 'call') st.calls++;
+      if (L.toCall > 0) { st.facedBet++; if (type === 'fold') st.foldBet++; }
+    }
+    const Lk = this.s.leaks;
+    let verdict = null, best = null, why = '', diff = 1100, skill = 'odds';
+    if (pre) {
+      // first in (nobody has raised): judge the open
+      const unopened = v.currentBet <= v.bb && L.toCall <= v.bb;
+      if (unopened && L.toCall > 0 || unopened && type !== 'check') {
+        const seats = v.seats.map((s, i) => (s && s.inHand ? i : -1)).filter(i => i >= 0);
+        const n = seats.length, k = (seats.indexOf(v.you) - seats.indexOf(v.dealer) + n) % n; // 0 = button
+        const pos = n <= 3 ? (k === 0 ? 'BTN' : k === 1 ? 'SB' : 'BB') : k === 0 ? 'BTN' : k === 1 ? 'SB' : k === 2 ? 'BB' : k === n - 1 ? 'CO' : k === n - 2 ? 'HJ' : 'UTG';
+        if (pos !== 'BB') {
+          const c = chen(me.hole), thr = OPEN_T[pos] + (n >= 7 && pos === 'UTG' ? 1 : 0);
+          skill = 'preflop';
+          if (type !== 'fold') { Lk.loose[0]++; if (c <= thr - 3) { verdict = 'bad'; best = 'fold'; Lk.loose[1]++; why = `${short(me.hole)} is too weak to play from ${pos}.`; } else if (c >= thr) verdict = 'good'; }
+          if (type === 'fold') { Lk.tight[0]++; if (c >= thr + 3) { verdict = 'bad'; best = 'raise'; Lk.tight[1]++; why = `${short(me.hole)} is a strong hand from ${pos}: open-raise it.`; } else if (c < thr) verdict = 'good'; }
+          diff = Math.abs(c - thr) >= 4 ? 900 : 1150;
+          if (verdict) this._remember({ pre: true, pos, hole: me.hole, board: [], pot: v.pot, toCall: L.toCall, best: best || (type === 'fold' ? 'fold' : 'raise'), why: why || (type === 'fold' ? `Folding ${short(me.hole)} from ${pos} is right.` : `${short(me.hole)} is a fine open from ${pos}.`), verdict });
+        }
+      }
+    } else {
+      const eq = equity([me.hole, ...Array(opp).fill(null)], v.board, 350)[0];
+      if (L.toCall > 0) {
+        const need = L.toCall / (v.pot + L.toCall), adj = eq * (v.board.length >= 4 ? 0.85 : 0.9); // bettors are stronger than random
+        if (type === 'call') { Lk.call[0]++; if (adj < need - 0.12) { verdict = 'bad'; best = 'fold'; Lk.call[1]++; why = `You needed ${pct(need)} equity but had about ${pct(adj)}.`; } else if (adj >= need) verdict = 'good'; }
+        if (type === 'fold') { Lk.fold[0]++; if (eq > need + 0.22 && eq > 0.45) { verdict = 'bad'; best = 'call'; Lk.fold[1]++; why = `You had about ${pct(eq)} equity and only needed ${pct(need)}.`; } else if (adj < need) verdict = 'good'; }
+        diff = Math.abs(adj - need) > 0.2 ? 950 : 1250;
+        if (verdict) this._remember({ hole: me.hole, board: v.board.slice(), pot: v.pot, toCall: L.toCall, opp, eq, need, best: best || type, why: why || `Equity ${pct(eq)} vs ${pct(need)} needed: ${type} was right.`, verdict });
+      } else if (v.board.length === 5) {
+        skill = 'aggression';
+        Lk.value[0] += eq > 0.8 ? 1 : 0;
+        if (eq > 0.8 && type === 'check') { verdict = 'bad'; best = 'raise'; Lk.value[1]++; why = `With about ${pct(eq)} equity on the river, bet for value. Worse hands will call.`; diff = 1050; this._remember({ hole: me.hole, board: v.board.slice(), pot: v.pot, toCall: 0, opp, eq, best, why, verdict }); }
+        else if (eq > 0.8 && aggressive) verdict = 'good';
+      }
+    }
+    if (verdict) {
+      this.s.decisions[verdict]++;
+      const d = this.rate(skill, diff, verdict === 'good', 0.5);
+      this.emit({ type: 'decision', verdict, why, delta: d });
+    }
+    this.save();
+  }
+  _remember(sc) {
+    sc.at = Date.now();
+    if (sc.verdict !== 'bad') return;
+    this.s.real.push(sc); if (this.s.real.length > 40) this.s.real.shift();
+  }
+  recentMistakes(n = 20) { return this.s.real.slice(-n).reverse(); }
+  realQuestions(n = 2) {
+    return this.s.real.slice(-12).reverse().filter(r => !r.reviewed).slice(0, n).map(r => {
+      const choices = r.pre ? ['Fold', 'Call', 'Raise'] : r.toCall > 0 ? ['Fold', 'Call', 'Raise'] : ['Check', 'Bet'];
+      const want = r.best === 'raise' ? (r.toCall > 0 || r.pre ? 'Raise' : 'Bet') : r.best === 'check' ? 'Check' : r.best[0].toUpperCase() + r.best.slice(1);
+      const prompt = [r.pre ? `From your own game: folded to you on the ${r.pos}.` : `From your own game, ${dayOf(r.at) === today() ? 'today' : dayOf(r.at)}: pot $${r.pot}${r.toCall ? `, you face a $${r.toCall} bet` : ', checked to you on the river'}${r.opp > 1 ? ` (${r.opp} opponents)` : ''}.`, 'What\'s the best play?'];
+      return { skill: r.pre ? 'preflop' : r.toCall ? 'odds' : 'aggression', diff: 1200, prompt, cards: { hole: r.hole, board: r.board }, choices, answer: Math.max(0, choices.indexOf(want)), explain: r.why, real: r };
+    });
+  }
+  markReviewed(r) { r.reviewed = true; this.save(); }
+  publicRating() { return this.s.rated >= 15 ? this.rating : 0; }
+}
+
+function shuffleChoices(q) {
+  const order = shuffle(q.choices.map((_, i) => i));
+  return Object.assign({}, q, { choices: order.map(i => q.choices[i]), answer: order.indexOf(q.answer) });
+}
+
+module.exports = { Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };

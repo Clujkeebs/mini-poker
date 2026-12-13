@@ -92,6 +92,13 @@ const ACHIEVEMENTS = [
   { id: 'streak_30', name: 'Devoted', desc: 'Log in 30 days in a row', xp: 300 },
   { id: 'daily_all', name: 'Overachiever', desc: 'Finish all 3 daily challenges in one day', xp: 50 },
   { id: 'dailies_25', name: 'Daily Grind', desc: 'Complete 25 daily challenges', xp: 150 },
+  // academy
+  { id: 'acad_first', name: 'Student', desc: 'Finish your first Academy lesson', xp: 15 },
+  { id: 'acad_goal', name: 'Homework Done', desc: 'Hit your daily Academy goal', xp: 15 },
+  { id: 'acad_streak7', name: 'On Fire', desc: 'Keep a 7-day Academy streak', xp: 75 },
+  { id: 'acad_streak30', name: 'Unstoppable', desc: 'Keep a 30-day Academy streak', xp: 300 },
+  { id: 'acad_shark', name: 'Card Shark', desc: 'Reach a 1400 skill rating', xp: 150 },
+  { id: 'acad_grad', name: 'Graduate', desc: 'Finish every Academy lesson', xp: 250 },
   { id: 'ach_25', name: 'Collector', desc: 'Unlock 25 achievements', xp: 100 },
   { id: 'ach_60', name: 'Completionist', desc: 'Unlock 60 achievements', xp: 400 },
   { id: 'style', name: 'Fresh Look', desc: 'Equip an unlocked felt or card back', xp: 15 },
@@ -156,6 +163,9 @@ const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000,
 
 const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Poker God']];
 
+// XP per round by game: quick-fire games earn much less than slow table games
+const CASINO_XP_RATE = { plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
+const CASINO_XP_DAY = 120;
 function levelFor(xp) { return Math.floor(Math.sqrt(xp / 25)) + 1; }
 function xpForLevel(l) { return 25 * (l - 1) * (l - 1); }
 function titleFor(level) { let t = TITLES[0][1]; for (const [l, n] of TITLES) if (level >= l) t = n; return t; }
@@ -261,6 +271,25 @@ class Profile {
       if (this.level >= 45) this.unlock('level_45');
     }
   }
+  // Casino XP. Rapid-fire games (Plinko drops a ball every half second) earn a small
+  // fraction of a point per round, tiny bets earn nothing, and casino games together
+  // give at most CASINO_XP_DAY a day, so levels come from poker, lessons and achievements.
+  casinoXp(game, staked, net, base = 1) {
+    const s = this.stats, today = new Date().toLocaleDateString('en-CA');
+    if (s.cxDay !== today) { s.cxDay = today; s.cxToday = 0; }
+    if (staked != null && staked < Math.max(10, (this.bankroll + staked) * 0.002)) return 0;
+    let x = (CASINO_XP_RATE[game] != null ? CASINO_XP_RATE[game] : 0.6) * base * (net > 0 ? 1.5 : 1);
+    if (staked != null && net >= staked * 20) x += 3; // a real hit still feels rewarding
+    x = Math.min(x, CASINO_XP_DAY - s.cxToday);
+    if (x <= 0) return 0;
+    s.cxToday += x;
+    s.cxFrac = (s.cxFrac || 0) + x;
+    const whole = Math.floor(s.cxFrac);
+    s.cxFrac -= whole;
+    if (whole) this.addXp(whole);
+    return x;
+  }
+  casinoXpLeft() { const s = this.stats; return s.cxDay === new Date().toLocaleDateString('en-CA') ? Math.max(0, CASINO_XP_DAY - (s.cxToday || 0)) : CASINO_XP_DAY; }
   // ── daily challenges: 3 per day, picked from the date ──
   ensureChallenges() {
     const today = new Date().toLocaleDateString('en-CA');
@@ -382,4 +411,4 @@ class Profile {
   }
 }
 
-module.exports = { Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES };
+module.exports = { CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES };

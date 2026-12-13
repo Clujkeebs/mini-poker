@@ -71,7 +71,7 @@ function readBody(req, max, cb) {
 const isLoopback = req => { const a = (req.socket && req.socket.remoteAddress) || ''; return /^(127\.|::1$|::ffff:127\.)/.test(a) && !req.headers['x-forwarded-for']; };
 
 // ── page shell ──
-const NAV = [['/', 'Home'], ['/games', 'Games'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
+const NAV = [['/', 'Home'], ['/games', 'Games'], ['/academy', 'Academy'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
 function layout({ title, desc, active, body, scripts = [], head = '' }) {
   const v = VERSION();
   return `<!doctype html>
@@ -95,8 +95,10 @@ ${head}
 <main>${body}</main>
 <footer class="foot"><div class="wrap footin">
   <div><span class="brand-suit">♠</span> Mini Poker v${esc(v)} · made by Clujkeebs<br><span class="dim">Play money only: chips can't be bought, sold or cashed out.</span></div>
-  <div class="footlinks"><a href="/games">Games</a><a href="/leaderboard">Leaderboard</a><a href="/studio">Card Studio</a><a href="/store">Store</a><a href="/faq">FAQ</a>${ITCH_URL() ? `<a href="${esc(ITCH_URL())}">itch.io</a>` : ''}<a href="${GITHUB}">GitHub</a></div>
+  <div class="footlinks"><a href="/games">Games</a><a href="/academy">Academy</a><a href="/leaderboard">Leaderboard</a><a href="/studio">Card Studio</a><a href="/store">Store</a><a href="/sponsor">Sponsor</a><a href="/faq">FAQ</a>${ITCH_URL() ? `<a href="${esc(ITCH_URL())}">itch.io</a>` : ''}<a href="${GITHUB}">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  ${SPONSOR() ? `<div class="presented">Presented by ${SPONSOR().url ? `<a href="${esc(SPONSOR().url)}" rel="sponsored noopener">${esc(SPONSOR().name)}</a>` : esc(SPONSOR().name)}</div>` : ''}
 </div></footer>
+<div class="cookiebar" id="cookiebar" hidden><p>We use one essential cookie to keep you logged in, and nothing else: no ads, no tracking. <a href="/privacy">Privacy Policy</a></p><button class="btn sm" id="cookieok">Got it</button></div>
 <div class="toast" id="toast"></div>
 <script src="/assets/card.js?v=${esc(v)}"></script>
 <script src="/assets/site.js?v=${esc(v)}"></script>
@@ -136,7 +138,7 @@ function home(ctx) {
     <h1>The casino that lives in <em>your terminal.</em></h1>
     <p class="lede">No-Limit Hold'em against bots with real personalities, Spin &amp; Go jackpots up to 1000×, blackjack and 18 casino games. Climb the global leaderboard, design your player card, and play your friends with a room code.</p>
     ${INSTALL}
-    <div class="heronums"><div><b data-stat="players">${fmt(players)}</b><span>players ranked</span></div><div><b>18</b><span>casino games</span></div><div><b>88</b><span>achievements</span></div><div><b data-stat="rooms">${fmt(ctx.rooms())}</b><span>tables live</span></div></div>
+    <div class="heronums"><div><b data-stat="players">${fmt(players)}</b><span>players ranked</span></div><div><b>18</b><span>casino games</span></div><div><b>${require('../profile').ACHIEVEMENTS.length}</b><span>achievements</span></div><div><b data-stat="rooms">${fmt(ctx.rooms())}</b><span>tables live</span></div></div>
   </div>
   <div class="heroterm">${terminal('heroterm')}</div>
 </div></section>
@@ -148,6 +150,15 @@ function home(ctx) {
     <a class="tile hot" href="/games#spin"><span class="tglyph">×1000</span><h3>Spin &amp; Go</h3><p>3 players, hyper-turbo blinds, and a wheel that sets the prize before the first card.</p></a>
     <a class="tile" href="/games#casino"><span class="tglyph">7 7 7</span><h3>18 casino games</h3><p>Slots, Crash, Plinko, Mines, roulette, baccarat, Derby racing and more.</p></a>
     <a class="tile" href="/games#friends"><span class="tglyph">K7QX</span><h3>Play with friends</h3><p>Private tables with a room code, chat, reconnects. Or host on your Wi-Fi.</p></a>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap split rev">
+  <div>${terminal('t-acad', { single: 'academy', scenes: [['academy', 'Academy']], title: 'mini poker · academy' })}</div>
+  <div>
+    <div class="sechead left"><span class="kicker">New · Poker Academy</span><h2>Five minutes a day. <em>Unstoppable in a year.</em></h2></div>
+    <p class="lede">Daily lessons and drills, streaks, and a chess-style skill rating. The coach grades your real decisions at the table and rebuilds your course around your leaks.</p>
+    <div class="row"><a class="btn" href="/academy">Tour the Academy</a><a class="btn ghost" href="/leaderboard/skill">Skill leaderboard</a></div>
   </div>
 </div></section>
 
@@ -194,7 +205,7 @@ ${block('progress', 'Progress', 'Levels, achievements, <em>unlockables.</em>', '
 `});
 }
 
-const LB = [['richest', 'bankroll', 'Richest'], ['net', 'net', 'Net won'], ['level', 'level', 'Level'], ['pots', 'biggestPot', 'Biggest pot'], ['tourneys', 'sngWins', 'Tourney wins'], ['casino', 'casinoBig', 'Casino win']];
+const LB = [['richest', 'bankroll', 'Richest'], ['net', 'net', 'Net won'], ['level', 'level', 'Level'], ['pots', 'biggestPot', 'Biggest pot'], ['tourneys', 'sngWins', 'Tourney wins'], ['casino', 'casinoBig', 'Casino win'], ['skill', 'rating', 'Skill rating']];
 function leaderboard(ctx, slug) {
   const cat = LB.find(x => x[0] === slug) || LB[0];
   return layout({ title: `Leaderboard · ${cat[2]}`, active: '/leaderboard', scripts: ['leaderboard.js'], body: `
@@ -259,6 +270,8 @@ function faq() {
   const Q = [
     ['Is it really free?', 'Yes. Every game, venue and mode is free. It\'s open source (MIT). The optional Supporter Pack only adds cosmetics.'],
     ['Is this real-money gambling?', 'No. All chips are play money. They can\'t be bought, sold or cashed out, and nothing you buy affects your chips.'],
+    ['What is the Poker Academy?', 'A daily course inside the game (main menu → Academy): lessons, endless drills, streaks and a chess-style skill rating. It watches your real decisions at the table, spots leaks like calling without the odds, and builds your workouts around them. <a href="/academy">Take the tour</a>.'],
+    ['How is my skill rating calculated?', 'Like chess Elo. Every quiz question and every graded decision at the table has a difficulty. Get a hard one right and you gain a lot; miss an easy one and you lose more. Your rating appears on the <a href="/leaderboard/skill">Skill leaderboard</a> after 15 rated answers.'],
     ['How do I start it after installing?', 'Open a new terminal and type <code>mini poker</code>. It updates itself automatically.'],
     ['Do I need admin rights or Node.js?', 'Neither. The installer puts everything in your home folder and downloads its own copy of Node.js if you need one.'],
     ['How do I get on the leaderboard?', 'Just play: your game reports your stats. Set your name in Settings. Then design your card in the <a href="/studio">Card Studio</a>.'],
@@ -271,6 +284,115 @@ function faq() {
   return layout({ title: 'FAQ', active: '/faq', body: `
 <section class="pagehead"><div class="wrap"><span class="kicker">FAQ</span><h1>Questions, <em>answered.</em></h1></div></section>
 <section class="band tight"><div class="wrap faq">${Q.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>` });
+}
+
+// ── academy, sponsors, legal ──
+const SPONSOR = () => process.env.SPONSOR_NAME ? { name: process.env.SPONSOR_NAME.slice(0, 40), url: process.env.SPONSOR_URL || '', tagline: (process.env.SPONSOR_TAGLINE || '').slice(0, 80) } : null;
+const CONTACT = () => process.env.CONTACT_URL || `${GITHUB}/issues/new`;
+const SPONSOR_CONTACT = () => process.env.SPONSOR_CONTACT || `${GITHUB}/issues/new?title=Sponsorship%20inquiry`;
+function audience(ctx) {
+  const rows = ctx.board.all(), week = Date.now() - 7 * 864e5;
+  return { players: rows.length, active: rows.filter(r => r.src === 'ssh' || (r.at || 0) > week).length, hands: rows.reduce((a, r) => a + (r.hands || 0), 0), rooms: ctx.rooms() };
+}
+
+function academy(ctx) {
+  const A = require('../academy');
+  return layout({ title: 'Academy', active: '/academy', scripts: ['term.js'], desc: 'Learn poker like a language: daily lessons, drills, streaks and a chess-style skill rating that adapts to how you play.', body: `
+<section class="pagehead"><div class="wrap"><span class="kicker">Poker Academy · in the game</span><h1>Get better <em>every day.</em></h1><p class="lede">Five minutes a day of lessons and drills, a streak to protect, and a chess-style skill rating. The coach watches your real hands, finds your leaks and moves the lessons that fix them to the front of your course.</p></div></section>
+<section class="band tight"><div class="wrap split">
+  <div>${terminal('t-acad', { single: 'academy', scenes: [['academy', 'Academy']], title: 'mini poker · academy' })}</div>
+  <div>
+    <ul class="ticks">
+      <li><b>${A.LESSONS.length} lessons in ${A.UNITS.length} units</b>: hand rankings, starting hands, position, pot odds, outs, reading the board, bet sizing, tournaments and the mental game.</li>
+      <li><b>Endless drills</b> built from real cards: count your outs, price a call, find the nuts, push or fold. No two are the same.</li>
+      <li><b>A skill rating like chess Elo</b>, from Fish to Legend. It moves with every answer and every graded decision at the table.</li>
+      <li><b>It adapts to you.</b> Call too much? Open too wide? The coach notices, tells you, and builds your daily workout around it.</li>
+      <li><b>Hands from your own games</b> come back as quiz questions, so you can fix the mistake you actually made.</li>
+      <li><b>Daily goal, streaks and streak freezes</b>, a shared Hand of the Day, chip rewards and achievements.</li>
+    </ul>
+    <div class="row"><a class="btn" href="/#install">Install and start</a><a class="btn ghost" href="/leaderboard/skill">Top skill ratings</a></div>
+  </div>
+</div></section>
+<section class="band alt"><div class="wrap">
+  <div class="sechead"><span class="kicker">The course</span><h2>From “what beats a flush” to <em>shoving 8 big blinds.</em></h2></div>
+  <div class="units">${A.UNITS.map((u, i) => `<div class="unit"><span class="unitn">Unit ${i + 1}</span><h3>${esc(u.name)}</h3><ol>${u.lessons.map(l => `<li>${esc(l.title)}</li>`).join('')}</ol></div>`).join('')}</div>
+</div></section>
+<section class="band"><div class="wrap">
+  <div class="sechead"><span class="kicker">Ratings</span><h2>Where do <em>you</em> stand?</h2></div>
+  <div class="rtiers">${A.TITLES.map(([r, n], i) => `<div class="rtier"><b>${esc(n)}</b><span>${i ? r + '+' : '< 800'}</span></div>`).join('')}</div>
+</div></section>` });
+}
+
+function sponsor(ctx) {
+  const a = audience(ctx), sp = SPONSOR();
+  return layout({ title: 'Sponsor', active: '/sponsor', desc: 'Put your brand in front of developers and terminal fans: sponsor a Mini Poker table, felt or season.', body: `
+<section class="pagehead"><div class="wrap"><span class="kicker">Sponsorship</span><h1>Your brand, <em>at the table.</em></h1><p class="lede">Mini Poker is a free casino that runs in the terminal. Its players are developers, sysadmins and command-line fans: an audience that skips ads but loves good tools. Sponsorships are tasteful, cosmetic and part of the game.</p></div></section>
+<section class="band tight"><div class="wrap">
+  <div class="stats4">
+    <div><b>${fmt(a.players)}</b><span>players ranked</span></div>
+    <div><b>${fmt(a.active)}</b><span>active this week</span></div>
+    <div><b>${fmt(a.hands)}</b><span>hands played</span></div>
+    <div><b>${fmt(a.rooms)}</b><span>tables live right now</span></div>
+  </div>
+  <p class="dim small center">Live numbers from the game server. Updated every time you load this page.</p>
+</div></section>
+<section class="band alt"><div class="wrap">
+  <div class="sechead"><span class="kicker">Packages</span><h2>Pick a <em>seat.</em></h2></div>
+  <div class="tiers">
+    <div class="tier"><span class="kicker">Starter</span><h3>Website sponsor</h3><div class="price">$50<small>/mo</small></div><ul class="ticks"><li>Your logo and link in the site footer and on this page</li><li>“Presented by” line on the game's main menu</li><li>A thank-you in the release notes</li></ul></div>
+    <div class="tier hot"><span class="kicker">Most popular</span><h3>Sponsored felt</h3><div class="price">$150<small>/mo</small></div><ul class="ticks gold"><li>A table felt in your colors with your name, unlockable by every player</li><li>Shown on the leaderboards when players equip it</li><li>Everything in Starter</li></ul></div>
+    <div class="tier"><span class="kicker">Headline</span><h3>Season sponsor</h3><div class="price">$400<small>/season</small></div><ul class="ticks"><li>The leaderboard season carries your name (“The Acme Season”)</li><li>A branded venue: “The Acme Lounge” in the career mode</li><li>Prizes for the top players, announced in the game</li><li>Everything in Sponsored felt</li></ul></div>
+  </div>
+  <div class="row center"><a class="btn big" href="${esc(SPONSOR_CONTACT())}">Get in touch</a></div>
+  <p class="dim small center">Want something custom (a private tournament for your community, a Discord table)? Ask.</p>
+</div></section>
+<section class="band"><div class="wrap split">
+  <div><div class="sechead left"><span class="kicker">House rules</span><h2>What we <em>won't</em> do.</h2></div>
+    <ul class="ticks"><li><b>No real-money gambling, betting or crypto-casino sponsors.</b> Mini Poker is play money only, and younger players play it too.</li><li>No pop-ups, trackers or data sharing. Your brand appears in the game's own art style.</li><li>No pay-to-win. Sponsored items are cosmetic, like everything else.</li></ul></div>
+  <div class="sponsorbox">${sp ? `<span class="kicker">Current sponsor</span><h3>${sp.url ? `<a href="${esc(sp.url)}" rel="sponsored noopener">${esc(sp.name)}</a>` : esc(sp.name)}</h3><p>${esc(sp.tagline)}</p>` : `<span class="kicker">Current sponsor</span><h3>This spot is open.</h3><p>Be the first brand at the table.</p>`}</div>
+</div></section>` });
+}
+
+const LEGAL_DATE = 'December 12, 2026';
+function privacy() {
+  return layout({ title: 'Privacy Policy', active: '/privacy', body: `
+<section class="pagehead"><div class="wrap"><span class="kicker">Legal</span><h1>Privacy <em>Policy.</em></h1><p class="lede">Last updated ${LEGAL_DATE}. The short version: we collect as little as possible, we don't sell anything, and there are no ads or trackers.</p></div></section>
+<section class="band tight"><div class="wrap legal">
+<h2>Who we are</h2><p>Mini Poker (“we”, “us”) is a free terminal game and this website, made by Clujkeebs. Questions about this policy: <a href="${esc(CONTACT())}">contact us</a>.</p>
+<h2>What the game stores on your computer</h2><p>Your name, bankroll, stats, achievements, settings and Academy progress are saved in a folder on your own computer (<code>~/.mini-poker</code>). If you play over SSH, the same files are stored on our server under your SSH account name.</p>
+<h2>What the game sends to our server</h2><ul>
+<li><b>Leaderboard data</b>: a random player id created on your computer, your display name, and game stats (bankroll, level, XP, biggest pot, tournament wins, hands played, casino results, unlocked cosmetics, Academy skill rating and streak). Your name and stats are shown publicly on the leaderboards.</li>
+<li><b>Online play</b>: when you join a table with friends, your moves and chat messages pass through our server to the other players. We don't keep chat logs.</li>
+<li><b>Update checks</b>: the game asks our server for the latest version.</li></ul>
+<h2>What the website stores</h2><ul>
+<li><b>One login cookie</b> (<code>mp_s</code>) when you log in to the Card Studio or Store with a code from the game. It's HttpOnly, lasts up to 90 days, and is only used to keep you logged in. We store a hashed copy of it, not the cookie itself.</li>
+<li><b>Your player card</b> (tag, colors, motto) if you design one. It's shown publicly.</li>
+<li><b>Your cookie-notice choice</b>, saved in your browser's local storage.</li></ul>
+<p>We don't use analytics, advertising or tracking cookies.</p>
+<h2>Purchases</h2><p>Payments are handled by itch.io (or Stripe, if offered). We never see your card or PayPal details. When you redeem a purchase we check it with the payment provider and store a one-way hash of your download key, linked to your player id, so the same purchase can't unlock other accounts.</p>
+<h2>Server logs and IP addresses</h2><p>Our server uses your IP address briefly to prevent abuse (rate limits on logins, redemptions and new leaderboard entries). Our host (Railway) may keep standard request logs. We don't build profiles from them.</p>
+<h2>Third parties</h2><p>The website loads fonts from Google Fonts, which receives your IP address and browser details when you visit. itch.io, Stripe and GitHub have their own privacy policies when you visit them.</p>
+<h2>Children</h2><p>Mini Poker uses play money only and is not intended for children under 13. We don't knowingly collect information from children under 13. If you believe a child has submitted information, contact us and we'll remove it.</p>
+<h2>Your choices</h2><ul><li>Delete <code>~/.mini-poker</code> to erase your local data.</li><li>Ask us to remove your leaderboard entry, player card or purchase record: <a href="${esc(CONTACT())}">contact us</a> with your player name (and your public player id from your player page).</li><li>Depending on where you live (for example the EU, UK or California) you may have rights to access, correct or delete your data. We'll honor those requests.</li></ul>
+<h2>Changes</h2><p>If this policy changes we'll update the date at the top. Big changes will be announced in the game.</p>
+</div></section>` });
+}
+
+function terms() {
+  return layout({ title: 'Terms of Service', active: '/terms', body: `
+<section class="pagehead"><div class="wrap"><span class="kicker">Legal</span><h1>Terms of <em>Service.</em></h1><p class="lede">Last updated ${LEGAL_DATE}. By playing Mini Poker or using this website you agree to these terms.</p></div></section>
+<section class="band tight"><div class="wrap legal">
+<h2>1. Play money only</h2><p>Mini Poker is a game of entertainment. Chips, bankrolls, prizes and jackpots are <b>virtual and have no cash value</b>. They can't be bought, sold, traded, transferred or exchanged for money, prizes or anything of value, in or outside the game. Mini Poker is not real-money gambling, and success in it doesn't mean success at real-money gambling.</p>
+<h2>2. Who can play</h2><p>You must be at least 13 years old. If you're under the age of majority where you live, a parent or guardian should review these terms with you.</p>
+<h2>3. Your name, tag and card</h2><p>Display names, tags, mottos and chat must not be hateful, harassing, sexual, impersonate someone else, or advertise. We may rename, hide or remove anything that breaks these rules, reset leaderboard entries that look cheated, and block players who abuse the service.</p>
+<h2>4. Fair play</h2><p>Don't cheat, edit save files to climb the leaderboard, automate play against other people, attack the server, or try to get around rate limits or purchase checks. Leaderboard positions are for fun and may be reset at any time, for example at the start of a new season.</p>
+<h2>5. Supporter Pack and other purchases</h2><p>The Supporter Pack and any other paid items are <b>cosmetic only</b> (felts, card backs, card frames, emblems, a badge and bonus files). They never include chips or gameplay advantages. Purchases are processed by itch.io or Stripe under their terms. Refunds follow the payment provider's policy and the law where you live; if you have a problem with a purchase, <a href="${esc(CONTACT())}">contact us</a>. Cosmetic items are a license to use them in the game, not property, and may change as the game is updated.</p>
+<h2>6. Sponsors</h2><p>Some cosmetic items, venues or seasons may carry a sponsor's name. Sponsors don't get access to your data and never offer real-money gambling through the game.</p>
+<h2>7. The software</h2><p>The game's source code is published under its open-source license on <a href="${GITHUB}">GitHub</a>, which governs your use of the code. The Mini Poker name, website and artwork are ours.</p>
+<h2>8. No warranty</h2><p>Mini Poker is provided “as is”, without warranties of any kind. We don't promise the service will always be available, error-free, or that progress will never be lost. Keep backups of your save folder if it matters to you.</p>
+<h2>9. Limitation of liability</h2><p>To the fullest extent allowed by law, we aren't liable for any indirect or consequential damages, or for lost data or progress, arising from your use of Mini Poker. If we are liable for anything, our total liability is limited to the amount you paid us in the last 12 months.</p>
+<h2>10. Changes and contact</h2><p>We may update these terms; the date at the top shows the latest version, and continuing to play means you accept the changes. Questions? <a href="${esc(CONTACT())}">Contact us</a>. Also see our <a href="/privacy">Privacy Policy</a>.</p>
+</div></section>` });
 }
 
 function thanks(r) {
@@ -324,6 +446,10 @@ function makeSite(ctx) {
       if (url === '/studio') return html(studio(ctx));
       if (url === '/store' || url === '/support') return html(store(ctx));
       if (url === '/faq') return html(faq(ctx));
+      if (url === '/academy') return html(academy(ctx));
+      if (url === '/sponsor' || url === '/sponsors') return html(sponsor(ctx));
+      if (url === '/privacy') return html(privacy(ctx));
+      if (url === '/terms') return html(terms(ctx));
       // bare terminal for screenshots / store listings: /shot/poker, /shot/slots…
       const sh = /^\/shot\/(\w+)$/.exec(url);
       if (sh) return html(`<!doctype html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site.css"><style>body{background:#090b14;margin:0;padding:0}body::before{display:none}.term{border-radius:0;border:0;box-shadow:none}.termbar{display:none}</style></head><body>${terminal('s', { single: sh[1], scenes: [[sh[1], sh[1]]] })}<script src="/assets/term.js"></script></body></html>`);
@@ -332,6 +458,7 @@ function makeSite(ctx) {
     if (!url.startsWith('/api/')) return false;
     const q = new URL(req.url, 'http://x').searchParams;
     if (url === '/api/stats') return json(req, res, 200, { version: VERSION(), players: board.all().length, rooms: ctx.rooms() }), true;
+    if (url === '/api/sponsor') return json(req, res, 200, { sponsor: SPONSOR() }), true;
     if (url === '/api/catalog') return json(req, res, 200, require('./cards').catalog()), true;
     if (url === '/api/demo') {
       const p = packed('demo', () => recs.demo && { w: recs.demo.data.demo.w, h: recs.demo.data.demo.h, palette: recs.demo.data.demo.palette, hands: recs.demo.data.demo.hands.map(h => ({ venue: h.venue, frames: delta(h.frames) })) });

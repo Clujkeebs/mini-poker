@@ -136,7 +136,7 @@ class BlackjackScreen {
     if (paid - staked >= 250000) p.unlock('casino_250k');
     s.bjNet = (s.bjNet || 0) + net;
     s.netWon += net;
-    p.addXp(1);
+    p.casinoXp('blackjack', null, 0, 1);
     let won = 0, lost = 0;
     for (const h of g.hands) {
       if (['win', 'blackjack'].includes(h.result)) won++;
@@ -150,7 +150,7 @@ class BlackjackScreen {
     const dv = handValue(g.dealer).total;
     this.dealerBusts = dv > 21 ? (this.dealerBusts || 0) + 1 : 0;
     if (this.dealerBusts >= 3) p.unlock('h_dealerbust3');
-    if (net > 0) { p.event('bjWin'); p.event('casinoWin'); s.bjWins = (s.bjWins || 0) + 1; this.streak++; s.bjBiggestWin = Math.max(s.bjBiggestWin || 0, net); s.casinoBiggest = Math.max(s.casinoBiggest || 0, net); p.addXp(2); }
+    if (net > 0) { p.event('bjWin'); p.event('casinoWin'); s.bjWins = (s.bjWins || 0) + 1; this.streak++; s.bjBiggestWin = Math.max(s.bjBiggestWin || 0, net); s.casinoBiggest = Math.max(s.casinoBiggest || 0, net); p.casinoXp('blackjack', null, 0, 1.5); }
     else if (net < 0) this.streak = 0;
     if (this.streak >= 7) p.unlock('bj_streak');
     if (net >= 10000) p.unlock('bj_whale');

@@ -34,11 +34,14 @@ async function record() {
   const pal = [], palIdx = new Map();
   const grab = scr => { const cv = new Canvas(W, H); scr.draw(cv); return encode(cv, pal, palIdx); };
   const out = { w: W, h: H, palette: pal, scenes: {} };
+  let cur = null;
+  const frames_push = (scr, rows, ms) => cur.push({ d: ms, rows });
   const scene = async (id, title, make, script) => {
     try {
       const scr = make();
       const frames = [];
       const snap = ms => frames.push({ d: ms, rows: grab(scr) });
+      cur = frames;
       await script(scr, snap);
       if (frames.length) out.scenes[id] = { title, frames };
     } catch (e) { if (process.env.MINI_DEBUG) console.error(id, e); }
@@ -63,6 +66,29 @@ async function record() {
   await scene('mines', 'Mines', casino(C('mines').MinesScreen, 'mines'), play([['hold', 800], ['key', 'space'], ['rec', 400], ['key', 'space'], ['rec', 700], ['key', 'right'], ['key', 'space'], ['rec', 700], ['key', 'down'], ['key', 'space'], ['rec', 700], ['hold', 1500]]));
   await scene('roulette', 'Roulette', casino(C('roulette').RouletteScreen, 'roulette'), play([['hold', 3000]]));
   await scene('videopoker', 'Video Poker', casino(C('videopoker').VideoPokerScreen, 'videopoker'), play([['hold', 800], ['key', 'space'], ['rec', 1200], ['hold', 2000]]));
+  // the Academy, with a player a couple of weeks in
+  await scene('academy', 'Poker Academy', () => {
+    const a = t.academy(), A = require('../academy'), st = a.s;
+    Object.assign(st, { rating: 1287, peak: 1302, rated: 140, streak: 12, best: 19, lastHit: new Date(Date.now() - 864e5).toLocaleDateString('en-CA'), freezes: 1, goal: 30 });
+    st.day.axp = 18; st.history = [['x', 1269], [new Date().toLocaleDateString('en-CA'), 1287]];
+    A.LESSONS.slice(0, 7).forEach((l, i) => { st.lessons[l.id] = { stars: [3, 3, 2, 3, 2, 1, 3][i], best: 1, done: Date.now(), plays: 1 }; });
+    const sk = { rules: [1410, 40, 36], preflop: [1320, 30, 24], position: [1350, 22, 19], odds: [1105, 25, 14], outs: [1240, 20, 15], reading: [1190, 12, 8], sizing: [1250, 8, 6], aggression: [1300, 6, 5], tourney: [1170, 6, 4], mental: [1330, 4, 4] };
+    for (const [k, [r, n, ok]] of Object.entries(sk)) st.skills[k] = { r, n, ok };
+    Object.assign(st.style, { hands: 312, vpip: 75, pfr: 59, aggr: 120, calls: 58 });
+    st.leaks.call = [40, 14];
+    return new t.AcademyHome();
+  }, async (scr, snap) => {
+    for (let k = 0; k < 3; k++) { snap(110); await wait(110); }
+    snap(3200); await wait(50);
+    const A = require('../academy');
+    const q = Object.assign(A.GEN.outs(A.rng(11)), { gen: 'outs', seed: 11 });
+    const quiz = new t.QuizScreen({ title: 'Daily workout', questions: [q, q], kind: 'workout' });
+    quiz.i = 0; quiz.combo = 3;
+    const g = () => { const cv = new Canvas(W, H); quiz.draw(cv); return encode(cv, pal, palIdx); };
+    for (let k = 0; k < 2; k++) { frames_push(scr, g(), 1600); }
+    quiz.sel = q.answer; quiz.pick();
+    frames_push(scr, g(), 4200);
+  });
   try { fs.rmSync(home, { recursive: true, force: true }); } catch {}
   return out;
 }

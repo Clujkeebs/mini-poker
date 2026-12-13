@@ -35,3 +35,11 @@
     setInterval(() => api('/api/stats').then(s => { $$('[data-stat=players]').forEach(e => (e.textContent = MPCard.fmt(s.players))); $$('[data-stat=rooms]').forEach(e => (e.textContent = MPCard.fmt(s.rooms))); }).catch(() => {}), 30000);
   }
 })();
+// cookie notice: one essential login cookie, no tracking. Remember the dismissal.
+(function () {
+  const bar = document.getElementById('cookiebar'); if (!bar) return;
+  let seen = false; try { seen = localStorage.getItem('mp_cookie_ok') === '1'; } catch {}
+  if (seen) return;
+  bar.hidden = false;
+  document.getElementById('cookieok').addEventListener('click', () => { try { localStorage.setItem('mp_cookie_ok', '1'); } catch {} bar.hidden = true; });
+})();

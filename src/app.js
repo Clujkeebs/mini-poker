@@ -297,6 +297,7 @@ function settingsRows(ctx = {}) {
   opt('When I fold', () => FOLD_LABEL[cfg.foldMode], d => { cfg.foldMode = cycle(['watch', 'fast', 'skip'], cfg.foldMode, d); }, 'Watch, fast-forward, or skip the rest of the hand');
   opt('Next hand', () => (cfg.nextHand === 'key' ? 'Press Space to deal' : 'Deal automatically'), () => { cfg.nextHand = cfg.nextHand === 'key' ? 'auto' : 'key'; }, 'Take a breather between hands');
   opt('Win-odds meter', () => (cfg.odds ? 'On' : 'Off'), () => { cfg.odds = !cfg.odds; }, 'Live equity vs. the players still in the hand');
+  opt('Academy coach tips', () => (cfg.coachTips !== false ? 'On' : 'Off'), () => { cfg.coachTips = cfg.coachTips === false; }, 'A quick tip when the coach spots a mistake in your play');
   opt('Hand strength hints', () => (cfg.handHints ? 'On' : 'Off'), () => { cfg.handHints = !cfg.handHints; }, 'Show the name of your current hand');
   H('Audio');
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
@@ -605,6 +606,11 @@ function drawRankings(cv) {
 
 // Scores go to the shared server so everyone shows up on the leaderboards.
 let lastSubmit = 0;
+let sponsorInfo = null;
+function fetchSponsor() {
+  if (typeof fetch !== 'function') return;
+  fetch(httpBase() + '/api/sponsor', { signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(d => { if (d && d.sponsor && d.sponsor.name) sponsorInfo = { name: String(d.sponsor.name).replace(/[^\w .,'&!+\-]/g, '').slice(0, 30), tagline: String(d.sponsor.tagline || '').replace(/[^\w .,'&!+\-]/g, '').slice(0, 50) }; }).catch(() => {});
+}
 function httpBase() { return config.serverUrl(cfg, cliServer).replace(/^ws/, 'http'); }
 // SSH players are read from disk by the server and are keyed by their account folder.
 function myId() {
@@ -619,7 +625,7 @@ function submitScore(force) {
   lastSubmit = Date.now();
   if (process.env.HOLDEM_REMOTE) { refreshRank(); return; }
   const s = profile.stats;
-  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
+  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), rating: academy ? academy.publicRating() : 0, streak: academy ? academy.liveStreak() : 0, unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
   fetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
     .then(() => { setTimeout(refreshRank, 300); fetchGifts(); }).catch(() => {});
 }
@@ -638,7 +644,7 @@ function fetchGifts() {
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating} ${require('./academy').ratingTitle(r.rating)}`]];
 class LeaderboardScreen {
   constructor(back) {
     this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
@@ -822,7 +828,7 @@ class GameScreen {
     }
     if (process.env.HOLDEM_AUTOPLAY && v.awaitingDeal) setTimeout(() => this.conn.send({ t: 'deal' }), 800);
   }
-  send(action) { this.conn.send({ t: 'act', action }); this.ui.raising = false; }
+  send(action) { if (academy && this.view && !this.practice) academy.noteDecision(this.view, action); this.conn.send({ t: 'act', action }); this.ui.raising = false; }
   setRaise(val) { const L = this.view.legal; this.ui.raiseAmt = Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, Math.round(val))); }
   potRaise(frac) { const v = this.view, L = v.legal; this.setRaise(v.currentBet + (v.pot + L.toCall) * frac); }
   me() { const v = this.view; return v && v.you >= 0 ? v.seats[v.you] : null; }
@@ -1507,6 +1513,334 @@ class Intro {
   click() { this.finish(); }
 }
 
+// ───────────────────────────── Poker Academy ─────────────────────────────
+const ACAD = require('./academy');
+let academy = null;
+const AC = { panel: [18, 22, 40], hi: [40, 46, 84], ok: [80, 220, 120], bad: [255, 95, 95], fire: [255, 150, 60], ice: [140, 210, 255] };
+function wrapText(str, w) {
+  const out = [];
+  for (const para of String(str).split('\n')) {
+    let line = '';
+    for (const word of para.split(' ')) { if ((line + ' ' + word).trim().length > w) { if (line) out.push(line); line = word; } else line = (line + ' ' + word).trim(); }
+    out.push(line);
+  }
+  return out;
+}
+function streakText() { const n = academy.liveStreak(); return n ? `✦ ${n}-day streak` : '✦ start a streak'; }
+function academyHeader(cv, y) {
+  const a = academy, s = a.s, w = Math.min(cv.w - 2, 96), x = Math.round(cv.w / 2 - w / 2);
+  cv.center(y, 'P O K E R   A C A D E M Y', T.gold, null, true);
+  const st = a.liveStreak(), today = s.history.length && s.history[s.history.length - 1];
+  const prevDay = s.history.length > 1 ? s.history[s.history.length - 2][1] : 800;
+  const delta = today && today[0] === new Date().toLocaleDateString('en-CA') ? a.rating - prevDay : 0;
+  cv.fill(x, y + 2, w, 3, AC.panel);
+  const third = Math.floor(w / 3);
+  cv.text(x + 2, y + 2, st ? `✦ ${st} day streak` : '✦ no streak yet', st ? AC.fire : T.gray, AC.panel, true);
+  cv.text(x + 2, y + 3, s.freezes ? `❄ ${s.freezes} streak freeze${s.freezes > 1 ? 's' : ''}` : `best ${s.best} days`, s.freezes ? AC.ice : T.dim, AC.panel);
+  cv.text(x + third + 1, y + 2, `Rating ${a.rating}`, T.white, AC.panel, true);
+  cv.text(x + third + 1 + `Rating ${a.rating} `.length, y + 2, a.title, T.gold, AC.panel, true);
+  cv.text(x + third + 1, y + 3, delta ? `${delta > 0 ? '▲ +' : '▼ '}${delta} today · peak ${Math.round(s.peak)}` : `peak ${Math.round(s.peak)}`, delta > 0 ? AC.ok : delta < 0 ? AC.bad : T.dim, AC.panel);
+  const gx = x + third * 2 + 1, gw = w - third * 2 - 3;
+  cv.text(gx, y + 2, s.day.hit ? 'Daily goal ✓' : `Daily goal ${s.day.axp}/${s.goal} XP`, s.day.hit ? AC.ok : T.white, AC.panel, true);
+  bar(cv, gx, y + 3, Math.max(6, gw), s.day.axp / s.goal, T.orange, T.gold);
+  return y + 6;
+}
+
+class AcademyHome {
+  constructor() { this.sel = 0; this.tutorialId = null; }
+  items() {
+    const a = academy, s = a.s, next = a.nextLesson(), hotd = a.hotdDone(), fy = a.forYou(), mist = a.realQuestions(99).length;
+    const it = [];
+    if (next) it.push({ label: `${s.lessons[LESSONS0().id] ? "Continue" : "Start"}: ${next.title}`, color: T.white, right: `Unit ${next.unit + 1}`, hint: `${ACAD.UNITS[next.unit].name} · ${ACAD.SKILLS[next.skill].name}`, go: () => startLesson(next) });
+    for (const l of fy) if (l !== next) it.push({ label: `★ For you: ${l.title}`, right: ACAD.SKILLS[l.skill].name, hint: 'Your play shows a leak here, so this lesson was moved up for you', color: T.gold, go: () => startLesson(l) });
+    it.push({ label: 'Daily workout', right: s.day.q >= 8 ? `${s.day.q} answered today` : '8 questions', hint: 'Adaptive: targets your weakest skills at your rating, plus spots from your own hands', go: () => startQuiz({ title: 'Daily workout', questions: academy.workout(8), kind: 'workout' }) });
+    it.push({ label: 'Hand of the day', right: hotd ? (hotd.ok ? '✓ solved' : '✗ missed') : 'new · +$2,500', hint: 'One tough spot, the same for every player today', go: () => { if (hotd) { toast('Hand of the day', 'Come back tomorrow for a new one', T.cyan); return; } startQuiz({ title: 'Hand of the day', questions: [academy.handOfTheDay()], kind: 'hotd' }); } });
+    if (mist) it.push({ label: 'Hands from your games', right: `${mist} to review`, hint: 'Real decisions the coach flagged while you played. Can you find the better play?', go: () => startQuiz({ title: 'Your hands', questions: academy.realQuestions(8), kind: 'real' }) });
+    if (s.review.length) it.push({ label: 'Review mistakes', right: `${s.review.length}`, hint: 'Questions you missed come back until you get them right', go: () => startQuiz({ title: 'Mistake review', questions: academy.reviewQuestions(), kind: 'review' }) });
+    it.push({ label: 'Course map', right: `${Object.keys(s.lessons).length}/${LESSONS0.all.length} lessons`, hint: '9 units, from hand rankings to tournaments and the mental game', go: () => setScreen(new CourseMap()) });
+    it.push({ label: 'Practice a skill', right: 'unlimited', hint: 'Endless drills for one skill', go: () => setScreen(new SkillPicker()) });
+    it.push({ label: 'Your play style', right: a.style().label, hint: 'What the coach has learned from watching your hands', go: () => setScreen(new StyleScreen()) });
+    it.push({ label: 'Daily goal', right: `${s.goal} XP`, hint: '←/→ to change. Casual 10 · Regular 30 · Serious 50 · Insane 100', adj: d => { const v = [10, 30, 50, 100]; s.goal = v[clamp(v.indexOf(s.goal) + d, 0, 3)] || 30; academy.save(); }, go: () => this.items().find(i => i.adj).adj(1) });
+    it.push({ label: 'Back', go: mainMenu });
+    return it;
+  }
+  draw(cv) {
+    backdrop(cv);
+    let y = academyHeader(cv, cv.h < 30 ? 0 : 1);
+    const st = academy.style(), leak = academy.leakList()[0];
+    cv.center(y, `Style: ${st.label}${st.hands >= 20 ? ` · ${st.hands} hands analysed` : ''}`, [170, 200, 255]);
+    y++;
+    if (leak) { cv.center(y, `Leak: ${leak.text} (${Math.round(leak.rate * 100)}% of the time) · your course adapts to fix it`.slice(0, cv.w - 2), AC.bad); }
+    y += 2;
+    const items = this.items(); this.sel = clamp(this.sel, 0, items.length - 1);
+    const wide = cv.w >= 100, w = Math.min(wide ? 56 : cv.w - 4, 60), x = wide ? Math.round(cv.w / 2 - 48) : Math.round(cv.w / 2 - w / 2);
+    const step = cv.h - y > items.length * 2 + 3 ? 2 : 1;
+    items.forEach((it, i) => {
+      const on = i === this.sel, bg = on ? AC.hi : null;
+      if (on) { cv.fill(x, y, w, 1, bg); cv.text(x + 1, y, '▶', T.gold, bg, true); }
+      cv.text(x + 3, y, it.label.slice(0, w - 20), it.color || (on ? T.white : [175, 180, 195]), bg, on);
+      if (it.right) cv.text(x + w - it.right.length - 1, y, it.right, on ? T.gold : T.goldDim, bg, on);
+      screen.addHot(x, y, w, null, () => { this.sel = i; this.key('enter'); });
+      y += step;
+    });
+    if (wide) skillPanel(cv, x + w + 4, academyHeader.top || (cv.h < 30 ? 9 : 10), Math.min(34, cv.w - (x + w + 6)));
+    const it = items[this.sel];
+    if (it && it.hint) cv.center(cv.h - 2, it.hint.slice(0, cv.w - 2), T.gray);
+    cv.center(cv.h - 1, '↑↓ choose · Enter start · Esc back', T.dim);
+  }
+  key(k) {
+    const items = this.items();
+    if (k === 'up' || k === 'k') { this.sel = (this.sel + items.length - 1) % items.length; click(); }
+    else if (k === 'down' || k === 'j' || k === 'tab') { this.sel = (this.sel + 1) % items.length; click(); }
+    else if ((k === 'left' || k === 'right') && items[this.sel].adj) { items[this.sel].adj(k === 'left' ? -1 : 1); click(); }
+    else if (k === 'enter' || k === 'space') { select(); items[this.sel].go(); }
+    else if (k === 'escape' || k === 'q') { click(); mainMenu(); }
+  }
+}
+function LESSONS0() { return ACAD.LESSONS[0]; }
+LESSONS0.all = ACAD.LESSONS;
+
+function skillPanel(cv, x, y, w) {
+  if (w < 24) return;
+  const s = academy.s, wk = academy.weakness();
+  const tight = cv.h - y < 23;
+  cv.text(x, y, 'SKILLS', T.gold, null, true); y += tight ? 1 : 2;
+  for (const [id, sk] of Object.entries(ACAD.SKILLS)) {
+    const k = s.skills[id], r = k && k.n ? Math.round(k.r) : null, weak = wk[id] > 0.45 && k && k.n >= 3;
+    const nw = tight ? w - 13 : w - 6;
+    cv.text(x, y, `${sk.icon} ${sk.name}`.slice(0, nw), weak ? AC.bad : [190, 195, 210]);
+    cv.text(x + w - 5, y, r ? String(r).padStart(4) : '  · ', r ? (weak ? AC.bad : T.white) : T.dim, null, true);
+    if (tight) bar(cv, x + w - 12, y, 6, r ? (r - 400) / 1600 : 0, T.cyan, T.green);
+    else bar(cv, x, y + 1, w - 6, r ? (r - 400) / 1600 : 0, T.cyan, T.green);
+    y += tight ? 1 : 2;
+  }
+}
+
+function startLesson(l) {
+  startQuiz({ title: l.title, teach: l.teach, questions: academy.lessonQuestions(l), kind: 'lesson', lesson: l });
+}
+function startQuiz(session) { if (!session.questions.length && !session.teach) { toast('Academy', 'Nothing to review right now', T.cyan); return; } setScreen(new QuizScreen(session)); }
+
+class QuizScreen {
+  constructor(sess) {
+    Object.assign(this, { sess, page: sess.teach ? 0 : -1, i: 0, sel: 0, picked: null, ok: 0, combo: 0, bestCombo: 0, rating0: academy.rating, axp: 0, done: null, at: Date.now(), goal0: academy.s.day.hit });
+    sound.play('shuffle', { gain: 0.5 });
+  }
+  get q() { return this.sess.questions[this.i]; }
+  draw(cv) {
+    backdrop(cv);
+    const S = this.sess, w = Math.min(cv.w - 4, 84), x = Math.round(cv.w / 2 - w / 2);
+    const n = S.questions.length;
+    // top bar: title + progress
+    cv.text(x, 1, S.title, T.gold, null, true);
+    if (this.page < 0 && !this.done) {
+      bar(cv, x + S.title.length + 2, 1, Math.max(8, w - S.title.length - 16), this.i / Math.max(1, n), T.cyan, T.green);
+      const c = this.combo >= 2 ? `✦${this.combo} combo` : `${this.i + 1}/${n}`;
+      cv.text(x + w - c.length, 1, c, this.combo >= 2 ? AC.fire : T.gray, null, true);
+    }
+    if (this.done) return this.drawDone(cv, x, w);
+    if (this.page >= 0) {
+      const lines = S.teach[this.page];
+      const h = lines.length + 6, by = Math.max(3, Math.round(cv.h / 2 - h / 2));
+      const { x: bx } = centerBox(cv, w, h, `Lesson · ${this.page + 1}/${S.teach.length}`);
+      lines.forEach((l, j) => cv.text(bx + 4, by + 2 + j, l.slice(0, w - 8), j === 0 ? T.white : [195, 200, 215], BOX_BG, j === 0));
+      cv.center(by + h - 2, this.page + 1 < S.teach.length ? 'Enter: next' : `Enter: start ${n} questions`, T.gold, BOX_BG, true);
+      cv.center(cv.h - 1, 'Enter continue · Esc leave', T.dim);
+      return;
+    }
+    const q = this.q;
+    let y = 3;
+    for (const l of q.prompt) for (const ll of wrapText(l, w)) { cv.center(y++, ll, T.white, null, true); }
+    y++;
+    if (q.cards) y = this.drawCards(cv, y, q.cards) + 1;
+    // choices
+    const cw = Math.min(w, 46), cx = Math.round(cv.w / 2 - cw / 2);
+    q.choices.forEach((c, j) => {
+      const on = j === this.sel && this.picked == null;
+      let bg = on ? AC.hi : AC.panel, fg = on ? T.white : [200, 205, 220];
+      if (this.picked != null) { if (j === q.answer) { bg = [24, 70, 40]; fg = AC.ok; } else if (j === this.picked) { bg = [80, 24, 30]; fg = AC.bad; } else fg = T.dim; }
+      cv.fill(cx, y, cw, 1, bg);
+      cv.text(cx + 1, y, `${j + 1}`, T.goldDim, bg, true);
+      cv.text(cx + 4, y, c.slice(0, cw - 6), fg, bg, true);
+      if (this.picked != null && j === q.answer) cv.text(cx + cw - 2, y, '✓', AC.ok, bg, true);
+      if (this.picked === j && j !== q.answer) cv.text(cx + cw - 2, y, '✗', AC.bad, bg, true);
+      if (this.picked == null) screen.addHot(cx, y, cw, null, () => { this.sel = j; this.key('enter'); });
+      y += cv.h >= 34 ? 2 : 1;
+    });
+    if (this.picked != null) {
+      const right = this.picked === q.answer;
+      y++;
+      const d = this.lastDelta || 0;
+      cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}   rating ${d >= 0 ? '+' : ''}${Math.round(d)}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
+      for (const l of wrapText(q.explain, w - 4).slice(0, Math.max(1, cv.h - y - 2))) cv.center(y++, l, [190, 195, 210]);
+      cv.center(cv.h - 1, 'Enter continue', T.gold, null, true);
+    } else cv.center(cv.h - 1, `1-${q.choices.length} or ↑↓ + Enter to answer · Esc leave`, T.dim);
+  }
+  drawCards(cv, y, c) {
+    const card = (cx, cy, cards) => cards.forEach((k, j) => drawCard(cv, cx + j * 6, cy, k, 'md'));
+    const groups = [];
+    if (c.hole) groups.push(['You', c.hole]);
+    if (c.villain) groups.push(['Villain', c.villain]);
+    if (c.board && c.board.length) groups.push(['Board', c.board]);
+    const widths = groups.map(g => g[1].length * 6 - 1);
+    const total = widths.reduce((a, b) => a + b, 0) + (groups.length - 1) * 5;
+    let x = Math.round(cv.w / 2 - total / 2);
+    groups.forEach(([label, cards], gi) => {
+      cv.text(x, y, label, label === 'You' ? T.cyan : label === 'Villain' ? AC.bad : T.gray, null, true);
+      card(x, y + 1, cards);
+      x += widths[gi] + 5;
+    });
+    return y + 5;
+  }
+  drawDone(cv, x, w) {
+    const D = this.done, lines = [];
+    lines.push([`${D.ok}/${D.n} correct${D.bestCombo >= 3 ? ` · best combo ✦${D.bestCombo}` : ''}`, T.white, true]);
+    if (D.stars != null) lines.push([`${'★'.repeat(D.stars)}${'☆'.repeat(3 - D.stars)}  ${['Keep practising', 'Lesson passed', 'Great job', 'Perfect!'][D.stars]}`, T.gold, true]);
+    lines.push([`Rating ${D.r0} → ${D.r1}  (${D.r1 - D.r0 >= 0 ? '+' : ''}${D.r1 - D.r0})  ${academy.title}`, D.r1 >= D.r0 ? AC.ok : AC.bad, true]);
+    lines.push([`+${D.axp} Academy XP · today ${academy.s.day.axp}/${academy.s.goal}${academy.s.day.hit ? ' ✓' : ''}`, [190, 200, 220]]);
+    if (D.chips) lines.push([`Reward: +$${fmt(D.chips)} chips${D.xp ? ` · +${D.xp} XP` : ''}`, T.gold, true]);
+    if (D.goal) lines.push([`Daily goal reached! ${streakText()} · +$${fmt(D.goal.chips)}`, AC.fire, true]);
+    const h = lines.length + 6, by = Math.round(cv.h / 2 - h / 2);
+    if (D.goal || D.stars === 3) confetti(cv, this.done.at);
+    const { x: bx } = centerBox(cv, Math.min(w, 64), h, this.sess.kind === 'lesson' ? 'Lesson complete' : 'Session complete', D.goal ? AC.fire : T.gold);
+    lines.forEach(([t, c, b], j) => cv.text(bx + 4, by + 2 + j, t.slice(0, 58), c, BOX_BG, b));
+    cv.center(by + h - 2, 'Enter: back to the Academy · R: go again', T.gold, BOX_BG, true);
+  }
+  finish() {
+    const S = this.sess, n = S.questions.length;
+    const D = { ok: this.ok, n, bestCombo: this.bestCombo, r0: this.rating0, r1: academy.rating, axp: this.axp, at: Date.now() };
+    const goalBefore = this.goal0;
+    if (S.kind === 'lesson') { const r = academy.finishLesson(S.lesson, this.ok, n); Object.assign(D, { stars: r.stars, chips: r.chips, xp: r.xp }); }
+    if (S.kind === 'hotd') { const ok = this.ok === 1; academy.finishHotd(ok); if (ok) D.chips = 2500; }
+    if (!goalBefore && academy.s.day.hit) D.goal = { chips: 1000 + Math.min(30, academy.s.streak) * 250 };
+    D.r1 = academy.rating; D.axp = this.axp + (S.kind === 'lesson' ? 10 : 0);
+    if (academy.rating >= 1400) profile.unlock('acad_shark');
+    this.done = D;
+    sound.play(D.goal || D.stars === 3 ? 'jackpot' : this.ok >= n * 0.6 ? 'bigwin' : 'cashout');
+    submitScore(true);
+  }
+  key(k) {
+    if (this.done) {
+      if (k === 'r' && this.sess.kind !== 'hotd') { const S = this.sess; if (S.kind === 'lesson') return startLesson(S.lesson); return startQuiz(Object.assign({}, S, { questions: S.kind === 'workout' ? academy.workout(8) : S.kind === 'practice' ? academy.practice(S.skill) : S.kind === 'real' ? academy.realQuestions(8) : academy.reviewQuestions() })); }
+      if (k === 'enter' || k === 'escape' || k === 'space') { click(); setScreen(new AcademyHome()); }
+      return;
+    }
+    if (k === 'escape') { click(); setScreen(new AcademyHome()); return; }
+    if (this.page >= 0) { if (k === 'enter' || k === 'space' || k === 'right') { select(); this.page++; if (this.page >= this.sess.teach.length) { this.page = -1; if (!this.sess.questions.length) this.finish(); } } else if (k === 'left' && this.page > 0) this.page--; return; }
+    const q = this.q;
+    if (this.picked != null) {
+      if (k === 'enter' || k === 'space') { this.i++; this.picked = null; this.sel = 0; if (this.i >= this.sess.questions.length) this.finish(); else sound.play('deal', { gain: 0.5 }); }
+      return;
+    }
+    if (k === 'up' || k === 'k') { this.sel = (this.sel + q.choices.length - 1) % q.choices.length; click(); }
+    else if (k === 'down' || k === 'j' || k === 'tab') { this.sel = (this.sel + 1) % q.choices.length; click(); }
+    else if (/^[1-9]$/.test(k) && +k <= q.choices.length) { this.sel = +k - 1; this.pick(); }
+    else if (k === 'enter' || k === 'space') this.pick();
+  }
+  pick() {
+    const q = this.q, right = this.sel === q.answer;
+    this.picked = this.sel;
+    const r = academy.answer(q, right, { review: !!q.review, weight: q.hotd ? 1.5 : 1 });
+    if (q.real) academy.markReviewed(q.real);
+    this.lastDelta = r.delta; this.lastAxp = r.axp; this.axp += r.axp;
+    if (right) { this.ok++; this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo); sound.play(this.combo >= 5 ? 'bigwin' : 'win', { gain: 0.7 }); }
+    else { this.combo = 0; sound.play('error'); }
+  }
+}
+const PRAISE = ['Correct!', 'Nice!', 'Sharp!', 'On fire!', 'Unstoppable!', 'Poker brain!'];
+function pickPraise(c) { return PRAISE[Math.min(PRAISE.length - 1, Math.max(0, c - 1))]; }
+
+class CourseMap {
+  constructor() { this.sel = Math.max(0, ACAD.LESSONS.indexOf(academy.nextLesson())); }
+  draw(cv) {
+    backdrop(cv);
+    cv.center(1, 'C O U R S E   M A P', T.gold, null, true);
+    const rows = [];
+    ACAD.UNITS.forEach((u, ui) => { rows.push({ head: `Unit ${ui + 1} · ${u.name}` }); u.lessons.forEach(l => rows.push({ l })); });
+    const w = Math.min(cv.w - 4, 64), x = Math.round(cv.w / 2 - w / 2);
+    const selRow = rows.findIndex(r => r.l === ACAD.LESSONS[this.sel]);
+    const maxRows = cv.h - 5, off = clamp(selRow - maxRows + 3, 0, Math.max(0, rows.length - maxRows));
+    let y = 3;
+    const fy = academy.forYou();
+    for (const r of rows.slice(off, off + maxRows)) {
+      if (r.head) { cv.text(x, y, r.head, T.gold, null, true); y++; continue; }
+      const l = r.l, st = academy.s.lessons[l.id], open = academy.unlocked(l), on = ACAD.LESSONS[this.sel] === l, bg = on ? AC.hi : null;
+      if (on) cv.fill(x, y, w, 1, bg);
+      cv.text(x + 2, y, st ? '●' : open ? '○' : '·', st ? AC.ok : open ? T.white : T.dim, bg, true);
+      cv.text(x + 4, y, l.title + (fy.includes(l) ? '  ★ for you' : ''), open ? (on ? T.white : [190, 195, 210]) : T.dim, bg, on);
+      const right = st ? '★'.repeat(st.stars) + '☆'.repeat(3 - st.stars) : open ? ACAD.SKILLS[l.skill].name : 'locked';
+      cv.text(x + w - right.length - 1, y, right, st ? T.gold : T.dim, bg);
+      const idx = ACAD.LESSONS.indexOf(l);
+      screen.addHot(x, y, w, null, () => { this.sel = idx; this.key('enter'); });
+      y++;
+    }
+    cv.center(cv.h - 1, '↑↓ choose · Enter play (replay for more stars) · Esc back', T.dim);
+  }
+  key(k) {
+    const n = ACAD.LESSONS.length;
+    if (k === 'up' || k === 'k') { this.sel = (this.sel + n - 1) % n; click(); }
+    else if (k === 'down' || k === 'j') { this.sel = (this.sel + 1) % n; click(); }
+    else if (k === 'enter' || k === 'space') { const l = ACAD.LESSONS[this.sel]; if (!academy.unlocked(l)) { sound.play('error'); toast('Locked', 'Finish the lesson before it first', T.red); return; } select(); startLesson(l); }
+    else if (k === 'escape' || k === 'q') { click(); setScreen(new AcademyHome()); }
+  }
+}
+
+class SkillPicker {
+  constructor() { this.sel = 0; }
+  draw(cv) {
+    backdrop(cv);
+    const ids = Object.keys(ACAD.SKILLS), wk = academy.weakness();
+    const w = Math.min(cv.w - 4, 56), h = ids.length + 5;
+    const { x, y } = centerBox(cv, w, h, 'Practice a skill');
+    ids.forEach((id, i) => {
+      const on = i === this.sel, bg = on ? AC.hi : BOX_BG, k = academy.s.skills[id];
+      if (on) cv.fill(x + 2, y + 2 + i, w - 4, 1, bg);
+      cv.text(x + 3, y + 2 + i, `${ACAD.SKILLS[id].icon} ${ACAD.SKILLS[id].name}`, on ? T.white : [190, 195, 210], bg, on);
+      const right = (k && k.n >= 3 && wk[id] > 0.45 ? 'needs work · ' : '') + (k && k.n ? Math.round(k.r) : 'new');
+      cv.text(x + w - 3 - right.length, y + 2 + i, right, /needs/.test(right) ? AC.bad : T.goldDim, bg);
+      screen.addHot(x + 2, y + 2 + i, w - 4, null, () => { this.sel = i; this.key('enter'); });
+    });
+    cv.center(cv.h - 1, '↑↓ choose · Enter practise · Esc back', T.dim);
+  }
+  key(k) {
+    const ids = Object.keys(ACAD.SKILLS);
+    if (k === 'up' || k === 'k') { this.sel = (this.sel + ids.length - 1) % ids.length; click(); }
+    else if (k === 'down' || k === 'j') { this.sel = (this.sel + 1) % ids.length; click(); }
+    else if (k === 'enter' || k === 'space') { const id = ids[this.sel]; select(); startQuiz({ title: `Practice · ${ACAD.SKILLS[id].name}`, questions: academy.practice(id), kind: 'practice', skill: id }); }
+    else if (k === 'escape' || k === 'q') { click(); setScreen(new AcademyHome()); }
+  }
+}
+
+class StyleScreen {
+  draw(cv) {
+    backdrop(cv);
+    const st = academy.style(), s = academy.s, leaks = academy.leakList();
+    const lines = [[st.label, T.gold, true], [st.desc, [190, 195, 210]], ['']];
+    if (st.hands >= 20) lines.push([`VPIP ${Math.round(st.vpip * 100)}%  (hands you put chips in; winners: 18–28%)`, T.white], [`PFR  ${Math.round(st.pfr * 100)}%  (hands you raised preflop; close to VPIP is good)`, T.white], [`Aggression ${st.af.toFixed(1)}  (bets+raises ÷ calls after the flop; aim for 2+)`, T.white], ['']);
+    lines.push([`Decisions graded: ${s.decisions.good} good · ${s.decisions.bad} mistakes`, [170, 200, 255]]);
+    if (leaks.length) { lines.push(['', null], ['Leaks the coach found:', AC.bad, true]); for (const l of leaks) lines.push([`• ${l.text} (${Math.round(l.rate * 100)}% of ${l.n} spots) → ${l.fix}`, [230, 180, 180]]); }
+    else if (st.hands >= 20) lines.push(['', null], ['No big leaks right now. Nice!', AC.ok, true]);
+    lines.push(['', null], ['Play cash games or tournaments: the coach grades your real decisions,', T.dim], ['and your rating moves with them.', T.dim]);
+    const w = Math.min(cv.w - 4, 80), h = lines.length + 4;
+    const { x, y } = centerBox(cv, w, h, 'Your play style');
+    lines.forEach(([t, c, b], j) => cv.text(x + 3, y + 2 + j, String(t).slice(0, w - 6), c || T.white, BOX_BG, b));
+    cv.center(cv.h - 1, 'any key to go back', T.dim);
+  }
+  key() { click(); setScreen(new AcademyHome()); }
+}
+
+function academyMenu() { sound.setTrack('lounge'); setScreen(new AcademyHome()); }
+let lastCoachTip = 0;
+function initAcademy() {
+  academy = new ACAD.Academy(profile);
+  academy.listeners.push(e => {
+    if (e.type === 'goal') { toast('Daily goal reached!', `${streakText()} · +$${fmt(e.chips)}`, AC.fire); }
+    if (e.type === 'freeze') toast('Streak saved', `A streak freeze covered ${e.used} missed day${e.used > 1 ? 's' : ''}`, AC.ice);
+    if (e.type === 'freezeEarned') toast('Streak freeze earned', 'It protects your streak if you miss a day', AC.ice);
+    if (e.type === 'decision' && e.verdict === 'bad' && cfg.coachTips !== false && Date.now() - lastCoachTip > 25000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
+  });
+}
+
 function pokerMenu() {
   sound.setTrack('lounge');
   setScreen(new Menu('POKER', [
@@ -1555,13 +1889,14 @@ function mainMenu() {
   if (cfg.last) items.push({ label: `»  Continue: ${cfg.last.label}`, hint: 'Jump back into what you played last', action: () => { if (!continueLast()) careerMenu(); } });
   items.push(
     { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
+    { label: '✎  Academy', right: () => `${academy.liveStreak() ? '✦' + academy.liveStreak() + ' · ' : ''}${academy.s.day.hit ? 'goal ✓' : academy.s.day.axp + '/' + academy.s.goal + ' XP'}`, hint: () => `Daily poker lessons, drills and streaks · your skill rating: ${academy.rating} (${academy.title})`, action: academyMenu },
     { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
     { label: '♣  Play with friends', right: 'online', hint: 'Poker and blackjack tables with your friends', action: onlineMenu },
     { label: '★  Leaderboards & profile', right: () => (profile.spinReady() ? '★ free spin!' : myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
   );
-  setScreen(new Menu(null, items, { back: quit }));
+  setScreen(new Menu(null, items, { back: quit, footer: () => (sponsorInfo ? `Presented by ${sponsorInfo.name}${sponsorInfo.tagline ? ' · ' + sponsorInfo.tagline : ''}` : '') }));
 }
 
 function askName(next) {
@@ -1596,6 +1931,8 @@ function run(argv) {
     process.exit(1);
   }
   profile = new Profile();
+  initAcademy();
+  fetchSponsor();
   // equipped looks must still be owned (e.g. after a career reset); remember what's already unlocked
   const owns = profile.ownedUnlocks();
   if (cfg.myFelt && !owns.includes('felt:' + cfg.myFelt)) cfg.myFelt = '';
@@ -1672,4 +2009,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; } } };
+module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson } };

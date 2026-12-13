@@ -58,6 +58,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Daily lucky wheel**: a free spin every day for up to $10,000, with a 2% shot at the ★$50,000★ jackpot
 - **27 daily challenges** across poker, blackjack and every casino game, 3 new ones a day
 - **See what they had**: in solo games, once you fold you can see every hand still in play
+- **Poker Academy**: daily lessons, endless drills, streaks and a chess-style skill rating. The coach grades your real decisions at the table, finds your leaks and adapts your course (*main menu → Academy*)
 - **Player cards**: design your leaderboard card (clan tag, colors, emblem, and the felts and backs you've unlocked) in the [Card Studio](https://mini-poker.up.railway.app/studio). Log in with the code from *Profile → Card Studio*
 - **Supporter Pack**: optional, cosmetic-only (4 felts, 4 card backs, premium card frames, a ★ on the leaderboards). Sold on itch.io and redeemed on the [Store](https://mini-poker.up.railway.app/store) page. Chips are never for sale
 - **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
