@@ -17,15 +17,15 @@ const GITHUB = 'https://github.com/Clujkeebs/mini-poker';
 // ── recordings of the real game (generated in child processes, cached on disk) ──
 const { cacheFile } = require('./demo');
 const recs = { demo: null, screens: null, packed: new Map() };
-let genBusy = false;
+let genBusy = false, genAt = 0;
 function loadRecordings() {
   const read = f => { try { const st = fs.statSync(f); return { at: st.mtimeMs, data: JSON.parse(fs.readFileSync(f, 'utf8')) }; } catch { return null; } };
   const d = read(cacheFile('demo.json')), s = read(cacheFile('screens.json'));
   if (d) recs.demo = d; if (s) recs.screens = s;
   recs.packed.clear();
   const stale = x => !x || Date.now() - x.at > 6 * 3600e3 || x.data.version !== VERSION(); // re-record after every release
-  if ((stale(recs.demo) || stale(recs.screens)) && !genBusy && !process.env.MP_NO_RECORD) {
-    genBusy = true;
+  if ((stale(recs.demo) || stale(recs.screens)) && !genBusy && Date.now() - genAt > 30 * 60e3 && !process.env.MP_NO_RECORD) {
+    genBusy = true; genAt = Date.now(); // at most one attempt per half hour, even if a recording fails
     const run = (file, next) => { try { const p = spawn(process.execPath, [path.join(__dirname, file), '--gen'], { stdio: 'ignore', env: Object.assign({}, process.env) }); p.on('exit', next); p.on('error', next); } catch { next(); } };
     run('demo.js', () => run('screens.js', () => { genBusy = false; loadRecordings(); }));
   }
