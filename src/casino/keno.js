@@ -84,33 +84,62 @@ class KenoScreen extends CasinoScreen {
   draw(cv) {
     const W = cv.w, H = cv.h, now = Date.now();
     const ph = 6, tH = H - ph;
-    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix([10, 30, 50], [4, 10, 20], y / tH));
-    const cw = W >= 96 ? 5 : 4;
-    const gx = 2, gy = 1;
-    const drawnSet = new Set(this.drawn);
+    // lottery-lounge backdrop: deep blue with a soft glow behind the board
+    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) {
+      const g = Math.max(0, 1 - Math.hypot((x - W * 0.4) / (W * 0.5), (y - tH * 0.5) / (tH * 0.8)));
+      cv.set(x, y, ' ', null, mix(mix([8, 18, 40], [3, 6, 16], y / tH), [30, 70, 130], g * 0.35));
+    }
+    const sp = this.picks.size, drawnSet = new Set(this.drawn);
+    const tall = tH >= 24, rowH = tall ? 2 : 1;
+    const cw = W >= 130 ? 6 : W >= 96 ? 5 : 4;
+    const side = W - 10 * cw >= 34 ? 26 : 0; // room for the paytable on the right
+    const bw = 10 * cw, gx = Math.max(1, Math.round((W - side - bw) / 2) - (side ? 2 : 0));
+    const gy = Math.max(2, Math.round((tH - 8 * rowH - 3) / 2) + 1);
+    cv.center(Math.max(0, gy - 2), 'K  E  N  O', mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 300)), null, true, gx + bw / 2);
+    // board frame
+    cv.fill(gx - 1, gy - 1, bw + 1, 8 * rowH + 1, [6, 12, 28]);
     for (let n = 1; n <= 80; n++) {
       const i = n - 1, r = Math.floor(i / 10), c = i % 10;
-      const x = gx + c * cw, y = gy + r * (tH >= 22 ? 2 : 1);
-      const pick = this.picks.has(n), hit = drawnSet.has(n);
-      let bg = [24, 44, 70], fg = [170, 190, 210];
-      if (hit && pick) { bg = mix(T.gold, [255, 255, 255], 0.2 * Math.sin(now / 120)); fg = [10, 10, 10]; }
-      else if (hit) { bg = [150, 40, 50]; fg = T.white; }
-      else if (pick) { bg = [40, 120, 200]; fg = T.white; }
-      if (this.cur === i) bg = mix(bg, [255, 255, 255], 0.35);
-      cv.text(x, y, String(n).padStart(cw - 1) + ' ', fg, bg, pick || hit);
-      addHot(x, y, cw - 1, null, () => { this.cur = i; this.toggle(n); });
+      const x = gx + c * cw, y = gy + r * rowH;
+      const pick = this.picks.has(n), hit = drawnSet.has(n), last = this.drawn[this.drawn.length - 1] === n;
+      let bg = (r + c) % 2 ? [22, 40, 68] : [26, 46, 76], fg = [160, 180, 205];
+      if (hit && pick) { bg = mix(T.gold, [255, 255, 255], 0.15 + 0.15 * Math.sin(now / 120)); fg = [20, 12, 0]; }
+      else if (hit) { bg = last ? [220, 70, 80] : [130, 36, 50]; fg = T.white; }
+      else if (pick) { bg = [40, 120, 210]; fg = T.white; }
+      if (this.cur === i && this.state !== 'drawing') bg = mix(bg, [255, 255, 255], 0.4);
+      const label = (hit && pick ? '★' : '') + n;
+      cv.fill(x, y, cw - 1, 1, bg);
+      cv.text(x + Math.floor((cw - 1 - label.length) / 2), y, label, fg, bg, pick || hit);
+      for (let j = 0; j < rowH; j++) addHot(x, y + j, cw - 1, null, () => { this.cur = i; this.toggle(n); });
     }
+    // ball tube: the last balls drawn, newest first
+    const ty = gy + 8 * rowH + 1;
+    if (ty < tH - 1 && this.drawn.length) {
+      let x = gx;
+      for (const b of this.drawn.slice(-Math.floor(bw / 4)).reverse()) {
+        const mine = this.picks.has(b), bg = mine ? T.gold : [200, 205, 220];
+        cv.text(x, ty, String(b).padStart(2), [20, 16, 10], bg, true); x += 3;
+        if (x > gx + bw - 3) break;
+      }
+    } else if (ty < tH - 1) cv.center(ty, sp ? `${sp} number${sp === 1 ? '' : 's'} picked · Space to draw 20 balls` : 'Pick 1 to 10 numbers (Enter or click), or press Q for a quick pick', [170, 190, 215], null, false, gx + bw / 2);
     // paytable
-    const px = gx + 10 * cw + 3, sp = this.picks.size;
-    if (px + 20 < W) {
-      cv.text(px, gy, `PAYTABLE · ${sp || '-'} spot${sp === 1 ? '' : 's'}`, T.gold, null, true);
-      const row = PAY[sp] || {};
-      Object.keys(row).sort((a, b) => b - a).forEach((h, k) => {
-        const hot = this.state === 'picking' && this.finishedAt && now - this.finishedAt < 6000 && this.hits === +h;
-        cv.text(px, gy + 2 + k, `catch ${h}`.padEnd(10) + ('×' + fmt(row[h])).padStart(9), hot ? [10, 10, 10] : T.white, hot ? T.gold : null, hot);
-      });
-      if (sp) cv.text(px, gy + 3 + Object.keys(row).length, `payback ${(payback(sp) * 100).toFixed(0)}%`, T.dim);
-      if (this.drawn.length) cv.text(px, tH - 2, `${this.drawn.length}/20 drawn · ${this.drawn.filter(n => this.picks.has(n)).length} hits`, T.cyan, null, true);
+    if (side) {
+      const px = gx + bw + 3;
+      cv.fill(px - 1, gy - 1, side, 8 * rowH + 1, [10, 20, 42]);
+      cv.text(px, gy, sp ? `PAYTABLE · ${sp} SPOT${sp === 1 ? '' : 'S'}` : 'PAYTABLE', T.gold, null, true);
+      if (!sp) {
+        ['Pick your numbers first.', '', 'More picks = bigger', 'top prizes, but you', 'need more catches.', '', '10 spots, catch all 10:', '×100,000!']
+          .forEach((l, k) => cv.text(px, gy + 2 + k, l, k === 7 ? T.gold : [170, 185, 205], null, k === 7));
+      } else {
+        const row = PAY[sp] || {};
+        Object.keys(row).sort((a, b) => b - a).forEach((h, k) => {
+          const hot = this.state === 'picking' && this.finishedAt && now - this.finishedAt < 6000 && this.hits === +h;
+          const live = this.state === 'drawing' && this.drawn.filter(n => this.picks.has(n)).length === +h;
+          cv.text(px, gy + 2 + k, ` catch ${h}`.padEnd(11) + ('×' + fmt(row[h])).padStart(10) + ' ', hot ? [10, 10, 10] : live ? T.white : [215, 220, 235], hot ? T.gold : live ? [40, 90, 160] : null, hot);
+        });
+        if (tall || !this.drawn.length) cv.text(px, gy + 3 + Object.keys(row).length, `payback ${(payback(sp) * 100).toFixed(0)}%`, T.dim);
+      }
+      if (this.drawn.length) cv.text(px, gy + 8 * rowH - 1, `${this.drawn.length}/20 drawn · ${this.drawn.filter(n => this.picks.has(n)).length} hits`, T.cyan, null, true);
     }
     this.drawPanel(cv, tH, ph);
     const ax = Math.max(32, W - 46);
