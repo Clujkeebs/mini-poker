@@ -460,6 +460,32 @@ test('every academy question with cards is shown on a table', () => {
   for (const q of Object.values(A.STATIC).flat().filter(q => q.scene)) assert.ok(A.sceneView(q, 'You'), q.prompt[0]);
 });
 
+test('academy: plain lessons, new units and lesson levels', () => {
+  const assert = require('assert');
+  const A = require('../src/academy');
+  assert.ok(A.LESSONS.length >= 30);
+  for (const l of A.LESSONS) {
+    assert.ok(l.teach && l.teach.length, l.id);
+    for (const page of l.teach) for (const line of page) assert.ok(line.length <= 62, `${l.id}: line too long: ${line}`);
+    for (const q of l.pool || []) { assert.ok(q.choices.length >= 2 && q.answer === 0 && q.explain, l.id); }
+  }
+  // the beginner rewrite replaced the old jargon-first pages
+  assert.ok(!/needed equity = call/.test(JSON.stringify(A.LESSON.l_odds1.teach)));
+  // levels: pass with 2+ stars to level up, capped at the max, questions get longer
+  const fs = require('fs'), os = require('os'), path = require('path');
+  process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-lv-'));
+  const { Profile } = require('../src/profile');
+  const ac = new A.Academy(new Profile());
+  const l = A.LESSON.l_types;
+  const n0 = ac.lessonQuestions(l).length;
+  let r;
+  for (let i = 0; i < 8; i++) r = ac.finishLesson(l, 5, 5);
+  assert.strictEqual(ac.levelOf(l), A.MAX_LEVEL);
+  assert.ok(ac.lessonQuestions(l).length >= n0);
+  ac.finishLesson(l, 1, 5);
+  assert.strictEqual(ac.levelOf(l), A.MAX_LEVEL, 'a bad replay never loses a level');
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');

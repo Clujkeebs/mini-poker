@@ -435,8 +435,72 @@ UNITS.push({ name: 'Pro Skills', lessons: [
   { id: 'l_ev', title: 'Expected value', skill: 'pro', gens: ['ev', 'ev', 'callOrFold', 'ev'], teach: [
     ['EV (expected value) is what a play wins on average.', '', 'EV = (win% × what you win) − (lose% × what you lose)', '', 'A +EV play makes money over time even if it loses tonight.', 'Pros judge decisions by EV, not by results.']] },
 ] });
+
+// More to learn: units added after the Pro Skills, each lesson with its own question pool.
+const P = (diff, q, choices, explain) => ({ diff, prompt: q.split('\n'), choices, answer: 0, explain });
+UNITS.splice(UNITS.findIndex(u => u.name === 'Reading the Board') + 1, 0, { name: 'Reading Players', lessons: [
+  { id: 'l_types', title: 'The 5 player types', skill: 'reading', gens: [], teach: [
+    ['Every player has a style', '', 'At the table each bot has a label next to its name.', 'It tells you how it plays:', '', '  Tight / Nit: plays few hands. A bet means a good hand.', '  Loose: plays lots of hands and calls a lot.', '  Maniac: bets and raises with almost anything.', '  Bluffer: bets big with nothing quite often.', '  Pro / TAG: plays few hands, but plays them hard.'],
+    ['How to beat each one', '', 'Tight player bets big? Believe them and fold.', 'Loose player? Don\'t bluff. Bet your good hands big.', 'Maniac? Wait for a good hand and let them bet into you.', 'Bluffer? Call more often with decent hands.']],
+    pool: [
+      P(800, 'A "Tight" player who rarely bets suddenly bets big.\nWhat do they usually have?', ['A strong hand', 'A bluff', 'Nothing at all'], 'Tight players only bet big with good hands. Believe them unless you are very strong.'),
+      P(900, 'Against a "Loose" player who calls everything,\nwhat works best?', ['Betting your good hands, not bluffing', 'Bluffing a lot', 'Always checking'], 'They call too much, so bluffs fail, but your good hands get paid.'),
+      P(1000, 'A "Maniac" raises every hand. You have an okay hand.\nWhat is usually best?', ['Wait for a strong hand, then let them bet into you', 'Re-raise every hand', 'Fold everything forever'], 'Maniacs give chips away. Be patient and let them bluff into your good hands.'),
+      P(1000, 'A "Bluffer" bets big on the river. You have one pair.\nWhat should you lean toward?', ['Calling more often', 'Always folding', 'Raising all-in every time'], 'Bluffers bet big with nothing often, so a decent hand can call more.'),
+      P(1100, 'Which player type is hardest to play against?', ['Pro / TAG (few hands, played hard)', 'Loose (calls everything)', 'Maniac'], 'Tight-aggressive players are disciplined and pressure you. That is why it\'s the winning style.'),
+    ] },
+  { id: 'l_tells', title: 'Betting patterns', skill: 'reading', gens: ['texture'], teach: [
+    ['Bets tell a story', '', 'You can\'t see cards, but you can see bets.', '', '• A big bet after a scary card often means they hit it.', '• Checking and then suddenly raising = usually strong.', '• A tiny bet on the river is often a weak hand', '  hoping to get to showdown cheaply.'],
+    ['Ask: does the story make sense?', '', 'Think back over the hand. Did they act strong', 'the whole way? Then a big river bet makes sense.', '', 'Did they check, check, then bet huge when the', 'flush card came? Maybe they hit it, maybe a bluff.']],
+    pool: [
+      P(900, 'A player checks, you bet, and they RAISE.\nWhat does that usually mean?', ['A strong hand', 'A weak hand', 'They misclicked'], 'Check-raising is one of the strongest moves in poker. Respect it.'),
+      P(1000, 'The 3rd heart lands on the river and your opponent\nbets big. What might they have?', ['A flush', 'Nothing, always', 'One small pair'], 'Big bets after the scary card often mean they hit it. Not always, but often.'),
+      P(1100, 'A very small bet on the river often means…', ['A weak hand wanting a cheap showdown', 'The nuts every time', 'Nothing can be learned'], 'Tiny bets are often "blocking bets" from medium or weak hands.'),
+      P(1200, 'A player who acted weak all hand makes a huge bet\nat the end. The best first step is…', ['Ask if their story makes sense', 'Always call', 'Always fold'], 'Replay the hand. A story that doesn\'t add up is more likely a bluff.'),
+    ] },
+] });
+UNITS.splice(UNITS.findIndex(u => u.name === 'Outs & Equity') + 1, 0, { name: 'Beginner Mistakes', lessons: [
+  { id: 'l_mist1', title: 'Calling too much', skill: 'odds', gens: ['callOrFold', 'potOdds'], teach: [
+    ['The most common leak', '', 'Beginners call "just to see" way too often.', 'Each small call adds up to a lot of lost chips.', '', 'If you wouldn\'t bet or raise, ask yourself:', 'do I really need to call here?'],
+    ['Fold more, raise more', '', 'Good players mostly fold or raise.', 'Calling is for special spots, like when the', 'pot odds are right for your draw.']],
+    pool: [
+      P(800, 'You have nothing but want to "see one more card"\nfor a big bet. Usually you should…', ['Fold', 'Call', 'Go all-in'], 'Calling big bets with nothing is the #1 way to lose chips slowly.'),
+      P(900, 'Good players mostly…', ['Fold or raise', 'Call everything', 'Check everything'], 'Raising gives you two ways to win. Calling a lot gives chips away.'),
+      P(1000, 'You call because "I already put chips in". This is…', ['A mistake: chips in the pot aren\'t yours any more', 'Always correct', 'Good strategy'], 'Only the future matters. Chips you already bet belong to the pot.'),
+    ] },
+  { id: 'l_mist2', title: 'Chasing and overvaluing', skill: 'outs', gens: ['outs', 'ruleOf4'], teach: [
+    ['Don\'t chase every draw', '', 'Needing one card for a flush feels exciting,', 'but you miss most of the time (about 4 in 5 per card).', '', 'Only chase when the price is cheap enough', '(remember pot odds).'],
+    ['One pair is not a monster', '', 'Top pair feels great, but on a scary board', 'with lots of betting, it is often beaten.', '', 'Big pot + lots of raises + one pair = slow down.']],
+    pool: [
+      P(900, 'You have a flush draw on the turn. Someone bets the\nwhole pot. Chance to hit ≈ 18%, you need 33%. So…', ['Fold', 'Call', 'Always raise'], '18% is less than 33%: the price is too high.'),
+      P(1000, 'You have top pair. Two players raise big on a board\nwith four hearts. You should…', ['Be careful: one pair is often beaten here', 'Go all-in, top pair always wins', 'Raise again'], 'Lots of action on a scary board usually means someone has more than one pair.'),
+      P(1100, 'Roughly how often do you hit a flush draw with ONE\ncard to come?', ['About 1 in 5', 'About 1 in 2', 'Almost always'], '9 outs × 2 ≈ 18%, about 1 time in 5.'),
+    ] },
+] });
+UNITS.splice(UNITS.findIndex(u => u.name === 'Pro Skills'), 0, { name: 'Casino Smarts', lessons: [
+  { id: 'l_edge', title: 'The house edge', skill: 'pro', gens: [], teach: [
+    ['The casino always has a small edge', '', 'Every casino game pays a little less than fair.', 'That gap is the HOUSE EDGE.', '', 'Roulette (one zero): about 2.7%.', 'So on average, every $100 bet loses about $2.70.', '', 'In the short run anything happens. In the long run', 'the edge wins. In Mini Poker it\'s only play money!'],
+    ['Systems don\'t beat it', '', '"Double your bet after every loss" (the MARTINGALE)', 'feels safe, but one long losing streak wipes out', 'all the small wins. Table limits stop you too.', '', 'No betting pattern changes the house edge.', 'Blackjack with perfect play is one of the best games.']],
+    pool: [
+      P(800, 'What is the "house edge"?', ['The small advantage the casino has in every game', 'A rule about table limits', 'The seat next to the dealer'], 'Every bet pays a bit less than fair. That gap is the casino\'s edge.'),
+      P(900, 'Roulette has a 2.7% edge. You bet $100 a thousand\ntimes. On average you lose about…', ['$2,700', '$0', '$100'], '1,000 × $100 × 2.7% = $2,700. Over many bets, the edge adds up.'),
+      P(1000, 'Doubling your bet after every loss (Martingale)…', ['Can\'t beat the house edge; a losing streak wipes you out', 'Guarantees a profit', 'Removes the house edge'], 'Long losing streaks happen, and table limits stop the doubling.'),
+      P(1100, 'Which game gives the player the best odds when\nplayed perfectly?', ['Blackjack with basic strategy', 'Slots', 'Keno'], 'Perfect blackjack has a house edge under 1%. Slots are usually much worse.'),
+    ] },
+  { id: 'l_session', title: 'Smart sessions', skill: 'mental', gens: [], teach: [
+    ['Set your limits first', '', 'Before you start, decide two numbers:', '• how much you are willing to lose', '• a win amount where you happily stop', '', 'Then stick to them, win or lose.'],
+    ['Streaks are normal', '', 'Five reds in a row does NOT make black "due".', 'Every spin is brand new. This mistake is called', 'the GAMBLER\'S FALLACY.']],
+    pool: [
+      P(800, 'Red came up 5 times in a row. The next spin is…', ['Just as likely to be red as before', 'Much more likely to be black', 'Guaranteed red'], 'Each spin is independent. Thinking black is "due" is the gambler\'s fallacy.'),
+      P(900, 'A good habit before a casino session is…', ['Setting a loss limit and a win goal', 'Bringing everything you have', 'Playing until you win it back'], 'Limits keep a bad night small and let you leave happy.'),
+      P(1000, 'You lost a lot and want to bet big to win it back.\nThis is called…', ['Chasing losses (a kind of tilt)', 'A winning strategy', 'Card counting'], 'Chasing losses leads to bigger losses. Take a break.'),
+    ] },
+] });
 const LESSONS = UNITS.flatMap((u, ui) => u.lessons.map((l, li) => Object.assign(l, { unit: ui, index: li })));
 const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
+// beginner-friendly wording for the original lessons
+{ const PLAIN = require('./lessons_plain'); for (const l of LESSONS) if (PLAIN[l.id]) l.teach = PLAIN[l.id]; }
+const MAX_LEVEL = 5;
 
 // ───────────────────────── state ─────────────────────────
 function fresh() {
@@ -575,18 +639,23 @@ class Academy {
     const s = this.s, first = !s.lessons[l.id], acc = total ? ok / total : 1;
     const stars = acc >= 1 ? 3 : acc >= 0.8 ? 2 : acc >= 0.5 ? 1 : 0;
     const prev = s.lessons[l.id] || { stars: 0, best: 0, done: 0, plays: 0 };
-    s.lessons[l.id] = { stars: Math.max(prev.stars, stars), best: Math.max(prev.best, acc), done: prev.done || Date.now(), plays: prev.plays + 1 };
+    // levels (like Duolingo): replay a lesson and pass with 2+ stars to level it up, up to 5, harder each time
+    const lv0 = prev.level || (prev.done ? 1 : 0);
+    const level = stars >= 2 ? Math.min(MAX_LEVEL, lv0 + 1) : Math.max(1, lv0);
+    s.lessons[l.id] = { stars: Math.max(prev.stars, stars), best: Math.max(prev.best, acc), done: prev.done || Date.now(), plays: prev.plays + 1, level };
     const p = this.profile;
     let chips = 0, xp = 0;
     if (first && stars > 0) { chips = 1500 + l.unit * 750; xp = 30; }
+    else if (level > lv0 && lv0 >= 1) { chips = 750 * level; xp = 10 * level; }
     else if (stars > prev.stars) { chips = 500 * (stars - prev.stars); xp = 10; }
     if (chips) { p.bankroll += chips; p.addXp(xp); }
     this.addAxp(10 + (stars === 3 ? 5 : 0));
     p.unlock && p.unlock('acad_first');
     if (LESSONS.every(x => s.lessons[x.id])) p.unlock && p.unlock('acad_grad');
     p.save(); this.save();
-    return { stars, chips, xp, first };
+    return { stars, chips, xp, first, level, levelUp: level > lv0 && lv0 >= 1 };
   }
+  levelOf(l) { const r = this.s.lessons[l.id]; return r ? (r.level || 1) : 0; }
 
   // ── adaptive engine ──
   // weakness 0..1 per skill from quiz accuracy, skill rating and leaks seen at the table
@@ -637,11 +706,13 @@ class Academy {
   }
   seed() { return (Math.random() * 2 ** 31) >>> 0; }
   lessonQuestions(l) {
-    const qs = [];
-    for (const g of l.gens) qs.push(this.makeGen(g, this.seed()));
-    const st = shuffle((STATIC[l.skill] || []).slice()).slice(0, l.gens.length ? 2 : 4);
+    const qs = [], lv = this.levelOf(l), want = 5 + Math.min(3, lv); // replays get longer…
+    const target = this.s.rating + lv * 120;                          // …and harder
+    for (const g of l.gens) qs.push(this.makeGen(g, this.seed(), target));
+    const own = (l.pool || []).map(q => Object.assign({ skill: l.skill }, q));
+    const st = shuffle(own.length ? own : (STATIC[l.skill] || []).slice()).slice(0, l.gens.length ? 2 + Math.min(2, lv) : 5);
     qs.push(...st.map(shuffleChoices));
-    while (qs.length < 5 && l.gens.length) qs.push(this.makeGen(pick(Math.random, l.gens), this.seed()));
+    while (qs.length < want && l.gens.length) qs.push(this.makeGen(pick(Math.random, l.gens), this.seed(), target));
     return shuffle(qs);
   }
   // adaptive daily workout: weighted by weakness, difficulty near your rating, plus a real hand
@@ -878,4 +949,4 @@ function sceneView(q, youName = 'You') {
   };
 }
 const pick2 = (rand, a) => a[Math.floor(rand() * a.length)];
-module.exports = { signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };
+module.exports = { MAX_LEVEL, signed, TABLE_WEIGHT, GLOSSARY, glossaryFor, sceneView, glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };

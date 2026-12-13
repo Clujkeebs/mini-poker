@@ -1709,7 +1709,9 @@ function skillPanel(cv, x, y, w) {
 }
 
 function startLesson(l) {
-  startQuiz({ title: l.title, teach: l.teach, questions: academy.lessonQuestions(l), kind: 'lesson', lesson: l });
+  const lv = academy.levelOf(l);
+  // first time: the full lesson. Replays: straight to (harder) questions, Duolingo style
+  startQuiz({ title: lv ? `${l.title} · Level ${Math.min(lv + 1, ACAD.MAX_LEVEL)}` : l.title, teach: lv ? null : l.teach, questions: academy.lessonQuestions(l), kind: 'lesson', lesson: l });
 }
 function startQuiz(session) { if (!session.questions.length && !session.teach) { toast('Academy', 'Nothing to review right now', T.cyan); return; } setScreen(new QuizScreen(session)); }
 
@@ -1877,6 +1879,8 @@ class QuizScreen {
     if (D.stars != null) lines.push([`${'★'.repeat(D.stars)}${'☆'.repeat(3 - D.stars)}  ${['Keep practising', 'Lesson passed', 'Great job', 'Perfect!'][D.stars]}`, T.gold, true]);
     lines.push([`Rating ${D.r0} → ${D.r1}  (${D.r1 - D.r0 >= 0 ? '+' : ''}${D.r1 - D.r0})  ${academy.title}`, D.r1 >= D.r0 ? AC.ok : AC.bad, true]);
     lines.push([`+${D.axp} Academy XP · today ${academy.s.day.axp}/${academy.s.goal}${academy.s.day.hit ? ' ✓' : ''}`, [190, 200, 220]]);
+    if (D.levelUp) lines.push([D.level >= ACAD.MAX_LEVEL ? '♛ LEGENDARY! This lesson is fully mastered' : `▲ Level up! Now level ${D.level} of ${ACAD.MAX_LEVEL}`, AC.fire, true]);
+    else if (this.sess.kind === 'lesson' && D.stars < 2 && D.level) lines.push(['Get 2+ stars to level this lesson up', [170, 180, 200]]);
     if (D.chips) lines.push([`Reward: +$${fmt(D.chips)} chips${D.xp ? ` · +${D.xp} XP` : ''}`, T.gold, true]);
     if (D.goal) lines.push([`Daily goal reached! ${streakText()} · +$${fmt(D.goal.chips)}`, AC.fire, true]);
     const h = lines.length + 6, by = Math.round(cv.h / 2 - h / 2);
@@ -1889,7 +1893,7 @@ class QuizScreen {
     const S = this.sess, n = S.questions.length;
     const D = { ok: this.ok, n, bestCombo: this.bestCombo, r0: this.rating0, r1: academy.rating, axp: this.axp, at: Date.now() };
     const goalBefore = this.goal0;
-    if (S.kind === 'lesson') { const r = academy.finishLesson(S.lesson, this.ok, n); Object.assign(D, { stars: r.stars, chips: r.chips, xp: r.xp }); }
+    if (S.kind === 'lesson') { const r = academy.finishLesson(S.lesson, this.ok, n); Object.assign(D, { stars: r.stars, chips: r.chips, xp: r.xp, level: r.level, levelUp: r.levelUp }); }
     if (S.kind === 'hotd') { const ok = this.ok === 1; academy.finishHotd(ok); if (ok) D.chips = 2500; }
     if (!goalBefore && academy.s.day.hit) D.goal = { chips: 1000 + Math.min(30, academy.s.streak) * 250 };
     D.r1 = academy.rating; D.axp = this.axp + (S.kind === 'lesson' ? 10 : 0);
@@ -1949,13 +1953,14 @@ class CourseMap {
       if (on) cv.fill(x, y, w, 1, bg);
       cv.text(x + 2, y, st ? '●' : open ? '○' : '·', st ? AC.ok : open ? T.white : T.dim, bg, true);
       cv.text(x + 4, y, l.title + (fy.includes(l) ? '  ★ for you' : ''), open ? (on ? T.white : [190, 195, 210]) : T.dim, bg, on);
-      const right = st ? '★'.repeat(st.stars) + '☆'.repeat(3 - st.stars) : open ? ACAD.SKILLS[l.skill].name : 'locked';
+      const lv = academy.levelOf(l);
+      const right = st ? `${lv >= ACAD.MAX_LEVEL ? '♛ MAX' : 'Lv ' + lv}  ${'★'.repeat(st.stars)}${'☆'.repeat(3 - st.stars)}` : open ? ACAD.SKILLS[l.skill].name : 'locked';
       cv.text(x + w - right.length - 1, y, right, st ? T.gold : T.dim, bg);
       const idx = ACAD.LESSONS.indexOf(l);
       screen.addHot(x, y, w, null, () => { this.sel = idx; this.key('enter'); });
       y++;
     }
-    cv.center(cv.h - 1, '↑↓ choose · Enter play (replay for more stars) · Esc back', T.dim);
+    cv.center(cv.h - 1, '↑↓ choose · Enter play · replay to level up (harder each level, up to ♛) · Esc back', T.dim);
   }
   key(k) {
     const n = ACAD.LESSONS.length;
