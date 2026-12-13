@@ -760,6 +760,8 @@ const GLOSSARY = [
   ['Button (BTN, D)', /\b(button|BTN)\b/i, 'The dealer seat, marked with a white D. It acts last after the flop, which makes it the best seat.'],
   ['Small blind (SB)', /\b(small blind|SB)\b/i, 'The seat left of the button. Pays a forced half-bet before the cards are dealt.'],
   ['Big blind (BB)', /\b(big blinds?|BB)\b/i, 'Two seats left of the button. Pays a forced full bet. Stacks are often counted in big blinds: "10 BB" = 10 of those bets.'],
+  ['Ante', /\bantes?\b/i, 'A small amount EVERY player puts in before the cards. Some casinos use antes so every pot starts bigger.'],
+  ['Straddle', /\bstraddle/i, 'An extra blind: the player after the big blind puts in double the big blind before seeing cards. Makes pots bigger.'],
   ['Under the gun (UTG)', /\b(under the gun|UTG)\b/i, 'First to act before the flop. Everyone acts after you, so it is the hardest seat: play only strong hands.'],
   ['Hijack (HJ) / Cutoff (CO)', /\b(hijack|HJ|cutoff|CO)\b/i, 'The two seats just before the button. Late seats, so you can play more hands.'],
   ['Position', /\bposition\b/i, 'Where you sit compared with the button. Acting later ("in position") means you see what others do first.'],

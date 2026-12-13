@@ -205,6 +205,8 @@ class Table {
     // sync seat indices (engine seats may have been cleared for leavers)
     for (const p of [...this.players.values()]) if (!e.seats[p.seat] || e.seats[p.seat].id !== p.id) this.players.delete(p.id);
     for (const st of e.seats) if (st) st.startStack = st.chips;
+    // casino traits (antes, straddles, special hands) get a say before each deal
+    if (this.opts.beforeHand) { try { this.opts.beforeHand(e, this, (this.handsPlayed || 0) + 1); } catch (err) { /* a trait must never stop the game */ } }
     if (!e.startHand()) { this.broadcast(); return; }
     this.handsPlayed = (this.handsPlayed || 0) + 1;
     this.broadcast();
@@ -259,6 +261,7 @@ class Table {
       const delay = this._d(e.revealAll ? 2000 : 1100, 'street');
       this._later(() => { e.advance(); this.broadcast(); this._step(); }, delay);
     } else if (e.status === 'hand_done') {
+      if (this.opts.afterHand && this._traitHand !== e.handNo) { this._traitHand = e.handNo; try { this.opts.afterHand(e, this); } catch (err) { /* ignore */ } }
       this._banter();
       this.broadcast();
       const delay = this._d(this.opts.nextHandDelay + (e.result && e.result.showdown ? 2000 : 0), 'handEnd');

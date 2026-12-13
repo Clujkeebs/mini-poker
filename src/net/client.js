@@ -58,6 +58,7 @@ class SoloConnection extends EventEmitter {
       targetBots: o.bots, autoRefillBots: !o.tournament, nextHandDelay: 3500,
       speed: o.speed || 1, foldMode: o.foldMode || 'watch', waitForKey: !!o.waitForKey,
       tournament: o.tournament || null, botStyles: o.botStyles || null,
+      beforeHand: o.beforeHand || null, afterHand: o.afterHand || null,
     });
     this.id = this.table.addHuman(o.name, view => this.emit('view', view, null));
     this.table.opts.heroId = this.id;

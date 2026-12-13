@@ -310,7 +310,7 @@ function academy(ctx) {
       <li><b>Questions on a real table</b>: scenarios show up exactly like a hand you are playing, with every seat labelled.</li>
       <li><b>No confusing slang</b>: button, river, outs and 40 more poker words explained in plain English. Press W anywhere to look one up.</li>
       <li><b>Pro skills</b>: blackjack basic strategy, Hi-Lo card counting, the true count, combos and expected value.</li>
-      <li><b>10 hidden casinos</b>, each with its own felt and cards, that open up as your skill rating and level grow.</li>
+      <li><b>10 hidden casinos</b>, each with its own felt, cards and house rule (straddles, antes, deep stacks, heads-up duels, jackpots), that open up as your skill rating and level grow.</li>
       <li><b>It adapts to you.</b> Call too much? Open too wide? The coach notices, tells you, and builds your daily workout around it.</li>
       <li><b>Hands from your own games</b> come back as quiz questions, so you can fix the mistake you actually made.</li>
       <li><b>Daily goal, streaks and streak freezes</b>, a shared Hand of the Day, chip rewards and achievements.</li>

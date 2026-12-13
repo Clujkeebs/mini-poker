@@ -449,6 +449,35 @@ test('crash: skip-to-crash after cashing out, autoplay keeps chips conserved', (
   assert(Math.abs(r.diff) < 1e-6, 'chips conserved ' + r.diff);
 });
 
+test('hidden casino house rules keep chips conserved', () => {
+  const { Engine } = require('../src/game/engine');
+  const { TRAITS, applyTrait } = require('../src/game/traits');
+  const assert = require('assert');
+  assert.strictEqual(Object.keys(TRAITS).length, 10);
+  let seed = 3; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (const id of Object.keys(TRAITS)) {
+    const o = applyTrait(id, { bots: 5, smallBlind: 100, startingChips: 20000 });
+    const n = o.bots + 1, e = new Engine({ smallBlind: o.smallBlind, bigBlind: o.smallBlind * 2 });
+    for (let i = 0; i < n; i++) e.addPlayer({ id: 'p' + i, name: i ? 'B' + i : 'You', chips: 20000 });
+    const table = { opts: { heroId: 'p0' }, players: new Map([['p0', { seat: 0 }]]) };
+    let added = 0; const say = e._say.bind(e);
+    e._say = (m, k) => { const b = /house pays you ([\d,]+)!/.exec(m); if (b) added += +b[1].replace(/,/g, ''); say(m, k); };
+    for (let h = 1; h <= 400; h++) {
+      for (const s of e.seats) if (s && s.chips < e.bb * 3) { s.chips += 20000; added += 20000; }
+      o.beforeHand(e, table, h); assert.ok(e.startHand(rnd), id);
+      let g = 0;
+      while (e.status !== 'hand_done') {
+        if (e.status === 'street_done') { e.advance(); continue; }
+        const L = e.legal(e.toAct), r = rnd();
+        e.act(e.toAct, r < 0.25 && !L.canCheck ? { type: 'fold' } : r < 0.15 ? { type: 'raise', amount: Math.min(L.maxRaiseTo, L.minRaiseTo || L.maxRaiseTo) } : L.canCheck ? { type: 'check' } : { type: 'call' });
+        assert.ok(++g < 500, id + ' stuck');
+      }
+      if (o.afterHand) o.afterHand(e, table);
+    }
+    assert.strictEqual(e.seats.reduce((a, s) => a + (s ? s.chips : 0), 0), n * 20000 + added, id + ' chips');
+  }
+});
+
 test('unlockables: levels and achievements unlock felts/backs; achievement ids exist', () => {
   const { ACHIEVEMENTS, UNLOCKS, CHALLENGES } = require('../src/profile');
   const T = require('../src/ui/theme');

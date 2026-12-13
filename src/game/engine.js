@@ -9,6 +9,8 @@ class Engine {
   constructor({ smallBlind = 10, bigBlind = 20 } = {}) {
     this.sb = smallBlind;
     this.bb = bigBlind;
+    this.ante = 0;        // everyone puts this in before the cards (dead money)
+    this.straddle = false; // the seat after the big blind posts a 2x-big-blind straddle
     this.seats = new Array(MAX_SEATS).fill(null);
     this.dealer = -1;
     this.handNo = 0;
@@ -66,7 +68,7 @@ class Engine {
   _say(msg, kind = 'info') {
     // readable numbers (77,775) and "You call", not "You calls"
     msg = msg.replace(/(^|[^#\d,.])(\d{4,})(?![\d,.])/g, (m, pre, n) => pre + Number(n).toLocaleString('en-US'));
-    msg = msg.replace(/(^|── )You (calls|raises|checks|folds|bets|goes|posts|wins|shows|mucks|has|splits|collects|is)\b/g, (m, pre, v) => pre + 'You ' + ({ goes: 'go', has: 'have', is: 'are' }[v] || v.replace(/s$/, '')));
+    msg = msg.replace(/(^|── )You (calls|raises|checks|folds|bets|goes|posts|wins|shows|mucks|has|splits|collects|is|sits|leaves|antes)\b/g, (m, pre, v) => pre + 'You ' + ({ goes: 'go', has: 'have', is: 'are' }[v] || v.replace(/s$/, '')));
     this.log.push({ msg, kind, t: Date.now() }); if (this.log.length > 60) this.log.shift(); }
 
   startHand(rand = Math.random) {
@@ -90,16 +92,29 @@ class Engine {
     this._say(`── Hand #${this.handNo} ── ${this.seats[this.dealer].name} has the dealer button`, 'hand');
     this._post(this.sbSeat, this.sb, 'SB');
     this._post(this.bbSeat, this.bb, 'BB');
+    if (this.ante > 0) {
+      for (const i of active) {
+        const p = this.seats[i], a = Math.min(this.ante, p.chips);
+        p.chips -= a; p.total += a;
+        if (p.chips === 0) p.allIn = true;
+      }
+      this._say(`Everyone antes ${this.ante}`);
+    }
+    let lastBlind = this.bbSeat, toCallNow = this.bb;
+    if (this.straddle && active.length >= 4) {
+      const st = this._next(this.bbSeat, p => p.inHand && !p.allIn);
+      if (st >= 0 && st !== this.dealer && st !== this.sbSeat) { this._post(st, this.bb * 2, 'STRADDLE'); lastBlind = st; toCallNow = this.bb * 2; }
+    }
     // deal two rounds starting left of dealer
     for (let r = 0; r < 2; r++) {
       let i = this.dealer;
       for (let k = 0; k < active.length; k++) { i = this._next(i, p => p.inHand); this.seats[i].hole.push(this.deck.pop()); }
     }
     this.street = 'preflop';
-    this.currentBet = this.bb;
+    this.currentBet = toCallNow;
     this.minRaise = this.bb;
     this.needs = new Set(this.playersInHand().filter(x => !x.p.allIn).map(x => x.i));
-    this.toAct = this._next(this.bbSeat, (p, i) => this.needs.has(i));
+    this.toAct = this._next(lastBlind, (p, i) => this.needs.has(i));
     this.status = 'betting';
     this._settleIfNoAction();
     return true;

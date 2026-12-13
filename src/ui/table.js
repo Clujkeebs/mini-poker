@@ -46,17 +46,13 @@ function chipSet(amount) {
   return out.length ? out : [[CHIPS[9][1], CHIPS[9][2], 1]];
 }
 function chipColors(amount) { return chipSet(amount).map(c => c[0]); }
-// a row of chips: each denomination is a disc with a striped ring (◎ on the chip colour),
-// with a thin edge mark when there are several of it, so a stack reads as a stack
+// a row of chips: one clean round chip per denomination, sitting right on the felt
 function chipRow(cv, x, y, amount) {
   let sx = x;
-  for (const [face, ring, n] of chipSet(amount)) {
-    cv.set(sx++, y, '◎', ring, face, true);
-    if (n >= 2) cv.set(sx++, y, n >= 3 ? '▐' : '▕', face, null);
-  }
+  for (const [face] of chipSet(amount)) cv.set(sx++, y, '●', face, null, true);
   return sx - x;
 }
-function chipRowWidth(amount) { return chipSet(amount).reduce((w, c) => w + (c[2] >= 2 ? 2 : 1), 0); }
+function chipRowWidth(amount) { return chipSet(amount).length; }
 
 function layout(W, H) {
   const big = W >= 96 && H >= 32;

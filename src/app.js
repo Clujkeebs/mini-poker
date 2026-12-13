@@ -11,6 +11,7 @@ const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
 const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES } = require('./profile');
 const { Tracker } = require('./tracker');
+const { TRAITS, applyTrait } = require('./game/traits');
 const { OnlineConnection, SoloConnection } = require('./net/client');
 const { ordinal } = require('./game/table');
 const { BlackjackScreen } = require('./blackjack_screen');
@@ -1283,8 +1284,8 @@ function careerMenu() {
   items.push({ label: `── Hidden casinos · ${found}/${hidden.length} found ──`, hint: 'Get better (Academy skill rating or level) to find them', locked: () => true, lockText: () => 'Get better to find them', action() {} });
   for (const t of hidden) items.push(secretOpen(t) ? {
     label: `✦ ${t.name}`,
-    right: () => `${fmt(t.sb)}/${fmt(t.sb * 2)} · buy-in $${fmt(t.buyIn)}`,
-    hint: () => (profile.bankroll >= t.buyIn ? t.blurb : `Locked: you need a $${fmt(t.buyIn)} bankroll`),
+    right: () => (TRAITS[t.id] ? `${TRAITS[t.id].icon} ${TRAITS[t.id].name} · $${fmt(t.buyIn)}` : `buy-in $${fmt(t.buyIn)}`),
+    hint: () => (profile.bankroll >= t.buyIn ? (TRAITS[t.id] ? `${TRAITS[t.id].name}: ${TRAITS[t.id].short}` : t.blurb) : `Locked: you need a $${fmt(t.buyIn)} bankroll`),
     locked: () => profile.bankroll < t.buyIn,
     lockText: () => `Need $${fmt(t.buyIn)} bankroll (you have $${fmt(profile.bankroll)})`,
     action: () => startCareer(t),
@@ -1303,7 +1304,7 @@ function startCareer(t) {
   const buy = t.buyIn;
   profile.bankroll -= buy; profile.inPlay = buy; profile.save();
   if (t.id === 'yacht') profile.unlock('yacht');
-  const conn = new SoloConnection(soloOpts({ bots: 5, startingChips: buy, smallBlind: t.sb, botStyles: t.styles }));
+  const conn = new SoloConnection(soloOpts(applyTrait(t.id, { bots: 5, startingChips: buy, smallBlind: t.sb, botStyles: t.styles })));
   const startBank = profile.bankroll + buy;
   let lastSaved = -1;
   const mode = {
