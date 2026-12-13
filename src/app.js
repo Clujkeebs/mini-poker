@@ -331,7 +331,7 @@ function settingsRows(ctx = {}) {
   H('Audio');
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
-  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, 'Original lounge & casino-floor loops');
+  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, '4 original songs: lounge, casino floor, study beats, neon nights');
   opt('Music volume', () => `${'▮'.repeat(cfg.musicVolume / 10)}${'▯'.repeat(10 - cfg.musicVolume / 10)} ${cfg.musicVolume}%`, d => { cfg.musicVolume = clamp(cfg.musicVolume + d * 10, 0, 100); cfg.music = cfg.musicVolume > 0; sound.init(cfg); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
   rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'flop', 'chip', 'bet', 'raise', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
@@ -1326,6 +1326,8 @@ function careerMenu() {
 
 function startCareer(t) {
   remember('career', t.id, t.name);
+  // hidden casinos and the top rooms get the synthwave track
+  if (require('./game/traits').TRAITS[t.id] || t.id === 'yacht') sound.setTrack('neon');
   const buy = t.buyIn;
   profile.bankroll -= buy; profile.inPlay = buy; profile.save();
   if (t.id === 'yacht') profile.unlock('yacht');
@@ -1435,6 +1437,7 @@ class SpinReveal {
 function startSng(tier, handsPerLevel) {
   if (!tier.prepaid) profile.bankroll -= tier.buyIn;
   profile.stats.sngPlayed++; profile.event('sngPlayed'); profile.save();
+  sound.setTrack('neon');
   const nBots = (tier.players || 6) - 1;
   const conn = new SoloConnection(soloOpts({ bots: nBots, startingChips: tier.spin ? 500 : 1500, smallBlind: 10, tournament: { levels: SNG_LEVELS, handsPerLevel, entrants: nBots + 1 }, botStyles: ['rock', 'shark', 'maniac', 'pro', 'station', 'nit', 'bluffer', 'whale'] }));
   let settled = null, lowStack = Infinity;
@@ -2043,7 +2046,7 @@ class LevelPicker {
     else if (k === 'escape') { click(); mainMenu(); }
   }
 }
-function academyMenu() { sound.setTrack('lounge'); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
+function academyMenu() { sound.setTrack('lofi'); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
 let lastCoachTip = 0, lastGrade = null;
 function initAcademy() {
   academy = new ACAD.Academy(profile);
@@ -2141,7 +2144,7 @@ function run(argv) {
   const cmd = (args[0] || '').toLowerCase();
 
   const REMOTE = !!process.env.HOLDEM_REMOTE;
-  if (REMOTE) { cfg.sound = false; const nm = process.env.HOLDEM_SSH_NAME || process.env.HOLDEM_SSH_USER; if (!cfg.name && nm && !/^(play|guest|root|poker)$/i.test(nm)) cfg.name = nm.slice(0, 14); }
+  if (REMOTE) { if (!process.env.HOLDEM_WEB) cfg.sound = false; const nm = process.env.HOLDEM_SSH_NAME || process.env.HOLDEM_SSH_USER; if (!cfg.name && nm && !/^(play|guest|root|poker)$/i.test(nm)) cfg.name = nm.slice(0, 14); }
   if (!REMOTE && (!process.stdout.isTTY || !process.stdin.isTTY)) {
     console.error('Mini Poker needs an interactive terminal. Run it directly in Terminal / iTerm / Windows Terminal.');
     process.exit(1);

@@ -148,6 +148,12 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       });
       return;
     }
+    const au = /^\/audio\/([a-z0-9_]+)\.wav$/.exec(url);
+    if (au && req.method === 'GET') {
+      const data = require('./web').audio(au[1]);
+      if (!data) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': data.length, 'cache-control': 'public, max-age=604800' }); res.end(data); return;
+    }
     if (url === '/version') {
       res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' });
       res.end(require('../../package.json').version + '\n');
@@ -182,7 +188,14 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     if (/text\/html/.test(String(req.headers.accept || ''))) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); res.end(site.notFound()); return; }
     res.writeHead(404); res.end();
   });
-  const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  // one HTTP port: /play/ws is the browser version (web.js), everything else is the game protocol
+  let webPlay = null;
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {});
+    if (/^\/play\/ws(\?|$)/.test(req.url || '')) { if (webPlay) return webPlay.upgrade(req, socket, head); socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+  });
   // ws re-emits the http server's errors (e.g. EADDRINUSE for LAN hosting); the
   // listen() promise below reports those, this just keeps them from being fatal
   wss.on('error', () => {});
@@ -458,7 +471,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     server.once('error', e => { clearInterval(sweeper); reject(e); }); // e.g. LAN port busy: don't leave the sweeper running
     server.listen(port, host, () => {
       log(`mini-poker server listening on ${host}:${server.address().port}`);
-      resolve({ server, wss, rooms, port: server.address().port, close: () => {
+      resolve({ server, wss, rooms, port: server.address().port, setWebPlay: w => { webPlay = w; }, close: () => {
         clearInterval(sweeper);
         for (const r of rooms.values()) { r.table.stop(); if (r.dropTimers) for (const t of r.dropTimers.values()) clearTimeout(t); }
         // wss.close() leaves open sockets alone: drop them so LAN guests notice the host left

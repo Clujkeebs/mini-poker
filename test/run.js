@@ -186,7 +186,7 @@ test('spin & go: prize table is a fair, slightly raked lottery', () => {
   assert(/profile\.bankroll -= SPIN_BUYIN[^\n]*\n\s*setScreen\(new SpinReveal/.test(src), 'buy-in is taken before the reveal');
 });
 
-test('sound: every effect and both music loops render clean stereo', () => {
+test('sound: every effect and the music render clean stereo', () => {
   const { SOUNDS, renderMusic } = require('../src/sound')._render;
   for (const [name, gen] of Object.entries(SOUNDS)) {
     const { L, R } = gen(0);
@@ -194,8 +194,12 @@ test('sound: every effect and both music loops render clean stereo', () => {
     let pk = 0; for (let i = 0; i < L.length; i++) { assert(Number.isFinite(L[i]) && Number.isFinite(R[i]), name + ' NaN'); pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i])); }
     assert(pk > 0.05 && pk <= 1, name + ' peak ' + pk);
   }
-  const m = renderMusic('lounge');
-  assert(m.L.length > 44100 * 20, 'music loop is long enough');
+  for (const name of ['lounge', 'lofi']) {
+    const m = renderMusic(name);
+    assert(m.L.length > 44100 * 60, name + ': songs are a minute+ so the loop is not repetitive');
+    let pk = 0; for (let i = 0; i < m.L.length; i += 5) { assert(Number.isFinite(m.L[i]), name + ' NaN'); pk = Math.max(pk, Math.abs(m.L[i])); }
+    assert(pk > 0.2 && pk <= 1, name + ' peak ' + pk);
+  }
 });
 
 test('website + supporter codes', () => {
@@ -484,6 +488,19 @@ test('academy: plain lessons, new units and lesson levels', () => {
   assert.ok(ac.lessonQuestions(l).length >= n0);
   ac.finishLesson(l, 1, 5);
   assert.strictEqual(ac.levelOf(l), A.MAX_LEVEL, 'a bad replay never loses a level');
+});
+
+test('browser version: play page, audio downmix, sound cues', () => {
+  const assert = require('assert');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'net', 'site.js'), 'utf8');
+  assert.ok(/url === '\/play'/.test(src) && /xterm/.test(src), 'play page is routed');
+  const { downmix } = require('../src/net/web');
+  const { wav } = require('../src/sound')._render;
+  const L = new Float32Array(44100).map((_, i) => Math.sin(i / 10) * 0.5), R = L.slice();
+  const w = wav({ L, R }), m = downmix(w);
+  assert.strictEqual(m.readUInt16LE(22), 1, 'mono'); assert.strictEqual(m.readUInt32LE(24), 22050, '22 kHz');
+  assert.ok(Math.abs(m.length - (44 + 44100)) <= 2, 'quarter of the size');
+  assert.ok(Math.abs(m.readInt16LE(44 + 2 * 200) / 32000 - Math.sin(400 / 10) * 0.5) < 0.05, 'samples survive');
 });
 
 test('bot names and special guests', () => {

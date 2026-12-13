@@ -12,7 +12,11 @@ if (cmd === 'server') {
   const sshPort = Number(process.env.SSH_PORT || (j >= 0 ? args[j + 1] : 2222));
   require('../src/net/server').startServer({ port }).then(s => {
     if (args.includes('--no-ssh') || process.env.NO_SSH) return;
-    return require('../src/net/ssh').startSsh({ port: sshPort, wsPort: s.port, dataDir: process.env.DATA_DIR });
+    return require('../src/net/ssh').startSsh({ port: sshPort, wsPort: s.port, dataDir: process.env.DATA_DIR }).then(ssh => {
+      // the browser version (/play) runs the same game through the same accounts
+      s.setWebPlay(require('../src/net/web').attachWeb(ssh.host));
+      require('../src/sound').web.startRender();
+    });
   }).catch(e => { console.error(e.message); process.exit(1); });
 } else if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
   console.log(`

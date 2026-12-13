@@ -443,55 +443,122 @@ const SOUNDS = {
 const VARIANTS = { chip: 5, card: 4, deal: 5, click: 3, tick: 3, gem: 12, peg: 5, coin: 3, reelstop: 3, scratch: 3, check: 3, bet: 3, fold: 2 };
 
 // ── background music ──────────────────────────────────────────
-// Original procedurally composed loops. A loop is a chord progression with a
-// walking bass, comping electric piano and brushed swing drums (lounge) or a
-// four-on-the-floor groove with pads and a plucky arp (floor).
-function renderMusic(name) {
-  seed = 4242 + name.length * 31;
-  const lounge = name === 'lounge';
-  const bpm = lounge ? 92 : 112, beat = 60 / bpm, bars = 16, bar = beat * 4, len = bar * bars;
-  const s = stereo(len + 0.01);
-  // chords as midi notes (root for bass + voicing for keys)
-  const prog = lounge
-    ? [[50, [65, 69, 72, 76]], [55, [65, 69, 71, 76]], [48, [64, 67, 71, 74]], [57, [64, 67, 72, 73]], // Dm9 G13 Cmaj9 A7b9-ish
-       [50, [65, 69, 72, 76]], [55, [65, 70, 71, 76]], [52, [62, 67, 71, 74]], [57, [61, 67, 70, 76]]]  // Dm9 G7alt Em7 A7
-    : [[45, [60, 64, 69, 72]], [41, [60, 65, 69, 72]], [43, [59, 62, 67, 71]], [40, [59, 64, 67, 71]]]; // Am F G Em
-  const chordAt = b => prog[Math.floor(b / (bars / prog.length)) % prog.length];
+// Original procedurally composed songs, 32 bars each with sections (intro, groove,
+// melody, breakdown) so the loop doesn't feel like a 20-second repeat.
+//   lounge: jazzy walking bass, Rhodes, brushes, vibraphone melody (menus, poker)
+//   floor:  four-on-the-floor house with pads, arp and a hooky lead (casino floor)
+//   lofi:   swung boom-bap, dusty keys, vinyl crackle (Academy)
+//   neon:   driving synthwave with gated pads and a saw lead (hidden casinos, tournaments)
+const MUSIC_BARS = 32;
+// a melody that follows the chords: phrase A, answer B, then A again with a twist
+function melody(chordAt, bars, beatsPerBar, { density = 0.6, range = [67, 84], scale = [0, 2, 3, 5, 7, 9, 10] } = {}) {
+  const ev = [], phrase = [];
+  const rhythms = [[0, 1.5, 2, 3], [0, 0.5, 1, 2.5], [0, 2, 2.5, 3.5], [0.5, 1, 1.5, 3], [0, 1, 2, 3], [0, 3]];
+  let last = Math.round((range[0] + range[1]) / 2);
+  const near = (target, pool) => pool.reduce((a, b) => Math.abs(b - target) < Math.abs(a - target) ? b : a);
   for (let b = 0; b < bars; b++) {
-    const t0 = b * bar, [root, voicing] = chordAt(b);
-    if (lounge) {
-      // walking bass: root, chord tone, approach notes
-      const next = chordAt(b + 1)[0];
+    const half = Math.floor(bars / 2);
+    if (b >= half && b < half + 4 && phrase[b - half]) { for (const e of phrase[b - half]) ev.push({ ...e, at: e.at + half * beatsPerBar, n: e.n + (b === half + 3 ? 2 : 0) }); continue; }
+    const [root, voicing] = chordAt(b);
+    const tones = [];
+    for (let o = -24; o <= 24; o += 12) for (const v of voicing) { const n = v + o; if (n >= range[0] && n <= range[1]) tones.push(n); }
+    const passing = []; for (let o = 36; o <= 96; o += 12) for (const s of scale) { const n = (root % 12) + o + s; if (n >= range[0] && n <= range[1]) passing.push(n); }
+    if (rnd() > density && b % 4 !== 0) { phrase.push([]); continue; }
+    const r = rhythms[Math.floor(rnd() * rhythms.length)], bar = [];
+    r.forEach((pos, k) => {
+      const strong = pos % 1 === 0;
+      const target = last + Math.round((rnd() - 0.5) * 7);
+      const n = near(target, strong || !passing.length ? tones : passing);
+      const d = (r[k + 1] != null ? r[k + 1] : beatsPerBar) - pos;
+      last = n; bar.push({ at: b * beatsPerBar + pos, n, d: Math.max(0.4, d) });
+    });
+    phrase.push(bar.map(e => ({ ...e, at: e.at - b * beatsPerBar + (b % 4) * beatsPerBar })));
+    ev.push(...bar);
+  }
+  return ev;
+}
+function lead(f, dur, { bright = 1 } = {}) {
+  const b = buf(dur);
+  for (let i = 0; i < b.length; i++) {
+    const t = i / FS, vib = 1 + 0.006 * Math.sin(2 * Math.PI * 5.2 * t) * Math.min(1, t * 2.5);
+    let v = 0; for (let h = 1; h <= 8; h++) v += Math.sin(2 * Math.PI * f * vib * h * t + h) / h * (h % 2 ? 1 : 0.6);
+    b[i] = v * 0.4 * Math.min(1, t / 0.01) * Math.min(1, (dur - t) / 0.08) * (0.75 + 0.25 * Math.exp(-t * 3));
+  }
+  return filt(b, 'lp', 2200 + 2200 * bright);
+}
+function snare(v = 1) { const b = buf(0.3); add(b, filt(noiseBurst(0.28, 0.001, 18), 'bp', 2200, 0.6), 0, 0.9 * v); add(b, sweep(240, 170, 0.12, { attack: 0.001, decay: 30 }), 0, 0.5 * v); return b; }
+function vinyl(len) { const b = buf(len); for (let i = 0; i < b.length; i++) { const r = rnd(); b[i] = (r > 0.9993 ? noise() * 0.9 : 0) + noise() * 0.012; } return filt(b, 'bp', 3000, 0.4); }
+function renderMusic(name) {
+  seed = 4242 + name.length * 31 + name.charCodeAt(0);
+  const T = {
+    lounge: { bpm: 92, prog: [[50, [65, 69, 72, 76]], [55, [65, 69, 71, 76]], [48, [64, 67, 71, 74]], [57, [64, 67, 72, 73]], [50, [65, 69, 72, 76]], [55, [65, 70, 71, 76]], [52, [62, 67, 71, 74]], [57, [61, 67, 70, 76]]], per: 2 },
+    floor: { bpm: 118, prog: [[45, [60, 64, 69, 72]], [41, [60, 65, 69, 72]], [48, [60, 64, 67, 71]], [43, [59, 62, 67, 71]]], per: 4 },
+    lofi: { bpm: 78, prog: [[41, [64, 67, 69, 72]], [40, [62, 67, 71, 74]], [38, [60, 65, 69, 72]], [43, [59, 62, 65, 69]]], per: 2 },
+    neon: { bpm: 104, prog: [[48, [60, 63, 67, 70]], [44, [60, 63, 68, 72]], [51, [58, 63, 67, 70]], [46, [58, 62, 65, 70]]], per: 2 },
+  }[name] || null;
+  const cfgT = T || { bpm: 92, prog: [[50, [65, 69, 72, 76]]], per: 2 };
+  const beat = 60 / cfgT.bpm, bars = MUSIC_BARS, bar = beat * 4, len = bar * bars;
+  const s = stereo(len + 0.01);
+  const chordAt = b => cfgT.prog[Math.floor(b / cfgT.per) % cfgT.prog.length];
+  const sw = name === 'lofi' ? 0.17 : name === 'lounge' ? 0.16 : 0; // swing
+  const at8 = (t0, e) => t0 + e * beat / 2 + (e % 2 ? beat * sw : 0);
+  const section = b => b < 4 ? 'intro' : b < 16 ? 'groove' : b < 24 ? 'lift' : b < 28 ? 'break' : 'build';
+  for (let b = 0; b < bars; b++) {
+    const t0 = b * bar, [root, voicing] = chordAt(b), sec = section(b), next = chordAt(b + 1)[0];
+    if (name === 'lounge') {
       const walk = [root, root + (b % 2 ? 4 : 3), root + 7, next + (next > root ? -1 : 1)];
-      walk.forEach((n, k) => put(s, bassPluck(midi(n - 12), beat * 0.95), t0 + k * beat, 0.9, -0.05));
-      // Rhodes comping: Charleston rhythm (beat 1, the "and" of 2)
+      if (sec !== 'intro') walk.forEach((n, k) => put(s, bassPluck(midi(n - 12), beat * 0.95), t0 + k * beat, 0.9, -0.05));
+      else put(s, bassPluck(midi(root - 12), bar * 0.9), t0, 0.8, 0);
       const hits = b % 2 ? [[0, 1.4], [2.5, 1.2]] : [[0.5, 1.0], [2, 1.6]];
-      for (const [pos, d] of hits) voicing.forEach((n, k) => put(s, epiano(midi(n - 12), d * beat + 0.3, 0.55), t0 + pos * beat * 1.0 + (pos % 1 ? beat * 0.16 : 0) + k * 0.006, 0.16, -0.3 + k * 0.2));
-      // a little melodic fill every 4 bars
-      if (b % 4 === 3) [voicing[3] + 12, voicing[2] + 12, voicing[1] + 12].forEach((n, k) => put(s, epiano(midi(n), 0.5, 0.7), t0 + (2 + k * 0.66) * beat, 0.12, 0.35));
-      // ride cymbal swing pattern: 1, 2, 2a, 3, 4, 4a
+      for (const [pos, d] of hits) voicing.forEach((n, k) => put(s, epiano(midi(n - 12), d * beat + 0.3, 0.55), t0 + pos * beat + (pos % 1 ? beat * sw : 0) + k * 0.006, sec === 'break' ? 0.1 : 0.15, -0.3 + k * 0.2));
+      for (let q = 0; q < 4 && sec !== 'intro'; q++) { put(s, ride(), t0 + q * beat, 0.15, 0.4); if (q % 2) put(s, ride(0.6), t0 + q * beat + beat * 0.66, 0.1, 0.4); }
+      if (sec !== 'intro' && sec !== 'break') { put(s, brush(), t0 + beat, 0.22, -0.2); put(s, brush(), t0 + 3 * beat, 0.22, -0.2); put(s, kick(0.6), t0, 0.33, 0); }
+      if (sec === 'build' && b === bars - 1) [0, 0.66, 1.33, 2, 2.66, 3.33].forEach(p => put(s, brush(), t0 + p * beat, 0.18, 0.1));
+    } else if (name === 'floor') {
+      const kickOn = sec !== 'break';
       for (let q = 0; q < 4; q++) {
-        put(s, ride(), t0 + q * beat, 0.16, 0.4);
-        if (q % 2) put(s, ride(0.6), t0 + q * beat + beat * 0.66, 0.1, 0.4);
+        if (kickOn) put(s, kick(1), t0 + q * beat, 0.55, 0);
+        if (sec !== 'intro') put(s, hat(), t0 + q * beat + beat / 2, 0.14, 0.3);
+        if (q % 2 && sec !== 'intro' && sec !== 'break') put(s, clap(), t0 + q * beat, 0.25, -0.1);
       }
-      // brushes on 2 and 4, soft kick on 1
-      put(s, brush(), t0 + beat, 0.22, -0.2); put(s, brush(), t0 + 3 * beat, 0.22, -0.2);
-      put(s, kick(0.6), t0, 0.35, 0);
-    } else {
-      // floor: four-on-the-floor kick, offbeat hats, clap on 2/4, pad + arp
-      for (let q = 0; q < 4; q++) {
-        put(s, kick(1), t0 + q * beat, 0.55, 0);
-        put(s, hat(), t0 + q * beat + beat / 2, 0.14, 0.3);
-        if (q % 2) put(s, clap(), t0 + q * beat, 0.25, -0.1);
-      }
-      if (b % (bars / prog.length) === 0) voicing.forEach((n, k) => put(s, pad(midi(n - 12), bar * (bars / prog.length) + 0.2, { attack: 0.6, release: 0.8 }), t0, 0.1, -0.4 + k * 0.27));
-      for (let e = 0; e < 8; e++) put(s, bassPluck(midi(root - 12), beat * 0.45), t0 + e * beat / 2, e % 2 ? 0.55 : 0.75, 0);
+      if (sec === 'lift') for (let e = 0; e < 16; e += 2) put(s, hat(), t0 + e * beat / 4 + beat / 4, 0.06, -0.3);
+      if (b % cfgT.per === 0) voicing.forEach((n, k) => put(s, pad(midi(n - 12), bar * cfgT.per + 0.2, { attack: sec === 'break' ? 1.5 : 0.6, release: 0.8 }), t0, sec === 'break' ? 0.14 : 0.1, -0.4 + k * 0.27));
+      if (kickOn) for (let e = 0; e < 8; e++) put(s, bassPluck(midi(root - 12 + (e === 7 ? 7 : 0)), beat * 0.45), t0 + e * beat / 2, e % 2 ? 0.6 : 0.75, 0);
       const arp = [voicing[0], voicing[1], voicing[2], voicing[3], voicing[2], voicing[1]];
-      for (let e = 0; e < 16; e++) put(s, pluck(midi(arp[e % arp.length] + 12), 0.3), t0 + e * beat / 4, 0.08, Math.sin(e * 0.7) * 0.5);
+      for (let e = 0; e < 16; e++) put(s, pluck(midi(arp[e % arp.length] + 12), 0.3), t0 + e * beat / 4, sec === 'break' ? 0.05 : 0.08, Math.sin(e * 0.7) * 0.5);
+      if (sec === 'build') for (let e = 0; e < (b === bars - 1 ? 16 : 8); e++) put(s, snare(0.4 + e / 30), t0 + e * beat / (b === bars - 1 ? 4 : 2), 0.12, 0);
+    } else if (name === 'lofi') {
+      const pat = [[0, 'k'], [1, 's'], [1.75, 'k'], [2.5, 'k'], [3, 's']];
+      if (sec !== 'intro') for (const [p, w] of pat) w === 'k' ? put(s, kick(0.7), t0 + p * beat, 0.45, 0) : put(s, filt(snare(0.8), 'lp', 4000), t0 + p * beat, 0.22, 0.05);
+      for (let e = 0; e < 8; e++) if (sec !== 'break') put(s, filt(hat(), 'lp', 9000), at8(t0, e), e % 2 ? 0.05 : 0.08, 0.25);
+      voicing.forEach((n, k) => put(s, filt(epiano(midi(n - 12), bar * 0.95, 0.4), 'lp', 2400), t0 + k * 0.018 + (b % 2 ? beat * 0.5 : 0), 0.16, -0.3 + k * 0.2));
+      if (sec !== 'intro') { put(s, bassPluck(midi(root - 12), beat * 1.8), t0, 0.85, 0); put(s, bassPluck(midi(root - 12 + 7), beat * 0.9), t0 + 2.5 * beat, 0.6, 0); }
+    } else if (name === 'neon') {
+      const drums = sec !== 'intro' && sec !== 'break';
+      for (let q = 0; q < 4; q++) {
+        if (drums && q % 2 === 0) put(s, kick(1.1), t0 + q * beat, 0.55, 0);
+        if (drums && q % 2) put(s, snare(1), t0 + q * beat, 0.3, 0);
+      }
+      if (drums && b % 2) put(s, kick(1.1), t0 + 2.5 * beat, 0.4, 0);
+      for (let e = 0; e < 8; e++) { if (sec !== 'intro') put(s, hat(), t0 + e * beat / 2, e % 2 ? 0.1 : 0.05, 0.3); put(s, bassPluck(midi(root - 12 + (e % 2 ? 12 : 0)), beat * 0.42), t0 + e * beat / 2, sec === 'break' ? 0.4 : 0.7, 0); }
+      // gated pad: chord retriggered every 8th
+      for (let e = 0; e < 8; e++) voicing.forEach((n, k) => put(s, pad(midi(n), beat * 0.42, { attack: 0.01, release: 0.08 }), t0 + e * beat / 2, 0.05, -0.5 + k * 0.33));
+      if (sec === 'build' && b === bars - 1) for (let e = 0; e < 16; e++) put(s, snare(0.3 + e / 20), t0 + e * beat / 4, 0.12, 0);
     }
   }
-  const out = reverb(s, lounge ? 0.18 : 0.14, 1.2, 0.01, 0.5);
-  // make the loop seamless: fold the reverb tail back onto the start
+  // melody on top: enters after the intro, rests in the break
+  const melInst = { lounge: (f, d) => bell(f, d + 0.6), floor: (f, d) => lead(f, d, { bright: 0.6 }), lofi: (f, d) => marimba(f, d + 0.4), neon: (f, d) => lead(f, d, { bright: 1 }) }[name];
+  const melGain = { lounge: 0.09, floor: 0.06, lofi: 0.1, neon: 0.065 }[name] || 0;
+  if (melInst) {
+    const range = name === 'lounge' ? [69, 86] : name === 'lofi' ? [72, 88] : [67, 84];
+    for (const e of melody(chordAt, bars, 4, { density: name === 'lofi' ? 0.45 : 0.7, range })) {
+      const b = Math.floor(e.at / 4), sec = section(b);
+      if (sec === 'intro' || sec === 'break' || (sec === 'groove' && name !== 'lounge' && b < 8)) continue;
+      put(s, melInst(midi(e.n), Math.min(e.d, 2) * beat), e.at * beat + ((e.at % 1) ? beat * sw : 0), melGain, 0.15);
+    }
+  }
+  if (name === 'lofi') put(s, vinyl(len), 0, 1, 0);
+  const out = reverb(s, name === 'neon' ? 0.2 : name === 'lofi' ? 0.15 : 0.17, 1.2, 0.01, 0.5);
   const n = N(len);
   for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
   return master(out, 0.7);
@@ -523,7 +590,8 @@ function wav({ L, R }) {
   return out;
 }
 const fileName = (name, v) => (v ? `${name}_${v}` : name) + '.wav';
-const MUSIC = ['lounge', 'floor'];
+const MUSIC = ['lounge', 'floor', 'lofi', 'neon'];
+const musicFile = m => `music2_${m}.wav`; // bump the name when the songs change so old caches re-render
 function missing() {
   const list = [];
   for (const name of Object.keys(SOUNDS)) for (let v = 0; v < (VARIANTS[name] || 1); v++) if (!fs.existsSync(path.join(SDIR, fileName(name, v)))) list.push([name, v]);
@@ -535,7 +603,7 @@ function renderAll() {
   fs.mkdirSync(SDIR, { recursive: true });
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, wav(data)); fs.renameSync(tmp, f); };
   for (const [name, v] of missing()) { seed = 1234567 + name.length * 977 + v * 7919; write(path.join(SDIR, fileName(name, v)), SOUNDS[name](v)); }
-  for (const m of MUSIC) { const f = path.join(SDIR, `music_${m}.wav`); if (!fs.existsSync(f)) write(f, renderMusic(m)); }
+  for (const m of MUSIC) { const f = path.join(SDIR, musicFile(m)); if (!fs.existsSync(f)) write(f, renderMusic(m)); }
 }
 
 function detectPlayer() {
@@ -551,7 +619,7 @@ function startRender() {
   if (rendering) return;
   rendering = 'busy';
   try {
-    if (!missing().length && MUSIC.every(m => fs.existsSync(path.join(SDIR, `music_${m}.wav`)))) { rendering = 'done'; return; }
+    if (!missing().length && MUSIC.every(m => fs.existsSync(path.join(SDIR, musicFile(m))))) { rendering = 'done'; return; }
     const p = spawn(process.execPath, [__filename, '--render'], { stdio: 'ignore', detached: false });
     p.on('exit', () => { rendering = 'done'; if (musicWanted) setTrack(musicWanted, true); });
     p.on('error', () => { rendering = 'done'; });
@@ -560,6 +628,7 @@ function startRender() {
 
 function init(cfg) {
   settings = cfg;
+  if (process.env.HOLDEM_WEB) { if (musicWanted) setTrack(musicWanted, true); return; }
   if (process.env.HOLDEM_REMOTE) return;
   if (!player) player = detectPlayer();
   if ((cfg.sound || cfg.music) && player) startRender();
@@ -578,7 +647,16 @@ function cmdFor(f, vol) {
   }[player];
 }
 
+// In the browser version (HOLDEM_WEB) the page plays the sounds: we send a private
+// OSC escape the web terminal picks up (and other terminals ignore).
+const webCue = (...parts) => { try { process.stdout.write(`\x1b]7771;${parts.join(';')}\x07`); } catch {} };
 function play(name, { gain = 1, minGap = 60, step } = {}) {
+  if (process.env.HOLDEM_WEB) {
+    if (!settings.sound || settings.volume <= 0 || !SOUNDS[name]) return;
+    const now = Date.now(); if (lastPlayed[name] && now - lastPlayed[name] < minGap) return; lastPlayed[name] = now;
+    const n = VARIANTS[name] || 1, v = step != null ? Math.max(0, Math.min(n - 1, step | 0)) : n > 1 ? Math.floor(Math.random() * n) : 0;
+    return webCue('sfx', fileName(name, v).replace('.wav', ''), ((settings.volume / 100) * gain).toFixed(2));
+  }
   if (!settings.sound || settings.volume <= 0 || process.env.HOLDEM_REMOTE) return;
   if (!player) { init(settings); if (!player) return; }
   if (!SOUNDS[name]) return;
@@ -607,12 +685,13 @@ function stopMusic() {
 }
 function setTrack(name, force = false) {
   musicWanted = name;
+  if (process.env.HOLDEM_WEB) { if (force || track !== name) { track = name; webCue('music', settings.music && settings.musicVolume ? name : 'off', (settings.musicVolume / 100).toFixed(2)); } return; }
   if (process.env.HOLDEM_REMOTE || !settings.music || !settings.musicVolume) { stopMusic(); return; }
   if (!force && track === name && musicProc) return;
   stopMusic();
   if (!player) player = detectPlayer();
   if (!player) return;
-  const f = path.join(SDIR, `music_${name}.wav`);
+  const f = path.join(SDIR, musicFile(name));
   if (!fs.existsSync(f)) { startRender(); return; }
   track = name;
   const vol = Math.max(0, Math.min(1, settings.musicVolume / 100 * 0.6));
@@ -638,7 +717,8 @@ if (require.main === module && process.argv[2] === '--render') {
 
 module.exports = {
   init, play, setTrack, stopMusic,
-  available: () => !!player || process.platform === 'darwin',
+  available: () => !!process.env.HOLDEM_WEB || (!process.env.HOLDEM_REMOTE && (!!player || process.platform === 'darwin')),
   names: Object.keys(SOUNDS),
   _render: { SOUNDS, renderMusic, wav }, // for tests
+  web: { SDIR, MUSIC, musicFile, fileName, startRender, ready: () => rendering === 'done' }, // the website serves these to the browser version
 };

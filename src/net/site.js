@@ -71,7 +71,7 @@ function readBody(req, max, cb) {
 const isLoopback = req => { const a = (req.socket && req.socket.remoteAddress) || ''; return /^(127\.|::1$|::ffff:127\.)/.test(a) && !req.headers['x-forwarded-for']; };
 
 // ── page shell ──
-const NAV = [['/', 'Home'], ['/games', 'Games'], ['/academy', 'Academy'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
+const NAV = [['/', 'Home'], ['/play', '▶ Play'], ['/games', 'Games'], ['/academy', 'Academy'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
 function layout({ title, desc, active, body, scripts = [], head = '' }) {
   const v = VERSION();
   return `<!doctype html>
@@ -128,6 +128,98 @@ function terminal(id, { scenes = SCENES, title = 'mini poker', autoplay = true, 
 </figure>`;
 }
 
+
+// ── play in the browser: full-screen terminal running the real game ──
+function playPage() {
+  const v = esc(VERSION());
+  const XT = 'https://cdn.jsdelivr.net/npm/@xterm';
+  return `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Play Mini Poker in your browser</title>
+<meta name="description" content="Play Mini Poker right in your browser: Texas Hold'em, Spin & Go, blackjack and 18 casino games. No install, free, play money only.">
+<meta property="og:title" content="Play Mini Poker in your browser"><meta property="og:image" content="/og.svg"><meta name="theme-color" content="#090b14">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="${XT}/xterm@5.5.0/css/xterm.css">
+<style>
+:root{--gold:#ffcc5c;--felt:#188052;--bg:#090b14;--line:#262c4c}
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:var(--bg);color:#f0f0eb;font-family:'JetBrains Mono',monospace;overflow:hidden}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#bar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:linear-gradient(90deg,#0d1020,#101a1a 50%,#0d1020);border-bottom:1px solid var(--line);flex:none;z-index:3}
+#bar a.home{color:var(--gold);font-weight:800;text-decoration:none;letter-spacing:.04em;margin-right:6px;white-space:nowrap}
+#bar a.home b{color:#fff}
+#np{color:#8fd;font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar .sp{flex:1}
+#bar button{background:#151a33;color:#f0f0eb;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font:600 13px 'JetBrains Mono',monospace;cursor:pointer;transition:.15s}
+#bar button:hover{border-color:var(--gold);color:var(--gold);transform:translateY(-1px)}
+#bar button.off{opacity:.45;text-decoration:line-through}
+.dot{width:8px;height:8px;border-radius:50%;background:#555;flex:none}
+body.live .dot{background:#5ae682;box-shadow:0 0 10px #5ae682}
+#stage{flex:1;position:relative;min-height:0;padding:6px;background:radial-gradient(1200px 700px at 50% 40%,rgba(24,128,82,.18),transparent 70%)}
+#term{position:absolute;inset:6px}
+#term .xterm{height:100%}
+#over{position:absolute;inset:0;z-index:5;display:grid;place-items:center;text-align:center;overflow:hidden;
+  background:radial-gradient(900px 600px at 50% 30%,rgba(24,128,82,.45),transparent 70%),radial-gradient(700px 500px at 80% 100%,rgba(255,90,200,.18),transparent 70%),radial-gradient(700px 500px at 10% 90%,rgba(90,220,255,.15),transparent 70%),#07090f}
+#over[hidden]{display:none}
+#fx{position:absolute;inset:0;pointer-events:none}
+#fx i{position:absolute;bottom:-60px;color:rgba(255,255,255,.08);font-style:normal;animation:float linear infinite}
+#fx i.r{color:rgba(255,80,90,.13)}
+@keyframes float{to{transform:translateY(-120vh) rotate(360deg)}}
+.card{position:relative;z-index:1;padding:20px}
+.logo{font:800 clamp(40px,9vw,96px)/1 'JetBrains Mono',monospace;letter-spacing:-.04em;text-shadow:0 0 30px rgba(255,204,92,.35),0 4px 0 #6b4e14}
+.logo span{color:var(--gold)}
+.suits{font-size:clamp(22px,4vw,34px);letter-spacing:.5em;margin:6px 0 18px;animation:glow 2.4s ease-in-out infinite}
+.suits b{color:#ff505a}
+@keyframes glow{50%{text-shadow:0 0 18px currentColor}}
+#overtitle{font:italic 400 clamp(22px,3.4vw,34px) 'Instrument Serif',serif;color:#cfe;margin:0 0 22px}
+#go{font:800 clamp(18px,2.4vw,24px) 'JetBrains Mono',monospace;color:#1a1204;background:linear-gradient(180deg,#ffe08a,#ffb928);border:0;border-radius:16px;padding:16px 36px;cursor:pointer;
+  box-shadow:0 0 0 0 rgba(255,204,92,.6),0 10px 30px rgba(255,185,40,.35),inset 0 -4px 0 rgba(0,0,0,.18);animation:beat 1.8s infinite}
+#go:hover{transform:scale(1.05)}
+@keyframes beat{0%,100%{box-shadow:0 0 0 0 rgba(255,204,92,.55),0 10px 30px rgba(255,185,40,.35),inset 0 -4px 0 rgba(0,0,0,.18)}50%{box-shadow:0 0 0 18px rgba(255,204,92,0),0 10px 30px rgba(255,185,40,.35),inset 0 -4px 0 rgba(0,0,0,.18)}}
+.feat{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:24px auto 0;max-width:720px}
+.feat span{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 12px;font-size:12px;color:#c8ccd8}
+.fine{margin-top:18px;font-size:12px;color:#7a8090}
+.fine a{color:var(--gold)}
+#pad{display:none;flex:none;gap:6px;padding:8px;justify-content:center;flex-wrap:wrap;background:#0d1020;border-top:1px solid var(--line)}
+body.touch #pad{display:flex}
+#pad button{min-width:46px;height:42px;border-radius:10px;border:1px solid var(--line);background:#161b36;color:#fff;font:700 15px 'JetBrains Mono',monospace;touch-action:manipulation}
+#pad button.big{min-width:84px;background:#1d3a2c;border-color:#2c6b4b}
+#pad button.hit{background:var(--gold);color:#000}
+@media (max-width:640px){#np,.hidesm{display:none}}
+</style></head><body>
+<div id="app">
+  <div id="bar">
+    <span class="dot" title="connection"></span>
+    <a class="home" href="/">♠ MINI<b>POKER</b></a>
+    <span id="np"></span><span class="sp"></span>
+    <button id="bmusic" title="Music">♪ Music</button><button id="bsfx" title="Sound effects">🔊 <span class="hidesm">Sound</span></button>
+    <button id="bminus" title="Smaller">A−</button><button id="bplus" title="Bigger">A+</button>
+    <button id="bkeys" title="On-screen keys">⌨</button><button id="bfull" title="Full screen">⛶</button>
+  </div>
+  <div id="stage">
+    <div id="term"></div>
+    <div id="over"><div id="fx"></div><div class="card">
+      <div class="logo">MINI<span>POKER</span></div>
+      <div class="suits">♠ <b>♥</b> <b>♦</b> ♣</div>
+      <p id="overtitle">The casino that lives in your terminal, now in your browser.</p>
+      <button id="go">▶ Tap to play</button>
+      <div class="feat"><span>♠ Texas Hold'em vs bots</span><span>⚡ Spin &amp; Go up to 1000×</span><span>🃏 Blackjack</span><span>🎰 18 casino games</span><span>🎓 Poker Academy</span><span>★ Celebrity guests</span></div>
+      <p class="fine">Free · play money only · same account as SSH (username + PIN)<br>Like it? <a href="/#install">Install it in your terminal</a> · v${v}</p>
+    </div></div>
+  </div>
+  <div id="pad">
+    <button data-k="esc">Esc</button><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="4">4</button><button data-k="5">5</button>
+    <button data-k="left">←</button><button data-k="up">↑</button><button data-k="down">↓</button><button data-k="right">→</button>
+    <button data-k="space">Space</button><button data-k="enter" class="big">Enter ⏎</button>
+  </div>
+</div>
+<script src="${XT}/xterm@5.5.0/lib/xterm.js"></script>
+<script src="${XT}/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<script src="${XT}/addon-webgl@0.18.0/lib/addon-webgl.js"></script>
+<script src="/assets/play.js?v=${v}"></script>
+</body></html>`;
+}
+
 // ── pages ──
 function home(ctx) {
   const players = ctx.board.all().length;
@@ -137,6 +229,8 @@ function home(ctx) {
     <div class="kicker"><span class="dot"></span> v${esc(VERSION())} · free · open source</div>
     <h1>The casino that lives in <em>your terminal.</em></h1>
     <p class="lede">No-Limit Hold'em against bots with real personalities, Spin &amp; Go jackpots up to 1000×, blackjack and 18 casino games. Climb the global leaderboard, design your player card, and play your friends with a room code.</p>
+    <a class="playnow" href="/play"><span class="pn-ico">▶</span><span><b>Play in your browser</b><small>No install · starts in 2 seconds</small></span></a>
+    <div class="or dim small">or install it in your terminal:</div>
     ${INSTALL}
     <div class="heronums"><div><b data-stat="players">${fmt(players)}</b><span>players ranked</span></div><div><b>18</b><span>casino games</span></div><div><b>${require('../profile').ACHIEVEMENTS.length}</b><span>achievements</span></div><div><b data-stat="rooms">${fmt(ctx.rooms())}</b><span>tables live</span></div></div>
   </div>
@@ -445,6 +539,7 @@ function makeSite(ctx) {
     if (m !== 'POST') {
       if (url === '/' || url === '/index.html') return html(home(ctx));
       if (url === '/games') return html(games(ctx));
+      if (url === '/play') return html(playPage());
       if (url === '/leaderboard') return html(leaderboard(ctx, 'richest'));
       const lm = /^\/leaderboard\/([a-z]+)$/.exec(url); if (lm && LB.some(x => x[0] === lm[1])) return html(leaderboard(ctx, lm[1]));
       const pm = /^\/player\/([\w-]{6,16})$/.exec(url); if (pm) return html(player(ctx, pm[1]));
