@@ -69,7 +69,7 @@ async function record() {
   // the Academy, with a player a couple of weeks in
   await scene('academy', 'Poker Academy', () => {
     const a = t.academy(), A = require('../academy'), st = a.s;
-    Object.assign(st, { rating: 1287, peak: 1302, rated: 140, streak: 12, best: 19, lastHit: new Date(Date.now() - 864e5).toLocaleDateString('en-CA'), freezes: 1, goal: 30 });
+    Object.assign(st, { rating: 1287, rd: 62, levelSet: true, lastRated: Date.now(), peak: 1302, rated: 140, streak: 12, best: 19, lastHit: new Date(Date.now() - 864e5).toLocaleDateString('en-CA'), freezes: 1, goal: 30 });
     st.day.axp = 18; st.history = [['x', 1269], [new Date().toLocaleDateString('en-CA'), 1287]];
     A.LESSONS.slice(0, 7).forEach((l, i) => { st.lessons[l.id] = { stars: [3, 3, 2, 3, 2, 1, 3][i], best: 1, done: Date.now(), plays: 1 }; });
     const sk = { rules: [1410, 40, 36], preflop: [1320, 30, 24], position: [1350, 22, 19], odds: [1105, 25, 14], outs: [1240, 20, 15], reading: [1190, 12, 8], sizing: [1250, 8, 6], aggression: [1300, 6, 5], tourney: [1170, 6, 4], mental: [1330, 4, 4] };

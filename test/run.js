@@ -292,6 +292,20 @@ test('academy: every drill is a valid question, ratings move like Elo, streaks a
   ac.answer({ skill: 'odds', diff: 400 }, false);
   assert(up > 25, 'beating a hard question gains a lot');
   assert(ac.rating < r0 + up - 25, 'missing an easy one costs a lot');
+  // Glicko like chess.com: new players swing hard, settled players barely move, inactivity loosens it
+  const fresh = new A.Academy(p, { file: null });
+  assert(fresh.needsLevel() && fresh.provisional);
+  fresh.setLevel(1200);
+  const swing = fresh.rate('odds', 1200, true) ;
+  assert(swing > 100, `provisional rating moves a lot (${swing})`);
+  for (let i = 0; i < 120; i++) fresh.rate('odds', 1300, i % 2 === 0);
+  assert(!fresh.provisional, 'rating settles after enough games');
+  const small = Math.abs(fresh.rate('odds', fresh.rating, true));
+  assert(small < 15, `settled rating moves a little (${small})`);
+  const rd = fresh.s.rd; fresh.s.lastRated = Date.now() - 200 * 864e5; fresh.decayRd();
+  assert(fresh.s.rd > rd * 2, 'a long break makes the rating uncertain again');
+  for (let i = 0; i < 400; i++) fresh.rate('odds', Math.max(100, fresh.rating - 100), false);
+  assert.strictEqual(Math.round(fresh.rating), 100, 'floor of 100');
   // every lesson builds a session
   for (const l of A.LESSONS) assert(ac.lessonQuestions(l).length >= 2, l.id);
   assert.strictEqual(ac.workout(8).length, 8);

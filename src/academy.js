@@ -33,7 +33,17 @@ const SKILLS = {
   mental: { name: 'Mental game', icon: '☯' },
 };
 
-const TITLES = [[0, 'Fish'], [800, 'Rookie'], [1000, 'Regular'], [1200, 'Grinder'], [1400, 'Shark'], [1600, 'Pro'], [1800, 'Master'], [2000, 'Grandmaster'], [2200, 'Legend']];
+const TITLES = [[0, 'Fish'], [600, 'Rookie'], [900, 'Regular'], [1200, 'Grinder'], [1500, 'Shark'], [1800, 'Pro'], [2000, 'Master'], [2200, 'Grandmaster'], [2500, 'Legend']];
+// Glicko-1 (Glickman), as used by chess.com
+const RD_START = 350, RD_MIN = 45, PROVISIONAL_RD = 110, RD_C = Math.sqrt((350 * 350 - 50 * 50) / 365);
+const LEVELS = [[400, 'New to poker', 'I know what a flush is… mostly'], [800, 'Beginner', 'I know the rules and play casually'], [1200, 'Intermediate', 'I think about position and pot odds'], [1600, 'Advanced', 'I study the game and win regularly']];
+function glicko(r, rd, rj, rdj, score) {
+  const q = Math.LN10 / 400, g = 1 / Math.sqrt(1 + (3 * q * q * rdj * rdj) / (Math.PI * Math.PI));
+  const E = 1 / (1 + Math.pow(10, (-g * (r - rj)) / 400));
+  const d2 = 1 / (q * q * g * g * E * (1 - E));
+  const inv = 1 / (rd * rd) + 1 / d2;
+  return { r: r + (q / inv) * g * (score - E), rd: Math.sqrt(1 / inv), E };
+}
 const ratingTitle = r => { let t = TITLES[0][1]; for (const [m, n] of TITLES) if (r >= m) t = n; return t; };
 
 // ───────────────────────── question generators ─────────────────────────
@@ -308,7 +318,7 @@ const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
 
 // ───────────────────────── state ─────────────────────────
 function fresh() {
-  return { v: 1, rating: 800, peak: 800, rated: 0, skills: {}, lessons: {}, axp: 0, day: { date: today(), axp: 0, hit: false, q: 0, ok: 0 }, goal: 30, streak: 0, best: 0, lastHit: null, freezes: 0, history: [], review: [], real: [], style: { hands: 0, vpip: 0, pfr: 0, aggr: 0, calls: 0, facedBet: 0, foldBet: 0, hand: -1, acted: false }, leaks: { call: [0, 0], fold: [0, 0], loose: [0, 0], tight: [0, 0], value: [0, 0] }, decisions: { good: 0, bad: 0 }, hotd: null, answered: 0, correct: 0 };
+  return { v: 2, rating: 800, rd: RD_START, peak: 800, rated: 0, levelSet: false, lastRated: 0, skills: {}, lessons: {}, axp: 0, day: { date: today(), axp: 0, hit: false, q: 0, ok: 0 }, goal: 30, streak: 0, best: 0, lastHit: null, freezes: 0, history: [], review: [], real: [], style: { hands: 0, vpip: 0, pfr: 0, aggr: 0, calls: 0, facedBet: 0, foldBet: 0, hand: -1, acted: false }, leaks: { call: [0, 0], fold: [0, 0], loose: [0, 0], tight: [0, 0], value: [0, 0] }, decisions: { good: 0, bad: 0 }, hotd: null, answered: 0, correct: 0 };
 }
 
 class Academy {
@@ -318,6 +328,7 @@ class Academy {
     this.file = 'file' in opts ? opts.file : FILE;
     this.s = Object.assign(fresh(), (this.file && readJSON(this.file)) || {});
     this.listeners = [];
+    if (this.s.rd == null) { this.s.rd = this.s.rated > 30 ? 80 : this.s.rated > 0 ? 200 : RD_START; this.s.levelSet = this.s.rated > 0; }
     this.rollDay();
   }
   save() { if (this.file) try { writeJSON(this.file, this.s); } catch {} }
@@ -334,21 +345,38 @@ class Academy {
   skill(id) { return this.s.skills[id] || (this.s.skills[id] = { r: this.s.rating, n: 0, ok: 0 }); }
 
   // ── rating ──
+  // Glicko rating, the system chess.com uses: every answer is a "game" against a question
+  // rated at its difficulty. Your rating deviation (RD) is how unsure the system is about
+  // you: new players (RD 350) move fast, settled players (RD ~50) move slowly, and RD
+  // creeps back up while you're away. Floor 100, like chess.com.
   rate(skillId, diff, ok, weight = 1) {
-    const s = this.s, K = (s.rated < 30 ? 40 : s.rated < 150 ? 24 : 16) * weight;
-    const E = 1 / (1 + Math.pow(10, (diff - s.rating) / 400));
-    const d = K * ((ok ? 1 : 0) - E);
-    s.rating = Math.max(100, Math.min(3000, s.rating + d)); s.rated++;
-    if (s.rating > s.peak) s.peak = s.rating;
+    const s = this.s;
+    this.decayRd();
+    // real-table decisions are noisier evidence than a clean quiz question: a less certain "opponent"
+    const oppRd = weight >= 1 ? 50 : 150;
+    const r0 = s.rating, g = glicko(s.rating, s.rd, diff, oppRd, ok ? 1 : 0);
+    s.rating = Math.max(100, Math.min(3000, g.r)); s.rd = Math.max(RD_MIN, g.rd); s.rated++;
+    s.lastRated = Date.now();
+    if (s.rating > s.peak && s.rd <= PROVISIONAL_RD) s.peak = s.rating;
     if (skillId) {
-      const k = this.skill(skillId), Es = 1 / (1 + Math.pow(10, (diff - k.r) / 400));
-      k.r = Math.max(100, Math.min(3000, k.r + 32 * weight * ((ok ? 1 : 0) - Es))); k.n++; if (ok) k.ok++;
+      const k = this.skill(skillId), gk = glicko(k.r, k.rd || RD_START, diff, oppRd, ok ? 1 : 0);
+      k.r = Math.max(100, Math.min(3000, gk.r)); k.rd = Math.max(RD_MIN, gk.rd); k.n++; if (ok) k.ok++;
     }
     const t = today(), h = s.history;
     if (h.length && h[h.length - 1][0] === t) h[h.length - 1][1] = Math.round(s.rating); else h.push([t, Math.round(s.rating)]);
     if (h.length > 90) h.shift();
-    return d;
+    return s.rating - r0;
   }
+  // RD grows with time away (from 50 back to 350 over about a year), so returning players re-settle quickly
+  decayRd() {
+    const s = this.s; if (!s.lastRated) return;
+    const days = (Date.now() - s.lastRated) / 864e5;
+    if (days >= 1) { s.rd = Math.min(RD_START, Math.sqrt(s.rd * s.rd + RD_C * RD_C * days)); s.lastRated = Date.now(); }
+  }
+  get provisional() { return this.s.rd > PROVISIONAL_RD; }
+  // chess.com asks new players for their level; same here
+  needsLevel() { return !this.s.levelSet && this.s.rated === 0; }
+  setLevel(r) { Object.assign(this.s, { rating: r, peak: r, rd: RD_START, levelSet: true }); this.save(); }
 
   // ── a quiz answer ──
   answer(q, ok, meta = {}) {
@@ -591,7 +619,7 @@ class Academy {
     });
   }
   markReviewed(r) { r.reviewed = true; this.save(); }
-  publicRating() { return this.s.rated >= 15 ? this.rating : 0; }
+  publicRating() { return this.s.rated >= 5 ? this.rating : 0; }
 }
 
 function shuffleChoices(q) {
@@ -599,4 +627,4 @@ function shuffleChoices(q) {
   return Object.assign({}, q, { choices: order.map(i => q.choices[i]), answer: order.indexOf(q.answer) });
 }
 
-module.exports = { Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };
+module.exports = { glicko, LEVELS, RD_START, PROVISIONAL_RD, Academy, UNITS, LESSONS, LESSON, SKILLS, GEN, STATIC, ratingTitle, rng, TITLES };

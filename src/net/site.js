@@ -271,7 +271,7 @@ function faq() {
     ['Is it really free?', 'Yes. Every game, venue and mode is free. It\'s open source (MIT). The optional Supporter Pack only adds cosmetics.'],
     ['Is this real-money gambling?', 'No. All chips are play money. They can\'t be bought, sold or cashed out, and nothing you buy affects your chips.'],
     ['What is the Poker Academy?', 'A daily course inside the game (main menu → Academy): lessons, endless drills, streaks and a chess-style skill rating. It watches your real decisions at the table, spots leaks like calling without the odds, and builds your workouts around them. <a href="/academy">Take the tour</a>.'],
-    ['How is my skill rating calculated?', 'Like chess Elo. Every quiz question and every graded decision at the table has a difficulty. Get a hard one right and you gain a lot; miss an easy one and you lose more. Your rating appears on the <a href="/leaderboard/skill">Skill leaderboard</a> after 15 rated answers.'],
+    ['How is my skill rating calculated?', 'The same way chess.com rates games: the Glicko system. You pick a starting level (400, 800, 1200 or 1600). Every question and every graded decision at the table is a “game” against its difficulty. While your rating is provisional (shown with a ?) it moves a lot; as you play it settles. Take a long break and it loosens up again. The lowest possible rating is 100. Ratings appear on the <a href="/leaderboard/skill">Skill leaderboard</a> after 5 rated answers.'],
     ['How do I start it after installing?', 'Open a new terminal and type <code>mini poker</code>. It updates itself automatically.'],
     ['Do I need admin rights or Node.js?', 'Neither. The installer puts everything in your home folder and downloads its own copy of Node.js if you need one.'],
     ['How do I get on the leaderboard?', 'Just play: your game reports your stats. Set your name in Settings. Then design your card in the <a href="/studio">Card Studio</a>.'],
@@ -305,7 +305,7 @@ function academy(ctx) {
     <ul class="ticks">
       <li><b>${A.LESSONS.length} lessons in ${A.UNITS.length} units</b>: hand rankings, starting hands, position, pot odds, outs, reading the board, bet sizing, tournaments and the mental game.</li>
       <li><b>Endless drills</b> built from real cards: count your outs, price a call, find the nuts, push or fold. No two are the same.</li>
-      <li><b>A skill rating like chess Elo</b>, from Fish to Legend. It moves with every answer and every graded decision at the table.</li>
+      <li><b>Rated exactly like chess.com</b> (the Glicko system): pick your starting level, watch it move fast while it's provisional, then settle. From Fish to Legend, it moves with every answer and every graded decision at the table.</li>
       <li><b>It adapts to you.</b> Call too much? Open too wide? The coach notices, tells you, and builds your daily workout around it.</li>
       <li><b>Hands from your own games</b> come back as quiz questions, so you can fix the mistake you actually made.</li>
       <li><b>Daily goal, streaks and streak freezes</b>, a shared Hand of the Day, chip rewards and achievements.</li>
@@ -319,7 +319,7 @@ function academy(ctx) {
 </div></section>
 <section class="band"><div class="wrap">
   <div class="sechead"><span class="kicker">Ratings</span><h2>Where do <em>you</em> stand?</h2></div>
-  <div class="rtiers">${A.TITLES.map(([r, n], i) => `<div class="rtier"><b>${esc(n)}</b><span>${i ? r + '+' : '< 800'}</span></div>`).join('')}</div>
+  <div class="rtiers">${A.TITLES.map(([r, n], i) => `<div class="rtier"><b>${esc(n)}</b><span>${i ? r + '+' : '< 600'}</span></div>`).join('')}</div>
 </div></section>` });
 }
 
