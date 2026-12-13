@@ -357,6 +357,44 @@ test('plinko: spamming drops cannot farm levels', () => {
   assert(slow.xp > 40, 'table games still level you');
 });
 
+test('academy tables, poker words, pro skills and blackjack grading', () => {
+  const A = require('../src/academy'), { render } = require('../src/ui/table');
+  const r = A.rng(42);
+  // every scenario question becomes a real table the game renderer can draw
+  for (const g of Object.keys(A.GEN)) for (let i = 0; i < 8; i++) {
+    const q = A.GEN[g](r);
+    assert(q.answer >= 0 && q.answer < q.choices.length, `${g} answer in range`);
+    assert.strictEqual(new Set(q.choices).size, q.choices.length, `${g} choices unique`);
+    if (!q.scene) continue;
+    const v = A.sceneView(q);
+    assert.strictEqual(v.seats.length, 6); assert.strictEqual(v.you, 0);
+    assert(v.seats[0].hole.length === 2 && v.seats[0].hole[0], `${g}: you have cards`);
+    const seen = [...v.seats[0].hole, ...v.board, ...v.seats.slice(1).flatMap(s => s.hole.filter(Boolean))].map(c => c.r + '' + c.s);
+    assert.strictEqual(new Set(seen).size, seen.length, `${g}: no duplicate cards`);
+    render(v, { clockSkew: 0, boardReveal: [], handHints: false, showOdds: false, help: ' ' }, 100, 26);
+  }
+  // the button question points at the seat holding the dealer button
+  for (let i = 0; i < 20; i++) {
+    const q = A.GEN.whichSeat(r);
+    if (!/button/.test(q.prompt[0])) continue;
+    const v = A.sceneView(q), name = q.choices[q.answer];
+    assert.strictEqual(name === 'You' ? 0 : v.seats.findIndex(s => s.name === name), v.dealer);
+  }
+  // poker words are explained in plain English
+  assert(A.glossaryFor(['You are on the button. The river is a 7.'], 3).some(g => /Button/.test(g[0])));
+  assert(A.GLOSSARY.length >= 40);
+  // blackjack moves are graded against basic strategy and move the rating
+  const a = new A.Academy(null, { file: null }); a.setLevel(1000);
+  const T = (r, s) => ({ r, s });
+  const bad = a.noteBlackjack('S', [T(10, 0), T(6, 1)], T(10, 2), { canDouble: true, canSplit: true, canSurrender: false });
+  assert(!bad.ok && bad.best === 'H' && bad.delta < 0, 'standing on 16 vs 10 is a mistake');
+  const good = a.noteBlackjack('P', [T(8, 0), T(8, 1)], T(9, 2), { canDouble: true, canSplit: true, canSurrender: true });
+  assert(good.ok && good.delta > 0, 'splitting 8s is right');
+  // stakes are shown before deciding, and a table decision counts less than a quiz answer
+  const st = a.stakes(a.rating, 1), sm = a.stakes(a.rating, A.TABLE_WEIGHT);
+  assert(st.win > sm.win && st.lose < sm.lose);
+});
+
 test('casino games pay back what they claim', () => {
   const { rollCrash } = require('../src/casino/crash');
   let ret = 0; const N = 400000;

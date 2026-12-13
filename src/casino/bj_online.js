@@ -10,7 +10,7 @@ const sound = require('../sound');
 class BJOnlineScreen extends CasinoScreen {
   constructor(o) {
     super(Object.assign({ game: 'bjo', title: 'BJ Online' }, o));
-    this.conn = o.conn; this.share = o.share;
+    this.conn = o.conn; this.share = o.share; this.academy = o.academy || null;
     this.view = null; this.code = null; this.status = 'Connecting…';
     this.bet = 100; this.chat = null;
     this.helpHint = 'Space bet · H S D P · T chat';
@@ -85,6 +85,15 @@ class BJOnlineScreen extends CasinoScreen {
     }
     if (v.phase === 'playing' && v.active === v.you) {
       const map = { h: 'H', s: 'S', d: 'D', p: 'P', space: 'H', enter: 'S' };
+      if (map[K] && this.academy) {
+        // grade the move against basic strategy (no surrender at online tables)
+        const me = v.seats[v.you], h = me && me.hands[v.activeHand], up = v.dealer.find(c => c);
+        if (h && up) {
+          const two = h.cards.length === 2;
+          const r = this.academy.noteBlackjack(map[K], h.cards, up, { canDouble: two && me.chips >= h.bet, canSplit: two && h.cards[0].r === h.cards[1].r && me.chips >= h.bet, canSurrender: false });
+          if (r) this.grade = { at: Date.now(), ok: r.ok, text: `${r.ok ? '✓' : '✗'} ${r.why}   Skill ${this.academy.rating} (${r.delta >= 0 ? '+' : ''}${Math.round(r.delta)})` };
+        }
+      }
       if (map[K]) { this.conn.send({ t: 'bj_act', move: map[K] }); if (map[K] === 'D' || map[K] === 'P') sound.play('bet'); }
     }
   }
@@ -189,4 +198,11 @@ class BJOnlineScreen extends CasinoScreen {
   }
 }
 
+// show the basic-strategy grade for a few seconds after each move
+const baseDraw = BJOnlineScreen.prototype.draw;
+BJOnlineScreen.prototype.draw = function (cv) {
+  baseDraw.call(this, cv);
+  const g = this.grade;
+  if (g && Date.now() - g.at < 3200) cv.center(cv.h - 8, ` ${g.text} `, g.ok ? [200, 255, 210] : [255, 215, 215], g.ok ? [20, 70, 40] : [90, 26, 34], true);
+};
 module.exports = { BJOnlineScreen };

@@ -25,8 +25,8 @@ function chipStack(cv, cx, baseY, amount, maxRows = 6) {
 }
 
 class BlackjackScreen {
-  constructor({ profile, cfg, onExit, toast, speed = 1 }) {
-    Object.assign(this, { profile, cfg, onExit, toast, speed });
+  constructor({ profile, cfg, onExit, toast, speed = 1, academy = null }) {
+    Object.assign(this, { profile, cfg, onExit, toast, speed, academy });
     this.g = new Blackjack();
     this.bet = Math.min(100, Math.max(10, this.maxBet()));
     this.anim = new Map();
@@ -170,6 +170,8 @@ class BlackjackScreen {
   act(move) {
     const g = this.g, c = g.can(), h = g.hand();
     if (g.state !== 'player' || this.busy()) return;
+    // the skill rating grades every move against basic strategy
+    const before = { cards: h.cards.slice(), up: g.upCard(), can: { canDouble: c.double && this.profile.bankroll >= h.bet, canSplit: c.splitOk && this.profile.bankroll >= h.bet, canSurrender: c.surrender } };
     if (move === 'H' && c.hit) g.hit();
     else if (move === 'S') { g.stand(); sound.play('check', { gain: 0.6 }); }
     else if (move === 'D') {
@@ -183,6 +185,10 @@ class BlackjackScreen {
     } else if (move === 'R') {
       if (!c.surrender) return this.flash('Surrender is only allowed on your first two cards');
       g.surrender(); sound.play('fold');
+    }
+    if (this.academy && !(move === 'H' && !c.hit)) {
+      const r = this.academy.noteBlackjack(move, before.cards, before.up, before.can);
+      if (r) this.grade = { at: Date.now(), ok: r.ok, text: `${r.ok ? '✓' : '✗'} ${r.why}   Skill ${this.academy.rating} (${r.delta >= 0 ? '+' : ''}${Math.round(r.delta)})` };
     }
     this.nextDealerStep = Date.now() + 500 * this.speed;
     this.syncAnim();
@@ -348,6 +354,7 @@ class BlackjackScreen {
       button(cv, bx, y + 3, 'N', 'No thanks', T.gray, true, [20, 24, 36]);
     }
     this.drawPanel(cv, tH, panelH, W);
+    if (this.grade && now - this.grade.at < 3200) cv.center(tH - 2, ` ${this.grade.text} `, this.grade.ok ? [200, 255, 210] : [255, 215, 215], this.grade.ok ? [20, 70, 40] : [90, 26, 34], true);
     if (this.message && now - this.message.at < 2600) cv.center(tH - 1, ` ${this.message.msg} `, T.white, [120, 30, 40], true);
     if (this.menu) this.drawMenu(cv);
   }

@@ -7,6 +7,8 @@ const { evaluate, handName, preflopName, equity, sameCard } = require('../game/c
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 const SEAT_ANGLES = [90, 148, 212, 270, 328, 32];
+// which of the six spots to use for N players, going clockwise from you at the bottom
+const SPREAD = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 
 function avatarColor(name, isYou, isBot) {
   if (isYou) return [90, 220, 255];
@@ -225,9 +227,18 @@ function render(view, ui, W, H) {
   const nIn = view.seats.filter(x => x && x.inHand).length || 1;
   const stagger = 75;
   const flight = T.animations ? 160 : 0;
+  // Spread the players evenly around the table (2 face each other, 3 make a triangle…).
+  // Seats are remembered for the whole game, so when someone busts nobody else moves.
+  const known = ui._known || (ui._known = new Set());
+  view.seats.forEach((x, i) => { if (x) known.add(i); });
+  if (you >= 0) known.add(you);
+  const order = [...known].sort((a, b) => ((a - base + 6) % 6) - ((b - base + 6) % 6));
+  const pat = SPREAD[order.length] || SPREAD[6], slotOf = {};
+  order.forEach((st, k) => { slotOf[st] = pat[k]; });
   for (let seat = 0; seat < 6; seat++) {
     const s = view.seats[seat];
-    const disp = (seat - base + 6) % 6;
+    if (!(seat in slotOf)) continue;
+    const disp = slotOf[seat];
     const pos = seatPos(L, disp);
     const top = Math.sin(pos.a) < -0.1;
     const isYou = seat === you;
@@ -267,6 +278,7 @@ function render(view, ui, W, H) {
     const chipStr = '$' + fmt(s.chips);
     cv.text(px + 1, py + 2, chipStr, s.chips === 0 && !s.allIn ? T.red : T.gold, pbg, true);
     let status = actionLabel(s.last);
+    if (view.positions && view.showPos !== false) status = { text: view.positions[seat] + (s.folded ? ' fold' : ''), color: s.folded ? T.dim : [150, 190, 255] }; // Academy: label every seat's position
     if (s.disconnected) status = { text: 'OFFLINE', color: T.red };
     else if (s.sittingOut || (!s.inHand && view.status !== 'waiting')) status = { text: s.chips === 0 ? 'BUSTED' : 'WAITING', color: T.dim };
     if (s.allIn) status = { text: 'ALL IN', color: T.action['ALL IN'] };
@@ -501,7 +513,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     let msg = '', col = T.gray;
     if (view.status === 'betting' && view.toAct >= 0 && view.seats[view.toAct]) {
       const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(Date.now() / 90) % 10];
-      msg = `${sp} ${view.seats[view.toAct].name} is thinking…`;
+      msg = view.toAct === view.you ? `${sp} Your turn…` : `${sp} ${view.seats[view.toAct].name} is thinking…`;
     } else if (view.status === 'hand_done') { msg = 'Next hand coming up…'; col = T.dim; }
     else if (view.status === 'street_done') msg = 'Dealing…';
     else if (view.status === 'waiting') msg = ui.waitingText ? '' : 'Waiting…';
@@ -518,7 +530,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     else if (ui.preAction) cv.text(ax, y0 + 4, `Pre-selected: ${ui.preAction}`, T.cyan);
   }
   // help line
-  const help = ui.help || 'Esc menu · O odds · G coach · ? hands · H log' + (ui.online ? ' · T chat' : '');
+  const help = ui.help || 'Esc menu · O odds · G coach · ? hands · W words · H log' + (ui.online ? ' · T chat' : '');
   cv.text(W - help.length - 1, L.H - 1, help, T.dim);
 }
 

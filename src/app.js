@@ -55,7 +55,35 @@ const CAREER_TABLES = [
   { id: 'goldcoast', name: 'Gold Coast Club', sb: 100, buyIn: 20000, need: 20000, styles: ['rock', 'pro', 'shark', 'maniac', 'nit', 'bluffer'], blurb: 'Regulars who know the game' },
   { id: 'montecarlo', name: 'Monte Carlo', sb: 500, buyIn: 100000, need: 100000, styles: ['pro', 'shark', 'shark', 'rock', 'nit', 'whale'], blurb: 'Tuxedos, sharks, silence' },
   { id: 'yacht', name: "Billionaire's Yacht", sb: 2500, buyIn: 500000, need: 500000, styles: ['shark', 'pro', 'maniac', 'whale', 'whale', 'bluffer'], blurb: 'The biggest game on the water' },
+  // Hidden casinos: they stay secret until you get better (skill rating from the Academy, or level)
+  { id: 'neonalley', secret: { rating: 700 }, name: 'Neon Alley', sb: 10, buyIn: 2000, need: 2000, styles: ['maniac', 'station', 'bluffer', 'maniac', 'whale', 'nit'], blurb: 'An underground game behind a noodle bar' },
+  { id: 'riverboat', secret: { level: 8 }, name: 'The Riverboat Queen', sb: 50, buyIn: 10000, need: 10000, styles: ['station', 'whale', 'rock', 'bluffer', 'pro', 'station'], blurb: 'Paddle wheels, brass and old money' },
+  { id: 'oasis', secret: { rating: 900 }, name: 'Desert Oasis', sb: 75, buyIn: 15000, need: 15000, styles: ['rock', 'station', 'maniac', 'pro', 'whale', 'nit'], blurb: 'A palm-lined card room in the middle of nowhere' },
+  { id: 'tokyo', secret: { rating: 1100 }, name: 'Tokyo Midnight', sb: 200, buyIn: 40000, need: 40000, styles: ['pro', 'rock', 'shark', 'nit', 'maniac', 'pro'], blurb: 'Rooftop game under the neon skyline' },
+  { id: 'alpine', secret: { level: 18 }, name: 'Alpine Lodge', sb: 300, buyIn: 60000, need: 60000, styles: ['whale', 'pro', 'rock', 'station', 'shark', 'bluffer'], blurb: 'Fireplace, fondue and big ski-trip stacks' },
+  { id: 'palace', secret: { rating: 1300 }, name: 'The Jade Palace', sb: 1000, buyIn: 200000, need: 200000, styles: ['shark', 'whale', 'pro', 'maniac', 'rock', 'whale'], blurb: 'Gold leaf, private rooms, no limits' },
+  { id: 'highlimit', secret: { rating: 1500 }, name: 'The High Limit Room', sb: 1500, buyIn: 300000, need: 300000, styles: ['shark', 'shark', 'pro', 'nit', 'whale', 'maniac'], blurb: 'Behind the velvet rope. Sharks only' },
+  { id: 'thevault', secret: { rating: 1700 }, name: 'The Vault', sb: 5000, buyIn: 1000000, need: 1000000, styles: ['shark', 'pro', 'shark', 'whale', 'rock', 'maniac'], blurb: 'A game inside an old bank vault' },
+  { id: 'orbital', secret: { rating: 1900 }, name: 'Orbital Station', sb: 10000, buyIn: 2000000, need: 2000000, styles: ['shark', 'shark', 'pro', 'whale', 'maniac', 'shark'], blurb: 'Zero gravity, infinite stakes' },
+  { id: 'legends', secret: { rating: 2200 }, name: 'The Legends Room', sb: 25000, buyIn: 5000000, need: 5000000, styles: ['shark', 'shark', 'shark', 'pro', 'pro', 'whale'], blurb: 'Only Grandmasters get the address' },
 ];
+// a hidden casino opens when you are good enough
+function secretOpen(t) {
+  if (!t.secret) return true;
+  if (t.secret.level) return profile.level >= t.secret.level;
+  return !!academy && !academy.provisional && academy.rating >= t.secret.rating;
+}
+function secretNeed(t) { return t.secret.level ? `Reach level ${t.secret.level}` : `Reach a ${t.secret.rating} skill rating (${ACAD.ratingTitle(t.secret.rating)}) in the Academy`; }
+// toast the first time a hidden casino opens up
+function checkSecretCasinos() {
+  if (!profile || !academy) return;
+  const found = profile.stats.secretFound || (profile.stats.secretFound = []);
+  for (const t of CAREER_TABLES) if (t.secret && secretOpen(t) && !found.includes(t.id)) {
+    found.push(t.id); profile.save();
+    toast('Hidden casino found!', `${t.name} is open in Cash games`, T.gold);
+    if (found.length >= 10) profile.unlock('secret_all');
+  }
+}
 const SNG_LEVELS = [[10, 20], [15, 30], [25, 50], [40, 80], [60, 120], [100, 200], [150, 300], [200, 400], [300, 600], [500, 1000], [750, 1500], [1000, 2000], [1500, 3000], [2500, 5000]];
 const SNG_TIERS = [
   { name: 'Micro Sit & Go', buyIn: 500 }, { name: 'Bronze Sit & Go', buyIn: 2500 },
@@ -297,7 +325,7 @@ function settingsRows(ctx = {}) {
   opt('When I fold', () => FOLD_LABEL[cfg.foldMode], d => { cfg.foldMode = cycle(['watch', 'fast', 'skip'], cfg.foldMode, d); }, 'Watch, fast-forward, or skip the rest of the hand');
   opt('Next hand', () => (cfg.nextHand === 'key' ? 'Press Space to deal' : 'Deal automatically'), () => { cfg.nextHand = cfg.nextHand === 'key' ? 'auto' : 'key'; }, 'Take a breather between hands');
   opt('Win-odds meter', () => (cfg.odds ? 'On' : 'Off'), () => { cfg.odds = !cfg.odds; }, 'Live equity vs. the players still in the hand');
-  opt('Academy coach tips', () => (cfg.coachTips !== false ? 'On' : 'Off'), () => { cfg.coachTips = cfg.coachTips === false; }, 'A quick tip when the coach spots a mistake in your play');
+  opt('Skill rating at tables', () => (cfg.coachTips !== false ? 'On' : 'Off'), () => { cfg.coachTips = cfg.coachTips === false; }, 'Shows what each decision wins or loses on your skill rating, and why');
   opt('Hand strength hints', () => (cfg.handHints ? 'On' : 'Off'), () => { cfg.handHints = !cfg.handHints; }, 'Show the name of your current hand');
   H('Audio');
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
@@ -828,7 +856,7 @@ class GameScreen {
     }
     if (process.env.HOLDEM_AUTOPLAY && v.awaitingDeal) setTimeout(() => this.conn.send({ t: 'deal' }), 800);
   }
-  send(action) { if (academy && this.view && !this.practice) academy.noteDecision(this.view, action); this.conn.send({ t: 'act', action }); this.ui.raising = false; }
+  send(action) { if (academy && this.view) academy.noteDecision(this.view, action); this.conn.send({ t: 'act', action }); this.ui.raising = false; }
   setRaise(val) { const L = this.view.legal; this.ui.raiseAmt = Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, Math.round(val))); }
   potRaise(frac) { const v = this.view, L = v.legal; this.setRaise(v.currentBet + (v.pot + L.toCall) * frac); }
   me() { const v = this.view; return v && v.you >= 0 ? v.seats[v.you] : null; }
@@ -867,8 +895,23 @@ class GameScreen {
     if (v && v.finished && this.mode.drawFinish) this.mode.drawFinish(cv, L, v, this);
     if (this.showLog) this.drawLog(cv);
     if (this.showRanks) drawRankings(cv);
+    if (this.words) this.words.draw(cv); // poker words overlay; the hand keeps going underneath
     if (this.pause) this.drawPause(cv);
+    this.drawSkill(cv, v);
     if (v && v.you >= 0 && cv.w < 80) cv.center(0, ' Tip: widen your terminal for the full table ', T.dim);
+  }
+  // Skill rating at the table: what is on the line on your turn, and the result of each graded decision
+  drawSkill(cv, v) {
+    if (!academy || !v || v.you < 0 || cfg.coachTips === false) return;
+    const g = lastGrade && Date.now() - lastGrade.at < 6000 ? lastGrade : null;
+    const maxW = Math.max(20, Math.floor(cv.w / 2) - 13); // stay clear of the top seat
+    if (g) {
+      const d = Math.round(g.delta), t = ` ${g.verdict === 'good' ? '✓' : '✗'} Skill ${academy.rating} (${d >= 0 ? '+' : ''}${d}) ${g.verdict === 'good' ? (g.why || 'Good decision') : 'Mistake'} `;
+      cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 215, 215], g.verdict === 'good' ? [20, 70, 40] : [90, 26, 34], true);
+    } else if (v.status === 'betting' && v.toAct === v.you) {
+      const st = academy.stakes(academy.rating, 0.5);
+      cv.text(1, 0, ` Skill ${academy.rating}${academy.provisional ? '?' : ''}  ▲+${st.win} good  ▼${st.lose} mistake `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
+    }
   }
   // Celebration banner for monster hands (full house+, or your own flush+)
   drawBigHand(cv, L, v) {
@@ -976,6 +1019,7 @@ class GameScreen {
     if (v && v.finished && this.mode.finishKey) return this.mode.finishKey(k, this);
     if (this.showLog) { if (k === 'h' || k === 'H' || k === 'escape' || k === 'enter') this.showLog = false; return; }
     if (this.showRanks && (k === 'escape' || k === 'enter')) { this.showRanks = false; return; }
+    if (this.words) { if (['escape', 'enter', 'w', 'W', 'q'].includes(k)) this.words = null; else this.words.key(k); return; }
     if (ui.chat != null) {
       if (k === 'enter') { if (ui.chat.trim()) { this.conn.send({ t: 'chat', text: ui.chat }); profile.unlock('chat'); } ui.chat = null; }
       else if (k === 'escape') ui.chat = null;
@@ -991,6 +1035,7 @@ class GameScreen {
     if (K === 'g') { ui.coach = !ui.coach; cfg.pokerCoach = ui.coach; config.save(cfg); ui._coachKey = null; this.flash(ui.coach ? 'Coach on: suggestions appear on your turn' : 'Coach off'); return; }
     if (K === 'h') { this.showLog = true; return; }
     if (K === '?') { this.showRanks = !this.showRanks; return; }
+    if (K === 'w') { this.words = new GlossaryScreen(null); return; }
     if (K === 't' && this.online) { ui.chat = ''; return; }
     if (v && v.awaitingDeal && (K === 'space' || K === 'enter' || K === 'd')) { this.conn.send({ t: 'deal' }); select(); return; }
     if (K === 'b') {
@@ -1045,6 +1090,7 @@ function startBlackjack() {
   if (profile.bankroll < 10) { setScreen(new Message('Out of chips', ['Your bankroll is empty.', '', 'It refills to $10,000 once a day. Come back tomorrow,', 'or try the free Turbo Freeroll in Sit & Go.'], mainMenu)); return; }
   T.useVenue('blackjack', cfg);
   const bj = new BlackjackScreen({
+    academy,
     profile, cfg, toast, speed: SPEEDS[cfg.speed],
     onExit: (delta, rounds) => {
       T.useVenue('menu', cfg);
@@ -1098,7 +1144,7 @@ function startBJOnline(room) {
   const conn = new OnlineConnection(url, { name: cfg.name || 'Player', room, game: 'bj' });
   T.useVenue('bjonline', cfg);
   setScreen(new BJOnlineScreen({
-    profile, cfg, toast, conn, share: SHARE_CMD,
+    profile, cfg, toast, conn, share: SHARE_CMD, academy,
     onExit: () => { T.useVenue('menu', cfg); bjOnlineMenu(); },
   }));
 }
@@ -1223,7 +1269,10 @@ function startQuick() {
 }
 
 function careerMenu() {
-  const items = CAREER_TABLES.map(t => ({
+  checkSecretCasinos();
+  const open = CAREER_TABLES.filter(t => !t.secret), hidden = CAREER_TABLES.filter(t => t.secret);
+  const found = hidden.filter(secretOpen).length;
+  const items = open.map(t => ({
     label: `${t.name}`,
     right: () => `${fmt(t.sb)}/${fmt(t.sb * 2)} · buy-in $${fmt(t.buyIn)}`,
     hint: () => (profile.bankroll >= Math.max(t.need, t.buyIn) ? t.blurb : `Locked: you need a $${fmt(Math.max(t.need, t.buyIn))} bankroll`),
@@ -1231,6 +1280,15 @@ function careerMenu() {
     lockText: () => `Need $${fmt(Math.max(t.need, t.buyIn))} bankroll (you have $${fmt(profile.bankroll)})`,
     action: () => startCareer(t),
   }));
+  items.push({ label: `── Hidden casinos · ${found}/${hidden.length} found ──`, hint: 'Get better (Academy skill rating or level) to find them', locked: () => true, lockText: () => 'Get better to find them', action() {} });
+  for (const t of hidden) items.push(secretOpen(t) ? {
+    label: `✦ ${t.name}`,
+    right: () => `${fmt(t.sb)}/${fmt(t.sb * 2)} · buy-in $${fmt(t.buyIn)}`,
+    hint: () => (profile.bankroll >= t.buyIn ? t.blurb : `Locked: you need a $${fmt(t.buyIn)} bankroll`),
+    locked: () => profile.bankroll < t.buyIn,
+    lockText: () => `Need $${fmt(t.buyIn)} bankroll (you have $${fmt(profile.bankroll)})`,
+    action: () => startCareer(t),
+  } : { label: '? ? ?', right: 'hidden', hint: () => secretNeed(t), locked: () => true, lockText: () => secretNeed(t), action() {} });
   runDaily();
   if (profile.bankroll + profile.inPlay < START_BANKROLL) {
     const ms = profile.msToMidnight();
@@ -1298,7 +1356,7 @@ function sngMenu() {
 }
 
 function bestTable() {
-  const ok = CAREER_TABLES.filter(t => profile.bankroll >= Math.max(t.need, t.buyIn) && profile.bankroll >= t.buyIn * 3);
+  const ok = CAREER_TABLES.filter(t => secretOpen(t) && profile.bankroll >= Math.max(t.need, t.buyIn) && profile.bankroll >= t.buyIn * 3).sort((a, b) => a.sb - b.sb);
   return ok.length ? ok[ok.length - 1] : (profile.bankroll >= CAREER_TABLES[0].buyIn ? CAREER_TABLES[0] : null);
 }
 
@@ -1560,6 +1618,7 @@ class AcademyHome {
     if (s.review.length) it.push({ label: 'Review mistakes', right: `${s.review.length}`, hint: 'Questions you missed come back until you get them right', go: () => startQuiz({ title: 'Mistake review', questions: academy.reviewQuestions(), kind: 'review' }) });
     it.push({ label: 'Course map', right: `${Object.keys(s.lessons).length}/${LESSONS0.all.length} lessons`, hint: '9 units, from hand rankings to tournaments and the mental game', go: () => setScreen(new CourseMap()) });
     it.push({ label: 'Practice a skill', right: 'unlimited', hint: 'Endless drills for one skill', go: () => setScreen(new SkillPicker()) });
+    it.push({ label: 'Poker words', right: ACAD.GLOSSARY.length + ' words', hint: 'Button, river, outs… every poker word in plain English', go: () => setScreen(new GlossaryScreen(this)) });
     it.push({ label: 'Your play style', right: a.style().label, hint: 'What the coach has learned from watching your hands', go: () => setScreen(new StyleScreen()) });
     it.push({ label: 'Daily goal', right: `${s.goal} XP`, hint: '←/→ to change. Casual 10 · Regular 30 · Serious 50 · Insane 100', adj: d => { const v = [10, 30, 50, 100]; s.goal = v[clamp(v.indexOf(s.goal) + d, 0, 3)] || 30; academy.save(); }, go: () => this.items().find(i => i.adj).adj(1) });
     it.push({ label: 'Back', go: mainMenu });
@@ -1622,6 +1681,30 @@ function startLesson(l) {
 }
 function startQuiz(session) { if (!session.questions.length && !session.teach) { toast('Academy', 'Nothing to review right now', T.cyan); return; } setScreen(new QuizScreen(session)); }
 
+class GlossaryScreen {
+  constructor(back) { this.back = back; this.top = 0; }
+  draw(cv) {
+    backdrop(cv);
+    cv.center(1, 'P O K E R   W O R D S', T.gold, null, true);
+    cv.center(2, 'Every poker word, in plain English', T.gray);
+    const w = Math.min(cv.w - 4, 96), x = Math.round(cv.w / 2 - w / 2), lines = [];
+    for (const [word, , meaning] of ACAD.GLOSSARY) {
+      lines.push([word, true]);
+      for (const l of wrapText(meaning, w - 4)) lines.push(['  ' + l, false]);
+    }
+    const rows = cv.h - 6;
+    this.top = Math.max(0, Math.min(this.top, lines.length - rows));
+    lines.slice(this.top, this.top + rows).forEach(([t, head], j) => cv.text(x, 4 + j, t, head ? T.gold : [195, 200, 215], null, head));
+    if (lines.length > rows) bar(cv, x, cv.h - 2, w, (this.top + rows) / lines.length, T.cyan, T.cyan);
+    cv.center(cv.h - 1, '↑↓ / PgUp PgDn scroll · Esc back', T.dim);
+  }
+  key(k) {
+    if (k === 'up' || k === 'k') this.top--; else if (k === 'down' || k === 'j') this.top++;
+    else if (k === 'pageup') this.top -= 10; else if (k === 'pagedown' || k === 'space') this.top += 10;
+    else if (k === 'escape' || k === 'enter' || k === 'w' || k === 'q') { click(); setScreen(this.back); }
+  }
+  wheel(d) { this.top += d * 3; }
+}
 class QuizScreen {
   constructor(sess) {
     Object.assign(this, { sess, page: sess.teach ? 0 : -1, i: 0, sel: 0, picked: null, ok: 0, combo: 0, bestCombo: 0, rating0: academy.rating, axp: 0, done: null, at: Date.now(), goal0: academy.s.day.hit });
@@ -1652,11 +1735,42 @@ class QuizScreen {
     const q = this.q;
     let y = 3;
     for (const l of q.prompt) for (const ll of wrapText(l, w)) { cv.center(y++, ll, T.white, null, true); }
+    // plain-English meaning of any poker words in the question
+    const words = ACAD.glossaryFor(q.prompt, 1);
+    if (words.length) { const t = `${words[0][0].split(' (')[0]}: ${words[0][2]}`; cv.center(y, t.length > cv.w - 4 ? t.slice(0, cv.w - 5) + '…' : t, [130, 175, 230]); }
     y++;
-    if (q.cards) y = this.drawCards(cv, y, q.cards) + 1;
+    // Scenario questions are shown on a real poker table, drawn by the same code as the game
+    const rowW = q.choices.reduce((a, c) => a + c.length + 7, 0);
+    const across = rowW <= w;
+    const reserve = (across ? 1 : q.choices.length) + 7;
+    const th = cv.h - y - reserve;
+    let tabled = false;
+    if (q.scene && th >= 18) {
+      if (!q._view) q._view = ACAD.sceneView(q, cfg.name || 'You');
+      if (q._view) {
+        const tw = Math.min(cv.w, 120), tx = Math.round(cv.w / 2 - tw / 2);
+        const tcv = require('./ui/table').render(q._view, { clockSkew: 0, boardReveal: [], dealStart: 0, handHints: false, showOdds: false, help: ' ', _known: q._known || (q._known = new Set()) }, tw, th);
+        for (let yy = 0; yy < th; yy++) for (let xx = 0; xx < tw; xx++) { const k = yy * tw + xx; cv.set(tx + xx, y + yy, tcv.ch[k], tcv.fg[k], tcv.bg[k], !!tcv.bold[k]); }
+        y += th + 1; tabled = true;
+      }
+    }
+    if (!tabled && q.cards) y = this.drawCards(cv, y, q.cards) + 1;
+    if (across) {
+      // one row of buttons, like the action buttons at the table
+      let bx = Math.round(cv.w / 2 - rowW / 2);
+      q.choices.forEach((c, j) => {
+        const on = j === this.sel && this.picked == null, lbl = ` ${j + 1}  ${c} `;
+        let bg = on ? AC.hi : AC.panel, fg = on ? T.white : [200, 205, 220];
+        if (this.picked != null) { if (j === q.answer) { bg = [24, 70, 40]; fg = AC.ok; } else if (j === this.picked) { bg = [80, 24, 30]; fg = AC.bad; } else fg = T.dim; }
+        cv.text(bx, y, lbl + (this.picked != null && j === q.answer ? '✓ ' : this.picked === j && j !== q.answer ? '✗ ' : '  '), fg, bg, true);
+        if (this.picked == null) screen.addHot(bx, y, lbl.length + 2, null, () => { this.sel = j; this.key('enter'); });
+        bx += lbl.length + 7;
+      });
+      y += 2;
+    }
     // choices
     const cw = Math.min(w, 46), cx = Math.round(cv.w / 2 - cw / 2);
-    q.choices.forEach((c, j) => {
+    if (!across) q.choices.forEach((c, j) => {
       const on = j === this.sel && this.picked == null;
       let bg = on ? AC.hi : AC.panel, fg = on ? T.white : [200, 205, 220];
       if (this.picked != null) { if (j === q.answer) { bg = [24, 70, 40]; fg = AC.ok; } else if (j === this.picked) { bg = [80, 24, 30]; fg = AC.bad; } else fg = T.dim; }
@@ -1666,22 +1780,28 @@ class QuizScreen {
       if (this.picked != null && j === q.answer) cv.text(cx + cw - 2, y, '✓', AC.ok, bg, true);
       if (this.picked === j && j !== q.answer) cv.text(cx + cw - 2, y, '✗', AC.bad, bg, true);
       if (this.picked == null) screen.addHot(cx, y, cw, null, () => { this.sel = j; this.key('enter'); });
-      y += cv.h >= 34 ? 2 : 1;
+      y += cv.h >= 34 && !tabled ? 2 : 1;
     });
     if (this.picked != null) {
       const right = this.picked === q.answer;
-      y++;
+      if (!across) y++;
       const d = this.lastDelta || 0;
       cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}   rating ${d >= 0 ? '+' : ''}${Math.round(d)}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
       for (const l of wrapText(q.explain, w - 4).slice(0, Math.max(1, cv.h - y - 2))) cv.center(y++, l, [190, 195, 210]);
       cv.center(cv.h - 1, 'Enter continue', T.gold, null, true);
-    } else cv.center(cv.h - 1, `1-${q.choices.length} or ↑↓ + Enter to answer · Esc leave`, T.dim);
+    } else {
+      const st = academy.stakes(q.diff, 1);
+      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Skill ${academy.rating}${academy.provisional ? '?' : ''}  ·  right ▲+${st.win}  ·  wrong ▼${st.lose}`, [150, 160, 185]);
+      cv.center(cv.h - 1, `1-${q.choices.length} or ${across ? '←→' : '↑↓'} + Enter to answer · W poker words · Esc leave`, T.dim);
+    }
   }
   drawCards(cv, y, c) {
     const card = (cx, cy, cards) => cards.forEach((k, j) => drawCard(cv, cx + j * 6, cy, k, 'md'));
     const groups = [];
+    if (c.dealer) groups.push(['Dealer', c.dealer]);
     if (c.hole) groups.push(['You', c.hole]);
     if (c.villain) groups.push(['Villain', c.villain]);
+    if (c.seen) groups.push(['Cards dealt', c.seen]);
     if (c.board && c.board.length) groups.push(['Board', c.board]);
     const widths = groups.map(g => g[1].length * 6 - 1);
     const total = widths.reduce((a, b) => a + b, 0) + (groups.length - 1) * 5;
@@ -1716,6 +1836,7 @@ class QuizScreen {
     if (!goalBefore && academy.s.day.hit) D.goal = { chips: 1000 + Math.min(30, academy.s.streak) * 250 };
     D.r1 = academy.rating; D.axp = this.axp + (S.kind === 'lesson' ? 10 : 0);
     if (academy.rating >= 1500 && !academy.provisional) profile.unlock('acad_shark');
+    checkSecretCasinos();
     this.done = D;
     sound.play(D.goal || D.stars === 3 ? 'jackpot' : this.ok >= n * 0.6 ? 'bigwin' : 'cashout');
     submitScore(true);
@@ -1727,14 +1848,15 @@ class QuizScreen {
       return;
     }
     if (k === 'escape') { click(); setScreen(new AcademyHome()); return; }
+    if (k === 'w') { click(); setScreen(new GlossaryScreen(this)); return; }
     if (this.page >= 0) { if (k === 'enter' || k === 'space' || k === 'right') { select(); this.page++; if (this.page >= this.sess.teach.length) { this.page = -1; if (!this.sess.questions.length) this.finish(); } } else if (k === 'left' && this.page > 0) this.page--; return; }
     const q = this.q;
     if (this.picked != null) {
       if (k === 'enter' || k === 'space') { this.i++; this.picked = null; this.sel = 0; if (this.i >= this.sess.questions.length) this.finish(); else sound.play('deal', { gain: 0.5 }); }
       return;
     }
-    if (k === 'up' || k === 'k') { this.sel = (this.sel + q.choices.length - 1) % q.choices.length; click(); }
-    else if (k === 'down' || k === 'j' || k === 'tab') { this.sel = (this.sel + 1) % q.choices.length; click(); }
+    if (k === 'up' || k === 'k' || k === 'left') { this.sel = (this.sel + q.choices.length - 1) % q.choices.length; click(); }
+    else if (k === 'down' || k === 'j' || k === 'tab' || k === 'right') { this.sel = (this.sel + 1) % q.choices.length; click(); }
     else if (/^[1-9]$/.test(k) && +k <= q.choices.length) { this.sel = +k - 1; this.pick(); }
     else if (k === 'enter' || k === 'space') this.pick();
   }
@@ -1859,14 +1981,15 @@ class LevelPicker {
   }
 }
 function academyMenu() { sound.setTrack('lounge'); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
-let lastCoachTip = 0;
+let lastCoachTip = 0, lastGrade = null;
 function initAcademy() {
   academy = new ACAD.Academy(profile);
   academy.listeners.push(e => {
     if (e.type === 'goal') { toast('Daily goal reached!', `${streakText()} · +$${fmt(e.chips)}`, AC.fire); }
     if (e.type === 'freeze') toast('Streak saved', `A streak freeze covered ${e.used} missed day${e.used > 1 ? 's' : ''}`, AC.ice);
     if (e.type === 'freezeEarned') toast('Streak freeze earned', 'It protects your streak if you miss a day', AC.ice);
-    if (e.type === 'decision' && e.verdict === 'bad' && cfg.coachTips !== false && Date.now() - lastCoachTip > 25000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
+    if (e.type === 'decision') { lastGrade = Object.assign({ at: Date.now() }, e); checkSecretCasinos(); }
+    if (e.type === 'decision' && e.verdict === 'bad' && e.game !== 'blackjack' && cfg.coachTips !== false && Date.now() - lastCoachTip > 8000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
   });
 }
 
@@ -1898,7 +2021,7 @@ function profileMenu() {
 function continueLast() {
   const L = cfg.last;
   if (!L) return false;
-  if (L.kind === 'career') { const t = CAREER_TABLES.find(x => x.id === L.id); if (t && profile.bankroll >= t.buyIn) { startCareer(t); return true; } }
+  if (L.kind === 'career') { const t = CAREER_TABLES.find(x => x.id === L.id); if (t && secretOpen(t) && profile.bankroll >= t.buyIn) { startCareer(t); return true; } }
   if (L.kind === 'quick') { startQuick(); return true; }
   if (L.kind === 'casino') {
     const [venue, mid] = L.id.split(':');
@@ -2038,4 +2161,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson } };
+module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen } };

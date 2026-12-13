@@ -83,7 +83,7 @@ class Engine {
     const headsUp = active.length === 2;
     this.sbSeat = headsUp ? this.dealer : this._next(this.dealer, p => p.inHand);
     this.bbSeat = this._next(this.sbSeat, p => p.inHand);
-    this._say(`── Hand #${this.handNo} ── ${this.seats[this.dealer].name} has the button`, 'hand');
+    this._say(`── Hand #${this.handNo} ── ${this.seats[this.dealer].name === "You" ? "You have" : this.seats[this.dealer].name + " has"} the dealer button`, 'hand');
     this._post(this.sbSeat, this.sb, 'SB');
     this._post(this.bbSeat, this.bb, 'BB');
     // deal two rounds starting left of dealer

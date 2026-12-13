@@ -306,6 +306,11 @@ function academy(ctx) {
       <li><b>${A.LESSONS.length} lessons in ${A.UNITS.length} units</b>: hand rankings, starting hands, position, pot odds, outs, reading the board, bet sizing, tournaments and the mental game.</li>
       <li><b>Endless drills</b> built from real cards: count your outs, price a call, find the nuts, push or fold. No two are the same.</li>
       <li><b>Rated exactly like chess.com</b> (the Glicko system): pick your starting level, watch it move fast while it's provisional, then settle. From Fish to Legend, it moves with every answer and every graded decision at the table.</li>
+      <li><b>Every game counts.</b> Poker in every mode and every blackjack move (checked against basic strategy) moves your rating, and you see what you can win or lose before each decision.</li>
+      <li><b>Questions on a real table</b>: scenarios show up exactly like a hand you are playing, with every seat labelled.</li>
+      <li><b>No confusing slang</b>: button, river, outs and 40 more poker words explained in plain English. Press W anywhere to look one up.</li>
+      <li><b>Pro skills</b>: blackjack basic strategy, Hi-Lo card counting, the true count, combos and expected value.</li>
+      <li><b>10 hidden casinos</b>, each with its own felt and cards, that open up as your skill rating and level grow.</li>
       <li><b>It adapts to you.</b> Call too much? Open too wide? The coach notices, tells you, and builds your daily workout around it.</li>
       <li><b>Hands from your own games</b> come back as quiz questions, so you can fix the mistake you actually made.</li>
       <li><b>Daily goal, streaks and streak freezes</b>, a shared Hand of the Day, chip rewards and achievements.</li>

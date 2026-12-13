@@ -51,6 +51,13 @@ const FELTS = {
   aurora:   { label: '★ Aurora', center: [24, 120, 120], edge: [36, 18, 80], text: [190, 255, 230], rail: [[150, 90, 220], [50, 20, 90]] },
   noir:     { label: '★ Velvet Noir', center: [70, 12, 22], edge: [14, 4, 6], text: [255, 200, 120], rail: [[20, 20, 22], [4, 4, 5]] },
   royale:   { label: '★ Casino Royale', center: [16, 84, 60], edge: [4, 30, 22], text: [255, 225, 140], rail: [[240, 200, 100], [130, 90, 30]] },
+  // venue-only felts for the hidden casinos (not sold or unlockable)
+  dune:     { label: 'Dune', venue: true, center: [190, 112, 52], edge: [96, 48, 18], text: [255, 222, 170], rail: [[110, 70, 36], [50, 28, 12]] },
+  sakura:   { label: 'Sakura', venue: true, center: [190, 104, 146], edge: [86, 36, 68], text: [255, 222, 236], rail: [[40, 30, 44], [12, 8, 14]] },
+  glacier:  { label: 'Glacier', venue: true, center: [146, 196, 222], edge: [46, 98, 138], text: [240, 250, 255], rail: [[200, 210, 220], [90, 100, 116]] },
+  lava:     { label: 'Lava', venue: true, center: [168, 48, 18], edge: [58, 10, 6], text: [255, 200, 150], rail: [[30, 24, 22], [8, 6, 6]] },
+  cosmos:   { label: 'Cosmos', venue: true, center: [34, 24, 78], edge: [4, 4, 20], text: [200, 190, 255], rail: [[90, 96, 120], [24, 26, 40]] },
+  vault:    { label: 'Vault', venue: true, center: [96, 100, 108], edge: [34, 36, 42], text: [230, 220, 180], rail: [[196, 160, 70], [100, 74, 24]] },
   nebula:   { label: 'Nebula', center: [70, 30, 120], edge: [10, 14, 50], text: [220, 190, 255], rail: [[90, 200, 230], [30, 60, 110]] },
 };
 
@@ -96,6 +103,17 @@ const VENUES = {
   goldcoast:  { felt: 'sand', back: 'gold', deck: 'two' },
   montecarlo: { felt: 'burgundy', back: 'onyx', deck: 'four' },
   yacht:      { felt: 'royal', back: 'neon', deck: 'four' },
+  // hidden casinos: each has its own look
+  neonalley:  { felt: 'nebula', back: 'neon', deck: 'two' },
+  oasis:      { felt: 'dune', back: 'gold', deck: 'two' },
+  riverboat:  { felt: 'forest', back: 'crimson', deck: 'two' },
+  tokyo:      { felt: 'sakura', back: 'onyx', deck: 'four' },
+  alpine:     { felt: 'glacier', back: 'royal', deck: 'two' },
+  palace:     { felt: 'gilded', back: 'ruby', deck: 'four' },
+  highlimit:  { felt: 'obsidian', back: 'gold', deck: 'four' },
+  thevault:   { felt: 'vault', back: 'carbon', deck: 'four' },
+  orbital:    { felt: 'cosmos', back: 'galaxy', deck: 'four' },
+  legends:    { felt: 'lava', back: 'inferno', deck: 'four' },
   'sng-0':    { felt: 'forest', back: 'emerald', deck: 'two' },
   'sng-1':    { felt: 'violet', back: 'sunset', deck: 'two' },
   'sng-2':    { felt: 'midnight', back: 'ocean', deck: 'two' },
@@ -122,8 +140,11 @@ const VENUES = {
   private:    { felt: 'teal', back: 'royal', deck: 'two' },
 };
 // A felt or card back the player equipped (Profile → Unlockables) replaces the venue's own.
+// Cash-game casinos always show their own felt and cards: walking into a new casino should look different.
+const HOUSE = new Set(['basement', 'riverside', 'goldcoast', 'montecarlo', 'yacht', 'neonalley', 'oasis', 'riverboat', 'tokyo', 'alpine', 'palace', 'highlimit', 'thevault', 'orbital', 'legends']);
 function useVenue(id, cfg = {}) {
   const look = Object.assign({}, cfg, VENUES[id] || VENUES.menu);
+  if (HOUSE.has(id)) return applyTheme(look);
   if (cfg.myFelt && FELTS[cfg.myFelt]) look.felt = cfg.myFelt;
   if (cfg.myBack && BACKS[cfg.myBack]) look.back = cfg.myBack;
   applyTheme(look);

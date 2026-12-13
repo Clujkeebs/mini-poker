@@ -97,6 +97,7 @@ const ACHIEVEMENTS = [
   { id: 'acad_goal', name: 'Homework Done', desc: 'Hit your daily Academy goal', xp: 15 },
   { id: 'acad_streak7', name: 'On Fire', desc: 'Keep a 7-day Academy streak', xp: 75 },
   { id: 'acad_streak30', name: 'Unstoppable', desc: 'Keep a 30-day Academy streak', xp: 300 },
+  { id: 'secret_all', name: 'Globetrotter', desc: 'Find all 10 hidden casinos', xp: 300 },
   { id: 'acad_shark', name: 'Card Shark', desc: 'Reach a 1500 skill rating (Shark)', xp: 150 },
   { id: 'acad_grad', name: 'Graduate', desc: 'Finish every Academy lesson', xp: 250 },
   { id: 'ach_25', name: 'Collector', desc: 'Unlock 25 achievements', xp: 100 },
