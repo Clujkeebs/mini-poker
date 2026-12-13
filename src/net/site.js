@@ -178,6 +178,7 @@ body.live .dot{background:#5ae682;box-shadow:0 0 10px #5ae682}
 @keyframes beat{0%,100%{box-shadow:0 0 0 0 rgba(255,204,92,.55),0 10px 30px rgba(255,185,40,.35),inset 0 -4px 0 rgba(0,0,0,.18)}50%{box-shadow:0 0 0 18px rgba(255,204,92,0),0 10px 30px rgba(255,185,40,.35),inset 0 -4px 0 rgba(0,0,0,.18)}}
 .feat{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:24px auto 0;max-width:720px}
 .feat span{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 12px;font-size:12px;color:#c8ccd8}
+#liveline{margin-top:16px;font-size:13px;color:#8fe0a8;min-height:18px}#liveline b{color:#fff}#liveline i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5ae682;box-shadow:0 0 10px #5ae682;margin-right:7px;animation:glow 1.4s infinite}
 .fine{margin-top:18px;font-size:12px;color:#7a8090}
 .fine a{color:var(--gold)}
 #pad{display:none;flex:none;gap:6px;padding:8px;justify-content:center;flex-wrap:wrap;background:#0d1020;border-top:1px solid var(--line)}
@@ -203,6 +204,7 @@ body.touch #pad{display:flex}
       <div class="suits">♠ <b>♥</b> <b>♦</b> ♣</div>
       <p id="overtitle">The casino that lives in your terminal, now in your browser.</p>
       <button id="go">▶ Tap to play</button>
+      <div id="liveline"></div>
       <div class="feat"><span>♠ Texas Hold'em vs bots</span><span>⚡ Spin &amp; Go up to 1000×</span><span>🃏 Blackjack</span><span>🎰 18 casino games</span><span>🎓 Poker Academy</span><span>★ Celebrity guests</span></div>
       <p class="fine">Free · play money only · same account as SSH (username + PIN)<br>Like it? <a href="/#install">Install it in your terminal</a> · v${v}</p>
     </div></div>

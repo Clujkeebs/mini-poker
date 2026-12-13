@@ -503,6 +503,52 @@ test('browser version: play page, audio downmix, sound cues', () => {
   assert.ok(Math.abs(m.readInt16LE(44 + 2 * 200) / 32000 - Math.sin(400 / 10) * 0.5) < 0.05, 'samples survive');
 });
 
+test('public games: fixed tables, listed player tables, lobby API', async () => {
+  const assert = require('assert');
+  process.env.MP_NO_RECORD = '1';
+  const WebSocket = require('ws');
+  const { startServer } = require('../src/net/server');
+  const srv = await startServer({ port: 0, quiet: true });
+  try {
+    const open = (hello) => new Promise((res, rej) => { const ws = new WebSocket(`ws://127.0.0.1:${srv.port}`); ws.on('open', () => ws.send(JSON.stringify(hello))); ws.on('message', m => { const d = JSON.parse(m); if (d.t === 'joined') res(ws); if (d.t === 'error') rej(new Error(d.text || d.message)); }); setTimeout(() => rej(new Error('timeout')), 4000); });
+    const a = await open({ t: 'hello', name: 'Ace', room: 'HIGH' });
+    const b = await open({ t: 'hello', name: 'Bo', room: null, settings: { listed: true, smallBlind: 50, startingChips: 8000 } });
+    const c = await open({ t: 'hello', name: 'Cy', room: null, settings: {} }); // private: must not be listed
+    const j = await (await fetch(`http://127.0.0.1:${srv.port}/api/tables`)).json();
+    const by = Object.fromEntries(j.tables.map(t => [t.name, t]));
+    assert.ok(by['Beginner Table'] && by['Main Event'] && by['High Rollers'] && by['Blackjack Pit'], 'fixed tables always listed');
+    assert.strictEqual(by['High Rollers'].players, 1); assert.deepStrictEqual(by['High Rollers'].names, ['Ace']);
+    assert.strictEqual(by['High Rollers'].bb, 500);
+    assert.ok(by["Bo's table"] && by["Bo's table"].bb === 100 && !by["Bo's table"].fixed, 'player table listed with its blinds');
+    assert.ok(!j.tables.some(t => t.names.includes('Cy')), 'private tables stay private');
+    assert.strictEqual(j.online, 3);
+    for (const w of [a, b, c]) w.close();
+  } finally { srv.close(); }
+});
+
+test('menu music keeps playing between tabs; effects default quieter', () => {
+  const assert = require('assert');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  assert.ok(!/function (mainMenu|pokerMenu|casinoMenu|academyMenu)\(\)[^\n]*\n?[^\n]*sound\.setTrack\(/.test(src), 'menus use the soft menuTrack');
+  assert.ok(/function menuTrack/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'sound.js'), 'utf8')));
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-vol-'));
+  const old = process.env.HOME; process.env.HOME = home;
+  delete require.cache[require.resolve('../src/config')];
+  const config = require('../src/config');
+  fs.mkdirSync(path.dirname(config.SETTINGS), { recursive: true });
+  fs.writeFileSync(config.SETTINGS, JSON.stringify({ volume: 70 }));
+  assert.strictEqual(config.load().volume, 45, 'old default moves to the new quieter default');
+  fs.writeFileSync(config.SETTINGS, JSON.stringify({ volume: 90 }));
+  assert.strictEqual(config.load().volume, 90, 'a volume the player chose is kept');
+  process.env.HOME = old; delete require.cache[require.resolve('../src/config')];
+});
+
+test('website scripts all parse', () => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..', 'web', 'assets');
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) new Function(fs.readFileSync(path.join(dir, f), 'utf8'));
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');

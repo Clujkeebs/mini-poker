@@ -16,7 +16,7 @@ const defaults = {
   speed: 'normal',        // relaxed | normal | fast | turbo
   foldMode: 'fast',       // watch | fast | skip
   nextHand: 'auto',       // auto | key
-  sound: true, volume: 70, turnAlert: true, music: true, musicVolume: 30,
+  sound: true, volume: 45, turnAlert: true, music: true, musicVolume: 30,
   felt: 'emerald', back: 'crimson', deck: 'two', animations: true,
 };
 
@@ -31,7 +31,10 @@ function writeJSON(f, obj) {
 function load() {
   let s = readJSON(SETTINGS);
   if (!s) { s = readJSON(LEGACY) || {}; if (Object.keys(s).length) writeJSON(SETTINGS, s); }
-  return Object.assign({}, defaults, s);
+  const cfg = Object.assign({}, defaults, s);
+  // v2.26: effects were too loud next to the music. Anyone still on the old default 70% moves to 45%
+  if (!cfg.vol2) { if (cfg.volume === 70) cfg.volume = 45; cfg.vol2 = 1; }
+  return cfg;
 }
 function save(cfg) { writeJSON(SETTINGS, cfg); }
 

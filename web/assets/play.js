@@ -118,6 +118,15 @@
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   $('#bkeys').onclick = () => { document.body.classList.toggle('touch'); setTimeout(doFit, 50); };
 
+  // who's playing right now (public tables)
+  const showLive = () => fetch('/api/tables').then(r => r.json()).then(j => {
+    const busy = (j.tables || []).filter(t => t.players > 0).sort((a, b) => b.players - a.players);
+    const el = $('#liveline');
+    if (!j.online) { el.innerHTML = '<i></i>Public tables are open · be the first to sit down'; return; }
+    el.innerHTML = `<i></i><b>${j.online}</b> playing online now` + (busy[0] ? ` · ${busy[0].name}: ${busy[0].names.map(n => n.replace(/[<>&]/g, '')).join(', ')}` : '');
+  }).catch(() => {});
+  showLive(); setInterval(() => { if (document.hidden || $('#over').hidden) return; showLive(); }, 8000); // only while the start screen shows
+
   // floating suits behind the start screen
   const fx = $('#fx');
   for (let i = 0; i < 26; i++) {

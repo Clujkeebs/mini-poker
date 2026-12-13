@@ -90,6 +90,11 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     const wantsHtml = /text\/html/.test(String(req.headers.accept || ''));
+    if (url === '/api/tables' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
+      res.end(JSON.stringify({ tables: tableList(), online: [...rooms.values()].reduce((a, r) => a + r.sockets.size, 0) }));
+      return;
+    }
     if (url === '/leaderboard' && req.method === 'GET' && !wantsHtml) {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
       const me = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
@@ -208,17 +213,39 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     };
   }
 
-  const PUBLIC = 'OPEN';
-  function publicRoom() {
-    let r = rooms.get(PUBLIC);
+  // Public tables: always open, anyone can sit down, bots fill the empty seats.
+  const PUBLIC_TABLES = {
+    OPEN: { name: 'Beginner Table', smallBlind: 5, startingChips: 1000, blurb: 'Small blinds, friendly bots' },
+    MIDS: { name: 'Main Event', smallBlind: 25, startingChips: 5000, blurb: 'The busiest table' },
+    HIGH: { name: 'High Rollers', smallBlind: 250, startingChips: 50000, blurb: 'Big stacks, big pots' },
+  };
+  function publicRoom(code = 'OPEN') {
+    const def = PUBLIC_TABLES[code] || PUBLIC_TABLES.OPEN;
+    let r = rooms.get(code);
     if (!r) {
-      r = createRoom({}, PUBLIC);
-      r.isPublic = true; r.started = true;
+      r = createRoom({ smallBlind: def.smallBlind, startingChips: def.startingChips }, code);
+      r.isPublic = true; r.started = true; r.name = def.name;
       for (let i = 0; i < 4; i++) r.table.addBot();
-      r.table.setChat('Dealer', 'Welcome to the public table! Anyone online can sit down.');
+      r.table.setChat('Dealer', `Welcome to the ${def.name}! Anyone online can sit down.`);
       r.table.start();
     }
     return r;
+  }
+  // the lobby list: public tables, player-made listed tables and public blackjack
+  function tableList() {
+    const out = [];
+    const humansOf = r => r.kind === 'bj' ? r.table.seats.filter(Boolean).filter(x => !x.bot).map(x => x.name) : r.table.humans().map(p => p.name);
+    for (const [code, def] of Object.entries(PUBLIC_TABLES)) {
+      const r = rooms.get(code), names = r && r.sockets.size ? humansOf(r) : [];
+      out.push({ code, kind: 'poker', name: def.name, blurb: def.blurb, sb: def.smallBlind, bb: def.smallBlind * 2, chips: def.startingChips, players: r ? r.sockets.size : 0, names: names.slice(0, 4), seats: r ? r.table.seatCount() : 4, max: MAX_SEATS, fixed: true });
+    }
+    const bj = rooms.get(BJ_PUBLIC);
+    out.push({ code: BJ_PUBLIC, kind: 'bj', name: 'Blackjack Pit', blurb: 'Public blackjack, 5 seats', sb: 0, bb: 0, chips: 5000, players: bj ? bj.sockets.size : 0, names: bj ? humansOf(bj).slice(0, 4) : [], seats: bj ? bj.table.seats.filter(Boolean).length : 0, max: 5, fixed: true });
+    for (const r of rooms.values()) {
+      if (!r.listed || r.sockets.size === 0) continue;
+      out.push({ code: r.code, kind: 'poker', name: r.name || 'Open table', blurb: r.started ? 'Playing now' : 'Waiting for players', sb: r.table.opts.smallBlind, bb: r.table.opts.bigBlind, chips: r.startingChips || 0, players: r.sockets.size, names: humansOf(r).slice(0, 4), seats: r.table.seatCount(), max: MAX_SEATS, fixed: false });
+    }
+    return out;
   }
   // keep 4+ players at the public table: bots step in and out around the humans
   function balancePublic(r) {
@@ -345,7 +372,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         if (room) return;
         const name = cleanName(m.name);
         let r;
-        if (m.room && roomCode(m.room) === PUBLIC) r = publicRoom();
+        if (m.room && PUBLIC_TABLES[roomCode(m.room)]) r = publicRoom(roomCode(m.room));
         else if (m.room) {
           const want = roomCode(m.room);
           const q = lookup(want);
@@ -353,7 +380,11 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
           r = q.r;
           if (!r) return err(`Room ${want} not found`);
           if (r.kind === 'bj') return err(`${want} is a blackjack table, not poker`);
-        } else r = createRoom(m.settings);
+        } else {
+          r = createRoom(m.settings);
+          // a player-made table can be listed in the public lobby
+          if (m.settings && m.settings.listed) { r.listed = true; r.name = `${name}'s table`.slice(0, 24); r.startingChips = Math.max(1, num(m.settings.startingChips, 2000)); }
+        }
         // reconnect with token
         if (m.token && r.tokens.has(m.token) && r.table.players.has(r.tokens.get(m.token))) {
           pid = r.tokens.get(m.token);

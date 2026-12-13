@@ -97,6 +97,8 @@ function setScreen(s) {
   if (tutorial.active()) tutorial.close();
   if (s && s.tutorialId) tutorial.openFirstTime(s.tutorialId);
 }
+const SONGS = { lounge: 'Lounge', floor: 'Casino Floor', lofi: 'Study Beats', neon: 'Neon Nights' };
+const menuSong = () => (SONGS[cfg.song] ? cfg.song : 'lounge');
 function click() { sound.play('click', { gain: 0.6, minGap: 20 }); }
 function select() { sound.play('select', { gain: 0.7 }); }
 
@@ -332,6 +334,7 @@ function settingsRows(ctx = {}) {
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
   opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, '4 original songs: lounge, casino floor, study beats, neon nights');
+  opt('Song', () => SONGS[menuSong()], d => { cfg.song = cycle(Object.keys(SONGS), menuSong(), d); sound.setTrack(cfg.song, true); }, 'Plays in all the menus and keeps going as you move around');
   opt('Music volume', () => `${'▮'.repeat(cfg.musicVolume / 10)}${'▯'.repeat(10 - cfg.musicVolume / 10)} ${cfg.musicVolume}%`, d => { cfg.musicVolume = clamp(cfg.musicVolume + d * 10, 0, 100); cfg.music = cfg.musicVolume > 0; sound.init(cfg); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
   rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'flop', 'chip', 'bet', 'raise', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
@@ -1184,6 +1187,9 @@ function bjOnlineMenu() {
   ], { back: casinoMenu, footer: 'Table chips: everyone starts with $5,000 · your career bankroll is never at risk' }));
 }
 
+// each game's accent colour on the casino floor
+const GAME_HUE = { blackjack: [40, 170, 100], roulette: [210, 50, 60], baccarat: [180, 140, 60], threecard: [90, 120, 230], war: [200, 90, 50], videopoker: [60, 180, 220], sicbo: [220, 70, 140], wheel: [240, 180, 40], derby: [130, 170, 70],
+  slots: [240, 70, 90], crash: [80, 200, 255], plinko: [190, 90, 250], dice: [90, 210, 160], mines: [255, 120, 60], hilo: [120, 140, 255], keno: [250, 210, 80], tower: [100, 220, 120], scratch: [230, 190, 90] };
 const CASINO_GAMES = [
   { id: 'blackjack', cat: 0, name: 'Blackjack', icon: '♠ 21', tag: 'coach · side bets', stat: () => profile.stats.bjHands, unit: 'hands', go: () => startBlackjack() },
   { id: 'roulette', cat: 0, name: 'Roulette', icon: '◉ 0', tag: 'single-zero wheel', stat: () => profile.stats.rouRounds, unit: 'spins', go: () => startCasinoGame(RouletteScreen, 'roulette', 'roulette') },
@@ -1215,48 +1221,86 @@ class CasinoLobby {
   }
   games() { return CASINO_GAMES.filter(g => g.cat === this.cat); }
   setCat(c) { this.cat = c; this.sel = 0; cfg.casinoCat = c; click(); }
-  extras() { return [['Blackjack with friends', () => bjOnlineMenu()], ['Back', () => mainMenu()]]; }
+  extras() { return [['● Public games', () => setScreen(new PublicLobby())], ['Blackjack with friends', () => bjOnlineMenu()], ['Back', () => mainMenu()]]; }
   draw(cv) {
-    backdrop(cv);
     const W = cv.w, H = cv.h, now = Date.now(), games = this.games();
-    cv.center(1, 'C  A  S  I  N  O', T.gold, null, true);
-    // section tabs
+    // casino carpet: deep burgundy with a faint diamond weave that slowly shimmers
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const d = ((x >> 1) + y) % 6 === 0 || ((x >> 1) - y + 600) % 6 === 0;
+      const glow = 0.5 + 0.5 * Math.sin(now / 1400 + x / 9 + y / 5);
+      cv.set(x, y, d ? '·' : ' ', mix([90, 30, 55], [150, 70, 60], glow * 0.5), mix([20, 8, 18], [34, 12, 26], (y / H) * 0.6 + glow * 0.15));
+    }
+    // marquee sign with chasing bulbs
+    const title = 'C  A  S  I  N  O', sw = Math.min(W - 4, title.length + 18), sx = Math.round(W / 2 - sw / 2), sh = 5;
+    cv.fill(sx, 0, sw, sh, [28, 10, 20]);
+    const step = Math.floor(now / 140);
+    const bulb = (x, y, k) => cv.set(x, y, '●', (k + step) % 3 === 0 ? [255, 236, 170] : (k + step) % 3 === 1 ? [255, 170, 60] : [120, 60, 30], [28, 10, 20], true);
+    let k = 0;
+    for (let x = sx; x < sx + sw; x += 2) { bulb(x, 0, k); bulb(sx + sw - 1 - (x - sx), sh - 1, k + 40); k++; }
+    for (let y = 1; y < sh - 1; y++) { bulb(sx, y, 90 - y); bulb(sx + sw - 1, y, 60 + y); }
+    cv.center(1, title, mix(T.gold, [255, 255, 255], 0.25 + 0.25 * Math.sin(now / 300)), [28, 10, 20], true);
+    cv.center(2, `Bankroll $${fmt(profile.bankroll)}`, [255, 230, 160], [28, 10, 20], true);
     const labels = CASINO_CATS.map((c, i) => ` ${i + 1} ${c} (${CASINO_GAMES.filter(g => g.cat === i).length}) `);
-    let tx = Math.round(W / 2 - (labels.reduce((a, l) => a + l.length, 0) + 3) / 2);
+    let tx = Math.round(W / 2 - (labels.reduce((a, l) => a + l.length, 0) + 2) / 2);
     labels.forEach((l, i) => {
       const on = i === this.cat;
-      const w = cv.text(tx, 2, l, on ? [10, 10, 10] : T.gray, on ? T.gold : [26, 30, 50], true);
-      screen.addHot(tx, 2, w, null, () => this.setCat(i));
-      tx += w + 3;
+      const w = cv.text(tx, 3, l, on ? [20, 10, 10] : [210, 190, 200], on ? T.gold : [60, 24, 44], true);
+      screen.addHot(tx, 3, w, null, () => this.setCat(i));
+      tx += w + 2;
     });
-    const cols = W >= 100 ? 4 : 3, gap = 2;
-    const tw = Math.floor((Math.min(W, 120) - 4 - gap * (cols - 1)) / cols);
-    const rows = Math.ceil(games.length / cols), y0 = 4;
-    const th = Math.max(3, Math.min(6, Math.floor((H - y0 - 3) / rows) - 1));
+    // tiles
+    const day = Math.floor(Date.now() / 864e5), featured = CASINO_GAMES[day % CASINO_GAMES.length].id;
+    const cols = W >= 100 ? 4 : 3, gap = 2, y0 = sh + 1;
+    const tw = Math.floor((Math.min(W, 124) - 4 - gap * (cols - 1)) / cols);
+    const rows = Math.ceil(games.length / cols);
+    const th = Math.max(4, Math.min(8, Math.floor((H - y0 - 5) / rows) - 1));
     const x0 = Math.round(W / 2 - (cols * tw + gap * (cols - 1)) / 2);
     games.forEach((g, i) => {
       const c = i % cols, r = Math.floor(i / cols), x = x0 + c * (tw + gap), y = y0 + r * (th + 1);
-      if (y + th > H - 2) return;
-      const on = i === this.sel, bg = on ? [40, 46, 84] : [18, 22, 38];
+      if (y + th > H - 4) return;
+      const on = i === this.sel, acc = GAME_HUE[g.id] || T.gold;
+      const bg = on ? mix([24, 22, 44], acc, 0.18) : [16, 14, 28];
+      cv.fill(x + 1, y + 1, tw, th, [8, 4, 10]); // drop shadow
       cv.fill(x, y, tw, th, bg);
-      cv.box(x, y, tw, th, on ? mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 170)) : [50, 56, 86], bg, 'round');
-      cv.text(x + 2, y + 1, g.name, on ? T.white : [200, 205, 220], bg, true);
-      cv.text(x + tw - 2 - g.icon.length, y + 1, g.icon, on ? T.gold : T.goldDim, bg, true);
-      if (th >= 4) cv.text(x + 2, y + 2, g.tag.slice(0, tw - 4), T.gray, bg);
+      const band = th >= 6 ? 2 : 1;
+      for (let j = 0; j < band; j++) for (let xx = 0; xx < tw; xx++) {
+        const sh2 = 0.35 + 0.25 * Math.sin(xx / 3 + now / (on ? 180 : 900));
+        cv.set(x + xx, y + j, ' ', null, mix(mix([10, 8, 16], acc, on ? 0.75 : 0.45), [255, 255, 255], on ? sh2 * 0.15 : 0));
+      }
+      const bandBg = mix([10, 8, 16], acc, on ? 0.75 : 0.45);
+      cv.text(Math.round(x + tw / 2 - g.icon.length / 2), y + band - 1, g.icon, on ? [255, 255, 255] : [235, 235, 240], bandBg, true);
+      if (g.id === featured) cv.text(x + tw - 9, y, ' ★ TODAY ', [30, 16, 0], T.gold, true);
+      cv.text(x + 2, y + band, g.name.slice(0, tw - 4), on ? [255, 255, 255] : [215, 215, 225], bg, true);
+      if (th - band >= 3) cv.text(x + 2, y + band + 1, g.tag.slice(0, tw - 4), on ? [200, 200, 215] : [140, 140, 160], bg);
       const st = g.stat();
-      if (th >= 5) cv.text(x + 2, y + th - 2, st ? `${fmt(st)} ${g.unit}` : 'new', st ? T.dim : T.green, bg);
+      const badge = st ? `${fmt(st)} ${g.unit}` : ' NEW ';
+      const byy = y + th - (th >= 6 ? 2 : 1);
+      if (on) {
+        // glowing frame on the sides and bottom (the colour band is the top)
+        const fc = mix(acc, [255, 255, 255], 0.3 + 0.25 * Math.sin(now / 170));
+        for (let j = band; j < th - 1; j++) { cv.set(x, j + y, '│', fc, bg); cv.set(x + tw - 1, j + y, '│', fc, bg); }
+        if (th >= 6) {
+          cv.set(x, y + th - 1, '╰', fc, bg); cv.set(x + tw - 1, y + th - 1, '╯', fc, bg);
+          for (let xx = 1; xx < tw - 1; xx++) cv.set(x + xx, y + th - 1, '─', fc, bg);
+        } else { cv.set(x, y + th - 1, '│', fc, bg); cv.set(x + tw - 1, y + th - 1, '│', fc, bg); }
+        cv.text(x + tw - 9, byy, ' PLAY ▶ ', [20, 10, 10], acc, true);
+      }
+      cv.text(x + 2, byy, badge, st ? [150, 150, 170] : [10, 30, 10], st ? bg : AC.ok, !st);
       for (let j = 0; j < th; j++) screen.addHot(x, y + j, tw, null, () => { this.sel = i; this.key('enter'); });
     });
-    const by = Math.min(H - 2, y0 + rows * (th + 1));
+    // selected game strip + extra buttons
+    const by = Math.min(H - 3, y0 + rows * (th + 1));
+    const g = games[this.sel];
+    if (g) cv.center(by, `${g.name} · ${g.tag}${g.id === featured ? ' · ★ featured game today' : ''}`, mix(GAME_HUE[g.id] || T.gold, [255, 255, 255], 0.45), null, true);
     const extra = this.extras();
     let bx = Math.round(W / 2 - extra.reduce((a, [l]) => a + l.length + 5, 0) / 2);
     extra.forEach(([label, fn], k) => {
       const on = this.sel === games.length + k;
-      const w = cv.text(bx, by, ` ${label} `, on ? [10, 10, 10] : T.white, on ? T.gold : [30, 34, 56], true);
-      screen.addHot(bx, by, w, null, fn);
+      const w = cv.text(bx, by + 1, ` ${label} `, on ? [20, 10, 10] : T.white, on ? T.gold : [60, 24, 44], true);
+      screen.addHot(bx, by + 1, w, null, fn);
       bx += w + 3;
     });
-    cv.center(H - 1, `Bankroll $${fmt(profile.bankroll)} · Tab section · arrows choose · Enter play · Esc back`, T.dim);
+    cv.center(H - 1, 'Tab section · arrows choose · Enter play · Esc back', [150, 120, 140]);
     this.cols = cols;
   }
   key(k) {
@@ -1278,7 +1322,7 @@ class CasinoLobby {
   }
 }
 
-function casinoMenu() { sound.setTrack('floor'); setScreen(new CasinoLobby()); }
+function casinoMenu() { sound.menuTrack(menuSong()); setScreen(new CasinoLobby()); }
 
 function slotLobby() {
   setScreen(new SlotLobby({
@@ -1488,9 +1532,12 @@ function startSng(tier, handsPerLevel) {
   setScreen(new GameScreen(conn, mode));
 }
 
-function startOnline(url, room) {
-  const conn = new OnlineConnection(url, { name: cfg.name || 'Player', room, settings: { startingChips: cfg.startingChips, smallBlind: cfg.smallBlind } });
-  setScreen(new GameScreen(conn, { kind: 'online', venue: room === 'OPEN' ? 'public' : 'private', tableName: room === 'OPEN' ? 'Public Table' : null, leaveLabel: 'Leave table', onLeave: () => { if (lanServer) { lanServer.close(); lanServer = null; } mainMenu(); } }));
+const PUBLIC_NAMES = { OPEN: 'Beginner Table', MIDS: 'Main Event', HIGH: 'High Rollers' };
+function startOnline(url, room, { listed = false } = {}) {
+  const conn = new OnlineConnection(url, { name: cfg.name || 'Player', room, settings: { startingChips: cfg.startingChips, smallBlind: cfg.smallBlind, listed } });
+  const pub = PUBLIC_NAMES[room];
+  if (pub || listed) sound.setTrack('neon');
+  setScreen(new GameScreen(conn, { kind: 'online', venue: pub ? 'public' : 'private', tableName: pub || (listed ? `${cfg.name || 'Player'}'s table` : null), leaveLabel: 'Leave table', onLeave: () => { if (lanServer) { lanServer.close(); lanServer = null; } mainMenu(); } }));
 }
 
 let lanServer = null;
@@ -1516,10 +1563,77 @@ function joinPrompt(url, back) {
   setScreen(new Prompt('Enter the room code', '', code => startOnline(url, code.toUpperCase()), back, { upper: true, max: 6, spaces: false, title: 'Join a table' }));
 }
 
+
+// ── Public games lobby: live list of open tables (from the server's /api/tables) ──
+const httpOf = url => String(url).replace(/^ws(s?):\/\//, 'http$1://').replace(/\/+$/, '');
+class PublicLobby {
+  constructor() { this.sel = 0; this.tables = null; this.online = 0; this.err = null; this.at = 0; this.busy = false; this.url = config.serverUrl(cfg, cliServer); this.refresh(); }
+  refresh() {
+    if (this.busy || typeof fetch !== 'function') { if (typeof fetch !== 'function') this.err = 'Needs Node 18+ for the live list'; return; }
+    this.busy = true; this.at = Date.now();
+    fetch(httpOf(this.url) + '/api/tables', { signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(j => {
+      this.tables = j.tables || []; this.online = j.online || 0; this.err = null;
+    }).catch(() => { this.err = "Can't reach the game server right now"; }).finally(() => { this.busy = false; screen.invalidate(); });
+  }
+  rows() { return [...(this.tables || []), { create: true }, { back: true }]; }
+  draw(cv) {
+    backdrop(cv);
+    if (Date.now() - this.at > 4000) this.refresh(); // live: the list updates every few seconds
+    const pulse = Math.sin(Date.now() / 300) > 0;
+    cv.center(1, 'P U B L I C   G A M E S', T.gold, null, true);
+    cv.center(2, this.err ? this.err : this.tables ? `${pulse ? '●' : '○'} ${this.online} ${this.online === 1 ? 'player' : 'players'} online right now · tables update live` : 'Finding tables…', this.err ? AC.bad : [150, 220, 170]);
+    const rows = this.rows(), w = Math.min(cv.w - 4, 76), x = Math.round(cv.w / 2 - w / 2);
+    let y = 4;
+    const cardH = 3, maxCards = Math.max(2, Math.floor((cv.h - y - 6) / (cardH + 1)));
+    const off = clamp(this.sel - maxCards + 1, 0, Math.max(0, rows.length - maxCards));
+    rows.slice(off, off + maxCards).forEach((t, k) => {
+      const i = k + off, on = i === this.sel, bg = on ? AC.hi : AC.panel;
+      cv.fill(x, y, w, cardH, bg);
+      if (on) for (let yy = y; yy < y + cardH; yy++) cv.text(x, yy, '▌', T.gold, bg, true);
+      if (t.create) {
+        cv.text(x + 3, y + 1, '+  Open your own public table', on ? T.gold : T.white, bg, true);
+        cv.text(x + w - 30, y + 1, 'anyone online can join it', [150, 160, 185], bg);
+      } else if (t.back) {
+        cv.text(x + 3, y + 1, '←  Back', on ? T.gold : [190, 195, 210], bg, true);
+      } else {
+        const icon = t.kind === 'bj' ? '♠21' : t.fixed ? '♣' : '★';
+        const live = t.players > 0;
+        cv.text(x + 3, y, `${icon}  ${t.name}`, on ? T.gold : T.white, bg, true);
+        const stakes = t.kind === 'bj' ? `$${fmt(t.chips)} table chips` : `blinds ${fmt(t.sb)}/${fmt(t.bb)} · $${fmt(t.chips)} stack`;
+        cv.text(x + w - stakes.length - 2, y, stakes, T.gold, bg);
+        cv.text(x + 3, y + 1, t.blurb || '', [150, 160, 185], bg);
+        const who = live ? (t.names && t.names.length ? `${t.names.join(', ')}` : `${t.players} playing`) : 'Empty: bots are keeping the seats warm';
+        cv.text(x + 3, y + 2, (live ? (pulse ? '● ' : '○ ') : '· ') + who.slice(0, w - 26), live ? AC.ok : [120, 125, 140], bg, live);
+        const seats = `${t.seats}/${t.max} seats`;
+        cv.text(x + w - seats.length - 2, y + 2, seats, [170, 180, 200], bg);
+      }
+      screen.addHot(x, y, w, null, () => { if (this.sel === i) this.key('enter'); else { this.sel = i; click(); } });
+      y += cardH + 1;
+    });
+    cv.center(cv.h - 3, 'Table chips only: your career bankroll is never at risk', [130, 140, 160]);
+    cv.center(cv.h - 1, '↑↓ choose · Enter sit down · R refresh · Esc back', T.dim);
+  }
+  key(k) {
+    const rows = this.rows();
+    if (k === 'up') { this.sel = (this.sel - 1 + rows.length) % rows.length; click(); }
+    else if (k === 'down') { this.sel = (this.sel + 1) % rows.length; click(); }
+    else if (k === 'r' || k === 'R') { this.at = 0; this.refresh(); }
+    else if (k === 'escape' || k === 'q') onlineMenu();
+    else if (k === 'enter' || k === 'space') {
+      const t = rows[this.sel]; select();
+      if (t.back) onlineMenu();
+      else if (t.create) startOnline(this.url, null, { listed: true });
+      else if (t.kind === 'bj') startBJOnline(t.code);
+      else startOnline(this.url, t.code);
+    }
+  }
+}
+
 function onlineMenu() {
   const url = config.serverUrl(cfg, cliServer);
-  setScreen(new Menu('PLAY WITH FRIENDS', [
-    { label: 'Join the public table', hint: 'Sit down with anyone who is online right now · no code needed', action: () => startOnline(url, 'OPEN') },
+  setScreen(new Menu('PLAY ONLINE', [
+    { label: '● Public games', right: 'live', hint: '3 always-open poker tables, public blackjack and player tables · no code needed', action: () => setScreen(new PublicLobby()) },
+    { label: 'Quick join (Beginner Table)', hint: 'Sit down with anyone who is online right now', action: () => startOnline(url, 'OPEN') },
     { label: 'Create a private table', hint: 'Get a room code to share with friends', action: () => startOnline(url, null) },
     { label: 'Join with a room code', hint: 'Your friend sees the code on their table', action: () => joinPrompt(url, onlineMenu) },
     { label: 'Blackjack with friends', hint: 'Public or private blackjack tables', action: () => bjOnlineMenu() },
@@ -2046,7 +2160,7 @@ class LevelPicker {
     else if (k === 'escape') { click(); mainMenu(); }
   }
 }
-function academyMenu() { sound.setTrack('lofi'); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
+function academyMenu() { sound.menuTrack(menuSong()); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
 let lastCoachTip = 0, lastGrade = null;
 function initAcademy() {
   academy = new ACAD.Academy(profile);
@@ -2060,7 +2174,7 @@ function initAcademy() {
 }
 
 function pokerMenu() {
-  sound.setTrack('lounge');
+  sound.menuTrack(menuSong());
   setScreen(new Menu('POKER', [
     { label: 'Cash games', right: () => `$${fmt(profile.bankroll)}`, hint: "Career: The Basement up to the Billionaire's Yacht. Your bankroll is saved", action: careerMenu },
     { label: 'Tournaments', right: () => `${profile.stats.sngWins} won`, hint: 'Sit & Go, Spin & Go jackpots and the free Turbo Freeroll', action: sngMenu },
@@ -2101,7 +2215,7 @@ function continueLast() {
 }
 
 function mainMenu() {
-  sound.setTrack('lounge');
+  sound.menuTrack(menuSong());
   runDaily();
   submitScore();
   const items = [];
@@ -2110,7 +2224,7 @@ function mainMenu() {
     { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
     { label: '✎  Academy', right: () => `${academy.liveStreak() ? '✦' + academy.liveStreak() + ' · ' : ''}${academy.s.day.hit ? 'goal ✓' : academy.s.day.axp + '/' + academy.s.goal + ' XP'}`, hint: () => `Daily poker lessons, drills and streaks · your skill rating: ${academy.rating}${academy.provisional ? '? (provisional)' : ` (${academy.title})`}`, action: academyMenu },
     { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
-    { label: '♣  Play with friends', right: 'online', hint: 'Poker and blackjack tables with your friends', action: onlineMenu },
+    { label: '♣  Play online', right: 'public · friends', hint: 'Public tables with players from everywhere, or a private table with friends', action: onlineMenu },
     { label: '★  Leaderboards & profile', right: () => (profile.spinReady() ? '★ free spin!' : myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
@@ -2229,4 +2343,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen } };
+module.exports = { run, _test: { LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };

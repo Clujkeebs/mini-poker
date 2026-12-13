@@ -679,6 +679,13 @@ function play(name, { gain = 1, minGap = 60, step } = {}) {
 }
 
 // Music: one looping track at a time. setTrack('lounge' | 'floor').
+// Menus ask for music softly: whatever is already playing keeps playing, so the song
+// doesn't change or restart as you move between tabs. Only the game-only track (neon,
+// for hidden casinos and online tables) hands back to the menu music.
+function menuTrack(name) {
+  if (track && track !== 'neon' && track !== 'off') { musicWanted = track; return; }
+  setTrack(name);
+}
 function stopMusic() {
   track = null;
   if (musicProc) { const p = musicProc; musicProc = null; try { p.kill(); } catch {} }
@@ -716,7 +723,7 @@ if (require.main === module && process.argv[2] === '--render') {
 }
 
 module.exports = {
-  init, play, setTrack, stopMusic,
+  init, play, setTrack, menuTrack, stopMusic,
   available: () => !!process.env.HOLDEM_WEB || (!process.env.HOLDEM_REMOTE && (!!player || process.platform === 'darwin')),
   names: Object.keys(SOUNDS),
   _render: { SOUNDS, renderMusic, wav }, // for tests
