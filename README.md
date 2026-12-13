@@ -98,6 +98,10 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 
 After `npm install -g mini-poker`, the `mini-poker` command needs no internet for cash games, Sit & Go, the casino, or the practice table. To play friends with no internet, put everyone on the same Wi-Fi or phone hotspot. One person picks **Host on my Wi-Fi** and the others pick **Join a LAN game**.
 
+## Support mini poker
+
+Mini Poker is free and made by one person. If you enjoy it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/clujkeebs). Support is optional and never unlocks chips or gameplay (see the Supporter Pack above for the cosmetic extras).
+
 ## Running your own server
 
 ```

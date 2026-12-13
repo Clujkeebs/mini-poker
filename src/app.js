@@ -2301,7 +2301,7 @@ function mainMenu() {
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
   );
-  setScreen(new Menu(null, items, { back: quit, footer: () => (sponsorInfo ? `Presented by ${sponsorInfo.name}${sponsorInfo.tagline ? ' · ' + sponsorInfo.tagline : ''}` : '') }));
+  setScreen(new Menu(null, items, { back: quit, footer: () => (sponsorInfo ? `Presented by ${sponsorInfo.name}${sponsorInfo.tagline ? ' · ' + sponsorInfo.tagline : ''}` : 'Support mini poker · ko-fi.com/clujkeebs') }));
 }
 
 function askName(next) {

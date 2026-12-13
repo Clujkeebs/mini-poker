@@ -925,6 +925,15 @@ test('lockfile matches package.json (name, version, bin)', () => {
   assert.deepStrictEqual(lock.packages[''].bin, pkg.bin);
 });
 
+test('support: Ko-fi link in npm funding, README and the start screen', () => {
+  const pkg = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.strictEqual(pkg.funding, 'https://ko-fi.com/clujkeebs');
+  const readme = fs.readFileSync(require('path').join(__dirname, '..', 'README.md'), 'utf8');
+  assert(readme.includes('## Support mini poker') && readme.includes('https://ko-fi.com/clujkeebs'));
+  const app = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  assert(app.includes('Support mini poker · ko-fi.com/clujkeebs'), 'start screen line');
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); } catch (e) { console.log('  ✗', name); console.error(e); process.exit(1); }
