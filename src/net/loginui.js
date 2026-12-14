@@ -211,4 +211,4 @@ function loginUI(stream, accounts, { suggested = '', ip = '?', pty = {}, remembe
   draw();
 }
 
-module.exports = { loginUI, LOGO };
+module.exports = { loginUI, LOGO, C, mix };

@@ -79,15 +79,13 @@ function layout({ title, desc, active, body, scripts = [], head = '' }) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title ? title + ' · Mini Poker' : "Mini Poker: the casino that lives in your terminal")}</title>
 <meta name="description" content="${esc(desc || "Free Texas Hold'em, Spin & Go jackpots, blackjack and 18 casino games in your terminal. One command to install. Play bots or your friends.")}">
-<meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="/og.svg"><meta name="theme-color" content="#0f3d2e">
+<meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="/og.svg"><meta name="theme-color" content="#08090f">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/site.css?v=${esc(v)}">
 ${head}
 </head><body data-page="${esc(active || '')}">
 <header class="top"><div class="wrap topin">
-  <a class="brand" href="/" aria-label="Mini Poker home"><span class="brand-suit">♠</span><span class="brand-word">mini-poker</span><span class="dim small">v${esc(v)}</span></a>
+  <a class="brand" href="/" aria-label="Mini Poker home"><span class="w">♠\uFE0E</span> <span class="r">♥\uFE0E</span>&nbsp; MINI POKER &nbsp;<span class="r">♦\uFE0E</span> <span class="w">♣\uFE0E</span></a>
   <nav class="tabs" aria-label="Main">${NAV.map(([href, label]) => `<a href="${href}" class="tab${active === href ? ' on' : ''}">${label}</a>`).join('')}</nav>
   <a class="btn sm" href="/play">Play free</a>
   <button class="burger" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.body.classList.toggle('navopen'))">☰</button>
@@ -169,17 +167,16 @@ ${server ? `<script>window.MP_SERVER = ${JSON.stringify(server)};</script>` : ''
 }
 
 // ── pages ──
-// The title screen's block letters (same 5-row font as "HOLD'EM" in src/app.js)
-const BLOCK = {
-  M: ['█   █', '██ ██', '█ █ █', '█   █', '█   █'], I: ['███', ' █ ', ' █ ', ' █ ', '███'],
-  N: ['█   █', '██  █', '█ █ █', '█  ██', '█   █'], P: ['████ ', '█   █', '████ ', '█    ', '█    '],
-  O: [' ███ ', '█   █', '█   █', '█   █', ' ███ '], K: ['█   █', '█  █ ', '███  ', '█  █ ', '█   █'],
-  E: ['█████', '█    ', '████ ', '█    ', '█████'], R: ['████ ', '█   █', '████ ', '█  █ ', '█   █'], ' ': ['  ', '  ', '  ', '  ', '  '],
-};
-const ROWCOL = ['#ffdc6e', '#fbc35e', '#f4a650', '#ed8a46', '#e6783c']; // gold to amber, top to bottom, like the game
-function bigTitle(word) {
-  const rows = [0, 1, 2, 3, 4].map(r => [...word].map(ch => BLOCK[ch][r]).join(' '));
-  return `<pre class="bigtitle" aria-hidden="true">${rows.map((r, i) => `<span style="color:${ROWCOL[i]}">${r}</span>`).join('')}</pre>`;
+// The logo is the game's own: the same letters and colors as the sign-in screen (src/net/loginui.js),
+// drawn as solid terminal cells (1 wide, 2 tall) so the blocks join exactly like they do in a terminal.
+const GAME = require('./loginui');
+const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+function gameLogo() {
+  const L = GAME.LOGO, w = L[0].length, rects = [];
+  L.forEach((row, r) => { const col = hex(GAME.mix(GAME.C.gold, GAME.C.gold2, r / 4)); [...row].forEach((ch, x) => { if (ch !== ' ') rects.push(`<rect x="${x}" y="${r * 2}" width="1.02" height="2.04" fill="${col}"/>`); }); });
+  const suits = [['♠', GAME.C.white], ['♥', GAME.C.red], ['♦', GAME.C.red], ['♣', GAME.C.white]];
+  return `<div class="logo"><svg viewBox="0 0 ${w} 10" role="img" aria-label="Mini Poker" shape-rendering="crispEdges">${rects.join('')}</svg>` +
+    `<div class="logosuits" aria-hidden="true">${suits.map(([s, c]) => `<b style="color:${hex(c)}">${s}︎</b>`).join('')}</div></div>`;
 }
 
 function home(ctx) {
@@ -196,10 +193,11 @@ function home(ctx) {
   return layout({ active: '/', scripts: ['term.js'], body: `
 <section class="hero"><div class="wrap">
   <h1 class="sr">Mini Poker: free Texas Hold'em in your terminal</h1>
-  ${bigTitle('MINI POKER')}
-  <p class="tagline"><b>Free Texas Hold'em that runs in your terminal.</b> Play bots with real personalities, or your friends with a room code. 18 casino games on the side. Play money only, so there's nothing to lose.</p>
-  <nav class="tmenu box" aria-label="Start"><span class="boxt">main menu</span><ul>${M.map(([h, l, r], i) => `<li><a href="${h}"${i === 0 ? ' class="sel"' : ''}><span>▶</span><span>${l}</span><small>${r}</small></a></li>`).join('')}</ul></nav>
-  <p class="keys"><span class="desk"><b>↑↓</b> choose · <b>Enter</b> select · </span>everything below is the real game</p>
+  ${gameLogo()}
+  <p class="tagline"><span class="wide">T E X A S &nbsp; H O L D ' E M &nbsp; · &nbsp; T E R M I N A L &nbsp; E D I T I O N</span><span class="narrowt">TEXAS HOLD'EM · TERMINAL EDITION</span></p>
+  <nav class="tmenu" aria-label="Start"><ul>${M.map(([h, l, r], i) => `<li><a href="${h}"${i === 0 ? ' class="sel"' : ''}><span>▶</span><span>${l}</span><small>${r}</small></a></li>`).join('')}</ul></nav>
+  <p class="hint">Free Texas Hold'em in your terminal or your browser · play money only</p>
+  <p class="keys"><span class="desk">↑↓ choose · Enter select · </span>v${esc(VERSION())}</p>
 </div>
 <div class="wrap stage">${terminal('heroterm')}</div></section>
 
@@ -514,7 +512,7 @@ function makeSite(ctx) {
       if (url === '/terms') return html(terms(ctx));
       // bare terminal for screenshots / store listings: /shot/poker, /shot/slots…
       const sh = /^\/shot\/(\w+)$/.exec(url);
-      if (sh) return html(`<!doctype html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site.css"><style>body{background:#090b14;margin:0;padding:0}body::before{display:none}.term{border-radius:0;border:0;box-shadow:none}.termbar{display:none}</style></head><body>${terminal('s', { single: sh[1], scenes: [[sh[1], sh[1]]] })}<script src="/assets/term.js"></script></body></html>`);
+      if (sh) return html(`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/site.css"><style>body{background:#090b14;margin:0;padding:0}body::before{display:none}.term{border-radius:0;border:0;box-shadow:none}.termbar{display:none}</style></head><body>${terminal('s', { single: sh[1], scenes: [[sh[1], sh[1]]] })}<script src="/assets/term.js"></script></body></html>`);
     }
     // API
     if (!url.startsWith('/api/')) return false;
@@ -590,4 +588,4 @@ function makeSite(ctx) {
   };
 }
 
-module.exports = { makeSite, thanks, notFound, esc, playPage };
+module.exports = { makeSite, thanks, notFound, esc, playPage, gameLogo };

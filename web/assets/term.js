@@ -37,7 +37,7 @@
           const bg = pal[bgI], fg = pal[fgI];
           const x0 = Math.floor(x * cw), x1 = Math.floor((x + [...text].length) * cw);
           ctx.fillStyle = bg; ctx.fillRect(x0, y0, x1 - x0, hh);
-          ctx.font = (bold ? '700 ' : '400 ') + fontPx + "px 'JetBrains Mono', ui-monospace, Menlo, monospace";
+          ctx.font = (bold ? '700 ' : '400 ') + fontPx + "px Menlo, Monaco, 'SF Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
           for (const ch of text) {
             if (ch !== ' ') {
               const cx0 = Math.floor(x * cw), cx1 = Math.floor((x + 1) * cw), cxm = Math.floor(x * cw + cw / 2);
@@ -85,7 +85,7 @@
     new ResizeObserver(size).observe(canvas);
     if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(fig);
     const first = fig.dataset.single || JSON.parse(fig.dataset.scenes || '["poker"]')[0];
-    (document.fonts ? document.fonts.load("16px 'JetBrains Mono'").catch(() => {}) : Promise.resolve()).then(() => play(first));
+    Promise.resolve().then(() => play(first));
   }
   document.querySelectorAll('figure.term').forEach(Player);
 })();
