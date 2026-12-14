@@ -1021,38 +1021,50 @@ class GameScreen {
   }
   flash(msg) { this.notice = { msg, at: Date.now() }; }
   soundsFor(prev, v) {
-    const now = Date.now();
+    // Sped up, the table should sound brisk, not like a rattle: fewer sounds, spaced to
+    // the speed, bots' small actions dropped, and silence while a folded hand fast-forwards.
+    const pace = SPEEDS[cfg.speed] || 1, fast = pace < 0.8, turbo = pace < 0.4;
+    const me = v.you, mine = me >= 0 && v.seats[me];
+    const watching = mine && (mine.folded || !mine.inHand) && cfg.foldMode !== 'watch'; // fast-forwarding a folded hand
     if (!prev || prev.handNo !== v.handNo) {
-      sound.play('shuffle', { gain: 0.8 });
+      sound.play('shuffle', { gain: turbo ? 0.45 : fast ? 0.6 : 0.8 });
       const n = v.seats.filter(s => s && s.inHand).length;
-      for (let k = 0; k < Math.min(12, n * 2); k++) setTimeout(() => sound.play('deal', { gain: 0.8, minGap: 30 }), 350 + k * 75);
+      const deals = turbo ? 0 : fast ? Math.min(4, n) : Math.min(12, n * 2), gap = fast ? 110 : 75;
+      for (let k = 0; k < deals; k++) setTimeout(() => sound.play('deal', { gain: fast ? 0.55 : 0.8, minGap: 30 }), (fast ? 250 : 350) + k * gap);
       return;
     }
-    if (prev.board.length === 0 && v.board.length >= 3) { sound.play('flop'); for (let i = 3; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), 500 + (i - 3) * 170); }
-    else if (v.board.length > prev.board.length) for (let i = prev.board.length; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), (i - prev.board.length) * 170);
+    if (!watching) {
+      const cardGap = Math.round(170 * Math.max(0.6, pace));
+      if (prev.board.length === 0 && v.board.length >= 3) { sound.play('flop', { gain: fast ? 0.7 : 1 }); if (!turbo) for (let i = 3; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40 }), 500 * Math.max(0.6, pace) + (i - 3) * cardGap); }
+      else if (v.board.length > prev.board.length) for (let i = prev.board.length; i < v.board.length; i++) setTimeout(() => sound.play('card', { minGap: 40, gain: fast ? 0.7 : 1 }), (i - prev.board.length) * cardGap);
+    }
     v.seats.forEach((s, i) => {
       const p = prev.seats[i];
       if (!s || !s.last || !p) return;
       const a = s.last, b = p.last;
       if (b && a.type === b.type && a.amount === b.amount) return;
-      if (a.type === 'FOLD') sound.play('fold');
-      else if (a.type === 'CHECK') sound.play('check');
-      else if (a.type === 'CALL') sound.play('chip');
-      else if (a.type === 'RAISE') sound.play('raise');
-      else if (a.type === 'BET') sound.play('bet');
-      else if (a.type === 'ALL IN') sound.play('allin');
+      const isMe = i === me, big = a.type === 'RAISE' || a.type === 'BET' || a.type === 'ALL IN';
+      if (watching && a.type !== 'ALL IN') return;
+      if (fast && !isMe && !big) return;          // a bot's check/call/fold: silent when sped up
+      if (turbo && !isMe && a.type !== 'ALL IN') return;
+      const g = isMe ? 1 : fast ? 0.6 : 1;
+      if (a.type === 'FOLD') sound.play('fold', { gain: g });
+      else if (a.type === 'CHECK') sound.play('check', { gain: g });
+      else if (a.type === 'CALL') sound.play('chip', { gain: g });
+      else if (a.type === 'RAISE') sound.play('raise', { gain: g });
+      else if (a.type === 'BET') sound.play('bet', { gain: g });
+      else if (a.type === 'ALL IN') sound.play('allin', { gain: g });
     });
     const hadBets = prev.seats.some(s => s && s.bet > 0), noBets = !v.seats.some(s => s && s.bet > 0);
-    if (hadBets && noBets) setTimeout(() => sound.play('chip', { gain: 0.8 }), 120);
+    if (hadBets && noBets && !fast && !watching) setTimeout(() => sound.play('chip', { gain: 0.8 }), 120);
     if (v.status === 'hand_done' && prev.status !== 'hand_done' && v.result) {
-      const me = v.you;
       const won = v.result.winnerSeats.map(Number).includes(me);
       const pot = v.result.pots.filter(p => !p.uncalled && p.winners.includes(me)).reduce((a, p) => a + p.amount, 0);
-      if (won) setTimeout(() => sound.play(pot >= v.bb * 50 ? 'bigwin' : 'win'), 300);
-      else if (v.result.showdown && v.seats[me] && v.seats[me].inHand && !v.seats[me].folded) setTimeout(() => sound.play('lose'), 300);
-      else setTimeout(() => sound.play('chip'), 300);
+      const wait = Math.round(300 * Math.max(0.5, pace));
+      if (won) setTimeout(() => sound.play(pot >= v.bb * 50 ? 'bigwin' : 'win'), wait);
+      else if (v.result.showdown && mine && mine.inHand && !mine.folded) setTimeout(() => sound.play('lose'), wait);
+      else if (!fast && !watching) setTimeout(() => sound.play('chip'), wait);
     }
-    void now;
   }
   onView(v, lobby) {
     const prev = this.view;

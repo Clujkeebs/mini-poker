@@ -9,7 +9,7 @@
   let token = store('mp-web-token');
   if (!/^[a-f0-9]{32}$/.test(token || '')) { token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store('mp-web-token', token); }
 
-  const fontSize = () => Number(store('mp-web-font')) || (innerWidth < 700 ? 9 : innerWidth < 1100 ? 12 : 14);
+  const fontSize = () => Number(store('mp-web-size')) || (innerWidth < 700 ? 9 : innerWidth < 1100 ? 12 : 14);
   const term = new Terminal({
     fontFamily: "Menlo, Monaco, 'SF Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace", fontSize: fontSize(), lineHeight: 1.0, letterSpacing: 0,
     customGlyphs: true, drawBoldTextInBrightColors: false, minimumContrastRatio: 1,
@@ -20,7 +20,32 @@
   term.loadAddon(fit);
   term.open($('#term'));
   try { if (window.WebglAddon) term.loadAddon(new WebglAddon.WebglAddon()); } catch {}
-  const doFit = () => { try { fit.fit(); } catch {} };
+  // Auto size: the biggest text that still gives the game its full-size table
+  // (about 132x42 cells). Small screens get the most cells they can show at a
+  // readable size. Ctrl +/- picks a size by hand; Ctrl 0 goes back to auto.
+  const GOAL = { cols: 132, rows: 42 };
+  // measure the font once: how wide and tall one cell is per pixel of font size
+  const metric = (() => {
+    const el = document.createElement('span');
+    el.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font-size:100px;line-height:normal;font-family:' + term.options.fontFamily;
+    el.textContent = 'W'.repeat(20);
+    document.body.appendChild(el);
+    const r = { w: el.getBoundingClientRect().width / 20 / 100, h: el.getBoundingClientRect().height / 100 };
+    el.remove();
+    return r.w > 0 && r.h > 0 ? r : { w: 0.6, h: 1.2 };
+  })();
+  const autoSize = () => {
+    if (Number(store('mp-web-size'))) return;
+    const box = $('#term').getBoundingClientRect();
+    // the terminal rounds each cell up to whole pixels, so check whole cells
+    let f = 7;
+    for (let t = 30; t >= 7; t -= 0.5) if (Math.floor(box.width / (t * metric.w)) >= GOAL.cols && Math.floor(box.height / Math.ceil(t * metric.h + 0.5)) >= GOAL.rows) { f = t; break; }
+    // can't reach the goal (phone, small window): stay readable rather than tiny
+    const size = Math.max(innerWidth < 700 ? 8 : 10, Math.min(30, f));
+    if (term.options.fontSize !== size) term.options.fontSize = size;
+  };
+  // fit now, and again once the new font size has been measured by the renderer
+  const doFit = () => { try { autoSize(); fit.fit(); } catch {} requestAnimationFrame(() => requestAnimationFrame(() => { try { fit.fit(); } catch {} })); };
   doFit();
 
   // ── audio ──
@@ -86,7 +111,7 @@
     const proto = at.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${at.host}/play/ws?t=${token}&cols=${term.cols}&rows=${term.rows}`);
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { retry = 0; term.focus(); };
+    ws.onopen = () => { retry = 0; term.focus(); doFit(); send({ r: [term.cols, term.rows] }); setTimeout(() => send({ r: [term.cols, term.rows] }), 300); };
     ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
     ws.onclose = () => { music('off', 0); ws = null; msg('[session ended]\npress any key to start again'); };
   }
@@ -100,8 +125,9 @@
   addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || !['=', '+', '-', '0'].includes(e.key)) return;
     e.preventDefault();
-    const s = e.key === '0' ? (innerWidth < 700 ? 9 : 14) : Math.max(7, Math.min(28, term.options.fontSize + (e.key === '-' ? -1 : 1)));
-    term.options.fontSize = s; store('mp-web-font', s); doFit();
+    if (e.key === '0') { store('mp-web-size', '0'); return doFit(); }
+    const s = Math.max(7, Math.min(30, term.options.fontSize + (e.key === '-' ? -1 : 1)));
+    term.options.fontSize = s; store('mp-web-size', s); doFit();
   }, true);
 
   // ── touch keys (phones and tablets have no arrow keys) ──
