@@ -85,7 +85,7 @@ function layout({ title, desc, active, body, scripts = [], head = '' }) {
 ${head}
 </head><body data-page="${esc(active || '')}">
 <header class="top"><div class="wrap topin">
-  <a class="brand" href="/" aria-label="Mini Poker home"><span class="w">♠\uFE0E</span> <span class="r">♥\uFE0E</span>&nbsp; MINI POKER &nbsp;<span class="r">♦\uFE0E</span> <span class="w">♣\uFE0E</span></a>
+  <a class="brand" href="/" aria-label="Mini Poker home"><span class="w">♠\uFE0E</span> MINI POKER</a>
   <nav class="tabs" aria-label="Main">${NAV.map(([href, label]) => `<a href="${href}" class="tab${active === href ? ' on' : ''}">${label}</a>`).join('')}</nav>
   <a class="btn sm" href="/play">Play free</a>
   <button class="burger" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.body.classList.toggle('navopen'))">☰</button>
@@ -189,17 +189,16 @@ function home(ctx) {
     ['♠', 0, '/games#friends', 'Play with friends', 'Open a private table and send a six-letter room code. Bots fill the empty seats.'],
     ['♥', 1, '/academy', 'Poker Academy', 'Five-minute daily lessons. The coach watches your real hands and tells you what to fix.'],
   ];
-  const M = [['/play', 'Play in your browser', 'no install'], ['#start', 'Install it', '1 minute'], ['/games', 'See every game', '18 + poker'], ['/academy', 'Learn poker', 'from zero'], ['/leaderboard', 'Leaderboard', 'worldwide']];
   return layout({ active: '/', scripts: ['term.js'], body: `
-<section class="hero"><div class="wrap">
-  <h1 class="sr">Mini Poker: free Texas Hold'em in your terminal</h1>
-  ${gameLogo()}
-  <p class="tagline"><span class="wide">T E X A S &nbsp; H O L D ' E M &nbsp; · &nbsp; T E R M I N A L &nbsp; E D I T I O N</span><span class="narrowt">TEXAS HOLD'EM · TERMINAL EDITION</span></p>
-  <nav class="tmenu" aria-label="Start"><ul>${M.map(([h, l, r], i) => `<li><a href="${h}"${i === 0 ? ' class="sel"' : ''}><span>▶</span><span>${l}</span><small>${r}</small></a></li>`).join('')}</ul></nav>
-  <p class="hint">Free Texas Hold'em in your terminal or your browser · play money only</p>
-  <p class="keys"><span class="desk">↑↓ choose · Enter select · </span>v${esc(VERSION())}</p>
-</div>
-<div class="wrap stage">${terminal('heroterm')}</div></section>
+<section class="hero"><div class="wrap heroin">
+  <div class="herotext">
+    ${gameLogo()}
+    <h1>Free Texas Hold'em that runs in your terminal.</h1>
+    <p class="lede">Play poker against bots with real personalities, or against your friends with a room code. There are 18 casino games on the side. It's all play money, so there's nothing to lose.</p>
+    <div class="row"><a class="btn" href="/play">Play in your browser</a><a class="btn ghost" href="#start">Install it</a></div>
+  </div>
+  <div class="heroterm">${terminal('heroterm')}</div>
+</div></section>
 
 <section class="band" id="start"><div class="wrap split">
   <div>
