@@ -71,7 +71,7 @@ function readBody(req, max, cb) {
 const isLoopback = req => { const a = (req.socket && req.socket.remoteAddress) || ''; return /^(127\.|::1$|::ffff:127\.)/.test(a) && !req.headers['x-forwarded-for']; };
 
 // ── page shell ──
-const NAV = [['/', 'Home'], ['/play', '▶ Play'], ['/games', 'Games'], ['/academy', 'Academy'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
+const NAV = [['/games', 'Games'], ['/academy', 'Academy'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
 function layout({ title, desc, active, body, scripts = [], head = '' }) {
   const v = VERSION();
   return `<!doctype html>
@@ -79,18 +79,18 @@ function layout({ title, desc, active, body, scripts = [], head = '' }) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title ? title + ' · Mini Poker' : "Mini Poker: the casino that lives in your terminal")}</title>
 <meta name="description" content="${esc(desc || "Free Texas Hold'em, Spin & Go jackpots, blackjack and 18 casino games in your terminal. One command to install. Play bots or your friends.")}">
-<meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="/og.svg"><meta name="theme-color" content="#0a0c14">
+<meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="/og.svg"><meta name="theme-color" content="#0f3d2e">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/site.css?v=${esc(v)}">
 ${head}
 </head><body data-page="${esc(active || '')}">
 <header class="top"><div class="wrap topin">
-  <a class="brand" href="/"><span class="brand-suit">♠</span><span class="brand-word">MINI<b>POKER</b></span></a>
+  <a class="brand" href="/" aria-label="Mini Poker home"><span class="brand-suit">♠</span><span class="brand-word">Mini Poker</span></a>
   <nav class="tabs" aria-label="Main">${NAV.map(([href, label]) => `<a href="${href}" class="tab${active === href ? ' on' : ''}">${label}</a>`).join('')}</nav>
-  <a class="btn sm" href="/#install">Install</a>
-  <button class="burger" aria-label="Menu" onclick="document.body.classList.toggle('navopen')">☰</button>
+  <a class="btn sm" href="/play">Play free</a>
+  <button class="burger" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.body.classList.toggle('navopen'))">☰</button>
 </div></header>
 <main>${body}</main>
 <footer class="foot"><div class="wrap footin">
@@ -98,7 +98,7 @@ ${head}
   <div class="footlinks"><a href="/games">Games</a><a href="/academy">Academy</a><a href="/leaderboard">Leaderboard</a><a href="/studio">Card Studio</a><a href="/store">Store</a><a href="/sponsor">Sponsor</a><a href="/faq">FAQ</a>${ITCH_URL() ? `<a href="${esc(ITCH_URL())}">itch.io</a>` : ''}<a href="${GITHUB}">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   ${SPONSOR() ? `<div class="presented">Presented by ${SPONSOR().url ? `<a href="${esc(SPONSOR().url)}" rel="sponsored noopener">${esc(SPONSOR().name)}</a>` : esc(SPONSOR().name)}</div>` : ''}
 </div></footer>
-<div class="cookiebar" id="cookiebar" hidden><p>We use one essential cookie to keep you logged in, and nothing else: no ads, no tracking. <a href="/privacy">Privacy Policy</a></p><button class="btn sm" id="cookieok">Got it</button></div>
+<div class="cookiebar" id="cookiebar" hidden><p>One cookie keeps you logged in. No ads, no tracking. <a href="/privacy">Privacy</a></p><button class="btn sm" id="cookieok">OK</button></div>
 <div class="toast" id="toast"></div>
 <script src="/assets/card.js?v=${esc(v)}"></script>
 <script src="/assets/site.js?v=${esc(v)}"></script>
@@ -168,64 +168,62 @@ body.touch #pad{display:flex}body.touch #term{bottom:58px}
 
 // ── pages ──
 function home(ctx) {
-  const players = ctx.board.all().length;
+  const suit = (s, red) => `<span class="suit${red ? ' red' : ''}" aria-hidden="true">${s}\uFE0E</span>`;
+  const G = [
+    ['♠', 0, '/games#poker', "Texas Hold'em career", "Everyone gets two private cards and shares five on the table. Make the best five-card hand, or make everyone else fold. Start in The Basement and work up to the Billionaire's Yacht."],
+    ['♥', 1, '/games#spin', 'Spin &amp; Go', 'A fast three-player tournament. Before the first card, a wheel sets the prize: usually 2× your buy-in, once in a while 1000×.'],
+    ['♣', 0, '/games#spin', 'Sit &amp; Go', 'Six players, one table. The blinds (the forced bets) grow every few hands, so someone has to act. The top three get paid.'],
+    ['♦', 1, '/games#casino', 'The casino floor', 'Blackjack with a coach, roulette, baccarat, three slot machines, Crash, Plinko, Mines and nine more.'],
+    ['♠', 0, '/games#friends', 'Play with friends', 'Open a private table and send a six-letter room code. Bots fill the empty seats.'],
+    ['♥', 1, '/academy', 'Poker Academy', 'Five-minute daily lessons. The coach watches your real hands and tells you what to fix.'],
+  ];
   return layout({ active: '/', scripts: ['term.js'], body: `
-<section class="hero"><div class="wrap heroin">
-  <div class="herotext">
-    <div class="kicker"><span class="dot"></span> v${esc(VERSION())} · free · open source</div>
-    <h1>The casino that lives in <em>your terminal.</em></h1>
-    <p class="lede">No-Limit Hold'em against bots with real personalities, Spin &amp; Go jackpots up to 1000×, blackjack and 18 casino games. Climb the global leaderboard, design your player card, and play your friends with a room code.</p>
-    <a class="playnow" href="/play"><span class="pn-ico">▶</span><span><b>Play in your browser</b><small>No install · starts in 2 seconds</small></span></a>
-    <div class="or dim small">or install it in your terminal:</div>
-    ${INSTALL}
-    <div class="heronums"><div><b data-stat="players">${fmt(players)}</b><span>players ranked</span></div><div><b>18</b><span>casino games</span></div><div><b>${require('../profile').ACHIEVEMENTS.length}</b><span>achievements</span></div><div><b data-stat="rooms">${fmt(ctx.rooms())}</b><span>tables live</span></div></div>
+<section class="hero"><div class="wrap">
+  <h1>Free Texas Hold'em that runs in your terminal.</h1>
+  <p class="lede">Play poker against bots with real personalities, or against your friends with a room code. There are 18 casino games on the side. It's all play money, so there's nothing to lose.</p>
+  <div class="row"><a class="btn big" href="/play">Play in your browser</a><a class="btn big ghost" href="#install">Install it</a></div>
+</div>
+<div class="wrap stage">${terminal('heroterm')}<p class="stagenote">This is a real recording of the game, not a mockup.</p></div></section>
+
+<section class="band" id="start"><div class="wrap split">
+  <div>
+    <h2>Up and running in a minute.</h2>
+    <ol class="steps3">
+      <li><b>Copy the line for your computer.</b> It needs no admin rights and brings its own Node.js.</li>
+      <li><b>Paste it into a terminal</b> and press Enter. On a Mac that's the Terminal app. On Windows it's PowerShell.</li>
+      <li><b>Open a new terminal and type <code>mini poker</code>.</b> It updates itself from then on.</li>
+    </ol>
   </div>
-  <div class="heroterm">${terminal('heroterm')}</div>
+  <div>${INSTALL}<p class="dim small">Rather not install anything? <a href="/play">Play in your browser</a> or use the SSH tab. It's the same game.</p></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <div class="sechead"><span class="kicker">What's inside</span><h2>Everything a card room has. <em>In 80×24.</em></h2></div>
-  <div class="tiles">
-    <a class="tile" href="/games#poker"><span class="tglyph">A♠K♠</span><h3>Career cash games</h3><p>The Basement to the Billionaire's Yacht. Five venues, rising stakes, tougher bots.</p></a>
-    <a class="tile hot" href="/games#spin"><span class="tglyph">×1000</span><h3>Spin &amp; Go</h3><p>3 players, hyper-turbo blinds, and a wheel that sets the prize before the first card.</p></a>
-    <a class="tile" href="/games#casino"><span class="tglyph">7 7 7</span><h3>18 casino games</h3><p>Slots, Crash, Plinko, Mines, roulette, baccarat, Derby racing and more.</p></a>
-    <a class="tile" href="/games#friends"><span class="tglyph">K7QX</span><h3>Play with friends</h3><p>Private tables with a room code, chat, reconnects. Or host on your Wi-Fi.</p></a>
-  </div>
+  <h2>What's on the table.</h2>
+  <ul class="menu">${G.map(([s, red, href, t, d]) => `<li><a href="${href}">${suit(s, red)}<span><b>${t}</b><span>${d}</span></span></a></li>`).join('')}</ul>
 </div></section>
 
 <section class="band"><div class="wrap split rev">
   <div>${terminal('t-acad', { single: 'academy', scenes: [['academy', 'Academy']], title: 'mini poker · academy' })}</div>
   <div>
-    <div class="sechead left"><span class="kicker">New · Poker Academy</span><h2>Five minutes a day. <em>Unstoppable in a year.</em></h2></div>
-    <p class="lede">Daily lessons and drills, streaks, and a chess-style skill rating. The coach grades your real decisions at the table and rebuilds your course around your leaks.</p>
+    <h2>New to poker? Good.</h2>
+    <p class="lede">The Academy teaches you from zero: what beats what, when to fold, and how to read pot odds (the price a call costs against what you can win). You get a skill rating like chess, and it moves as you improve.</p>
     <div class="row"><a class="btn" href="/academy">Tour the Academy</a><a class="btn ghost" href="/leaderboard/skill">Skill leaderboard</a></div>
   </div>
 </div></section>
 
-<section class="band alt"><div class="wrap split">
+<section class="band"><div class="wrap split">
   <div>
-    <div class="sechead left"><span class="kicker">Global leaderboard</span><h2>Make a name. <em>Wear it.</em></h2></div>
-    <p class="lede">Every player is ranked worldwide. Design your own player card in the <a href="/studio">Card Studio</a>: a clan tag, colors, an emblem, and the felts and card backs you've unlocked in the game.</p>
+    <h2>Make a name for yourself.</h2>
+    <p class="lede">Every player is on one worldwide leaderboard. Design your player card in the <a href="/studio">Card Studio</a> with a clan tag, colors, an emblem, and the felts and card backs you've unlocked.</p>
     <div class="row"><a class="btn" href="/leaderboard">See the leaderboard</a><a class="btn ghost" href="/studio">Design your card</a></div>
   </div>
   <div class="podium" id="podium"><div class="skeleton">Loading the top players…</div></div>
 </div></section>
 
-<section class="band"><div class="wrap split rev">
-  <div class="sound">
-    <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <p class="dim mono">♪ now playing: <b>lounge.wav</b> · 92 bpm · composed in code</p>
-  </div>
-  <div>
-    <div class="sechead left"><span class="kicker">Sound & feel</span><h2>It sounds like a <em>real room.</em></h2></div>
-    <p class="lede">Every sound is synthesized from scratch in stereo: clay chips, card riffles, and a roulette ball that circles the speakers. There's an original lounge-jazz soundtrack at the tables and a groove on the casino floor.</p>
-  </div>
-</div></section>
-
 <section class="band cta"><div class="wrap ctain">
   <h2>Pull up a chair.</h2>
-  <p class="lede">Free forever. One command. No account needed.</p>
-  <div class="row center"><a class="btn big" href="#install">Install Mini Poker</a>${ITCH_URL() ? `<a class="btn big ghost" href="${esc(ITCH_URL())}">Get it on itch.io</a>` : `<a class="btn big ghost" href="${GITHUB}">★ Star on GitHub</a>`}</div>
+  <p class="lede">Free forever. Play money only: chips can't be bought, sold or cashed out.</p>
+  <div class="row center"><a class="btn big" href="/play">Play in your browser</a>${ITCH_URL() ? `<a class="btn big ghost" href="${esc(ITCH_URL())}">Get it on itch.io</a>` : `<a class="btn big ghost" href="${GITHUB}">Star it on GitHub</a>`}</div>
 </div></section>`, head: '<script>window.MP_HOME=1</script>' });
 }
 
@@ -236,12 +234,12 @@ function games() {
   ${term || ''}
 </div></section>`;
   return layout({ title: 'Games', active: '/games', scripts: ['term.js'], desc: "Hold'em cash games, Sit & Go, Spin & Go jackpots, blackjack and 18 casino games.", body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Games</span><h1>Every game, <em>recorded live.</em></h1><p class="lede">These aren't mockups. Each screen below is the real game, drawn by its own code and recorded on our server.</p></div></section>
-${block('poker', 'Poker · Career', "Cash games from The Basement to the <em>Yacht.</em>", 'Start with $10,000 and climb through five venues. The bots have personalities (Tight, TAG, Maniac, Loose, Pro) and play with Monte-Carlo equity and pot odds. They get tougher as the stakes rise.', ['Full No-Limit rules: side pots, split pots, min-raises', 'Poker coach (G), pot-odds helper and live win-odds meter', 'Fold and you see what everyone else had', 'TV-style all-in equity'], terminal('t-poker', { scenes: [['poker', "Hold'em"]], single: 'poker', title: 'mini poker · cash game' }))}
-${block('spin', 'Tournaments', 'Sit &amp; Go, Freerolls, and the <em>Spin &amp; Go</em> jackpot.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in for $1,000 and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. Broke? The Turbo Freeroll is free.', ['Rising blinds every few hands', 'Bubble, comeback and knockout achievements', '25 Spin &amp; Gos a day, so the jackpot stays special'], null)}
-${block('casino', 'Casino', '18 games on <em>one floor.</em>', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
-${block('friends', 'Multiplayer', 'Your friends, <em>one room code.</em>', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
-${block('progress', 'Progress', 'Levels, achievements, <em>unlockables.</em>', 'Go from Fish to Poker God. There are 88 achievements (30 of them hidden), 27 daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.', null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
+<section class="pagehead"><div class="wrap"><span class="kicker">Games</span><h1>Every game, recorded live.</h1><p class="lede">These aren't mockups. Each screen below is the real game, drawn by its own code and recorded on our server.</p></div></section>
+${block('poker', 'Poker · Career', "Cash games from The Basement to the Yacht.", 'Start with $10,000 and climb through five venues. The bots have personalities (Tight, TAG, Maniac, Loose, Pro) and play with Monte-Carlo equity and pot odds. They get tougher as the stakes rise.', ['Full No-Limit rules: side pots, split pots, min-raises', 'Poker coach (G), pot-odds helper and live win-odds meter', 'Fold and you see what everyone else had', 'TV-style all-in equity'], terminal('t-poker', { scenes: [['poker', "Hold'em"]], single: 'poker', title: 'mini poker · cash game' }))}
+${block('spin', 'Tournaments', 'Sit &amp; Go, Freerolls, and the Spin &amp; Go jackpot.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in for $1,000 and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. Broke? The Turbo Freeroll is free.', ['Rising blinds every few hands', 'Bubble, comeback and knockout achievements', '25 Spin &amp; Gos a day, so the jackpot stays special'], null)}
+${block('casino', 'Casino', '18 games on one floor.', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
+${block('friends', 'Multiplayer', 'Your friends, one room code.', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
+${block('progress', 'Progress', 'Levels, achievements, unlockables.', 'Go from Fish to Poker God. There are 88 achievements (30 of them hidden), 27 daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.', null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
 `});
 }
 
@@ -249,7 +247,7 @@ const LB = [['richest', 'bankroll', 'Richest'], ['net', 'net', 'Net won'], ['lev
 function leaderboard(ctx, slug) {
   const cat = LB.find(x => x[0] === slug) || LB[0];
   return layout({ title: `Leaderboard · ${cat[2]}`, active: '/leaderboard', scripts: ['leaderboard.js'], body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Worldwide · season 1</span><h1>The <em>leaderboard.</em></h1><p class="lede">Everyone who plays, installed or over SSH, on one board. Click a player to see their card. ★ = Supporter.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Worldwide · season 1</span><h1>The leaderboard.</h1><p class="lede">Everyone who plays, installed or over SSH, on one board. Click a player to see their card. ★ = Supporter.</p></div></section>
 <section class="band tight"><div class="wrap">
   <nav class="subtabs">${LB.map(([s, , l]) => `<a href="/leaderboard/${s}" class="${s === cat[0] ? 'on' : ''}">${l}</a>`).join('')}</nav>
   <div class="lb" id="lb" data-cat="${cat[1]}"><div class="skeleton">Loading…</div></div>
@@ -263,14 +261,14 @@ function player(ctx, pid) {
 
 function studio() {
   return layout({ title: 'Card Studio', active: '/studio', scripts: ['studio.js'], desc: 'Design your Mini Poker player card: tag, colors, emblem, felt and card back.', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Card Studio</span><h1>Design your <em>player card.</em></h1><p class="lede">Your card shows up on the leaderboards, here and in the game. Use the felts and card backs you've unlocked by playing.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Card Studio</span><h1>Design your player card.</h1><p class="lede">Your card shows up on the leaderboards, here and in the game. Use the felts and card backs you've unlocked by playing.</p></div></section>
 <section class="band tight"><div class="wrap"><div id="studio"><div class="skeleton">Loading…</div></div></div></section>` });
 }
 
 function store() {
   const live = !!(process.env.ITCH_API_KEY && process.env.ITCH_GAME_ID), stripe = !!process.env.SUPPORT_URL;
   return layout({ title: 'Store', active: '/store', scripts: ['store.js'], desc: 'Support Mini Poker: the cosmetic-only Supporter Pack.', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Store</span><h1>Keep the tables <em>open.</em></h1><p class="lede">Mini Poker is free and always will be. If you love it, the Supporter Pack is how you help. It's cosmetic only: chips are never for sale.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Store</span><h1>Keep the tables open.</h1><p class="lede">Mini Poker is free and always will be. If you love it, the Supporter Pack is how you help. It's cosmetic only: chips are never for sale.</p></div></section>
 <section class="band tight"><div class="wrap storegrid">
   <div class="pack">
     <div class="packtop"><span class="kicker">One-time · forever</span><h2>Supporter Pack</h2><div class="price">${esc(process.env.SUPPORT_PRICE || '$4.99')}</div></div>
@@ -296,7 +294,7 @@ function store() {
   </div>
 </div></section>
 <section class="band alt"><div class="wrap">
-  <div class="sechead"><span class="kicker">More ways to help</span><h2>Free ways count <em>just as much.</em></h2></div>
+  <div class="sechead"><span class="kicker">More ways to help</span><h2>Free ways count just as much.</h2></div>
   <div class="tiles">
     ${ITCH_URL() ? `<a class="tile" href="${esc(ITCH_URL())}"><span class="tglyph">♥</span><h3>Rate it on itch.io</h3><p>A rating and a comment help more people find the game.</p></a>` : ''}
     <a class="tile" href="${GITHUB}"><span class="tglyph">★</span><h3>Star on GitHub</h3><p>It's open source. Stars put it in front of more developers.</p></a>
@@ -322,7 +320,7 @@ function faq() {
     ['How do I uninstall?', 'Delete the <code>~/.mini-poker</code> folder (<code>%USERPROFILE%\\.mini-poker</code> on Windows).'],
   ];
   return layout({ title: 'FAQ', active: '/faq', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">FAQ</span><h1>Questions, <em>answered.</em></h1></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">FAQ</span><h1>Questions, answered.</h1></div></section>
 <section class="band tight"><div class="wrap faq">${Q.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>` });
 }
 
@@ -338,7 +336,7 @@ function audience(ctx) {
 function academy(ctx) {
   const A = require('../academy');
   return layout({ title: 'Academy', active: '/academy', scripts: ['term.js'], desc: 'Learn poker like a language: daily lessons, drills, streaks and a chess-style skill rating that adapts to how you play.', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Poker Academy · in the game</span><h1>Get better <em>every day.</em></h1><p class="lede">Five minutes a day of lessons and drills, a streak to protect, and a chess-style skill rating. The coach watches your real hands, finds your leaks and moves the lessons that fix them to the front of your course.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Poker Academy · in the game</span><h1>Get better every day.</h1><p class="lede">Five minutes a day of lessons and drills, a streak to protect, and a chess-style skill rating. The coach watches your real hands, finds your leaks and moves the lessons that fix them to the front of your course.</p></div></section>
 <section class="band tight"><div class="wrap split">
   <div>${terminal('t-acad', { single: 'academy', scenes: [['academy', 'Academy']], title: 'mini poker · academy' })}</div>
   <div>
@@ -359,11 +357,11 @@ function academy(ctx) {
   </div>
 </div></section>
 <section class="band alt"><div class="wrap">
-  <div class="sechead"><span class="kicker">The course</span><h2>From “what beats a flush” to <em>shoving 8 big blinds.</em></h2></div>
+  <div class="sechead"><span class="kicker">The course</span><h2>From “what beats a flush” to shoving 8 big blinds.</h2></div>
   <div class="units">${A.UNITS.map((u, i) => `<div class="unit"><span class="unitn">Unit ${i + 1}</span><h3>${esc(u.name)}</h3><ol>${u.lessons.map(l => `<li>${esc(l.title)}</li>`).join('')}</ol></div>`).join('')}</div>
 </div></section>
 <section class="band"><div class="wrap">
-  <div class="sechead"><span class="kicker">Ratings</span><h2>Where do <em>you</em> stand?</h2></div>
+  <div class="sechead"><span class="kicker">Ratings</span><h2>Where do you stand?</h2></div>
   <div class="rtiers">${A.TITLES.map(([r, n], i) => `<div class="rtier"><b>${esc(n)}</b><span>${i ? r + '+' : '< 600'}</span></div>`).join('')}</div>
 </div></section>` });
 }
@@ -371,7 +369,7 @@ function academy(ctx) {
 function sponsor(ctx) {
   const a = audience(ctx), sp = SPONSOR();
   return layout({ title: 'Sponsor', active: '/sponsor', desc: 'Put your brand in front of developers and terminal fans: sponsor a Mini Poker table, felt or season.', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Sponsorship</span><h1>Your brand, <em>at the table.</em></h1><p class="lede">Mini Poker is a free casino that runs in the terminal. Its players are developers, sysadmins and command-line fans: an audience that skips ads but loves good tools. Sponsorships are tasteful, cosmetic and part of the game.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Sponsorship</span><h1>Your brand, at the table.</h1><p class="lede">Mini Poker is a free casino that runs in the terminal. Its players are developers, sysadmins and command-line fans: an audience that skips ads but loves good tools. Sponsorships are tasteful, cosmetic and part of the game.</p></div></section>
 <section class="band tight"><div class="wrap">
   <div class="stats4">
     <div><b>${fmt(a.players)}</b><span>players ranked</span></div>
@@ -382,7 +380,7 @@ function sponsor(ctx) {
   <p class="dim small center">Live numbers from the game server. Updated every time you load this page.</p>
 </div></section>
 <section class="band alt"><div class="wrap">
-  <div class="sechead"><span class="kicker">Packages</span><h2>Pick a <em>seat.</em></h2></div>
+  <div class="sechead"><span class="kicker">Packages</span><h2>Pick a seat.</h2></div>
   <div class="tiers">
     <div class="tier"><span class="kicker">Starter</span><h3>Website sponsor</h3><div class="price">$50<small>/mo</small></div><ul class="ticks"><li>Your logo and link in the site footer and on this page</li><li>“Presented by” line on the game's main menu</li><li>A thank-you in the release notes</li></ul></div>
     <div class="tier hot"><span class="kicker">Most popular</span><h3>Sponsored felt</h3><div class="price">$150<small>/mo</small></div><ul class="ticks gold"><li>A table felt in your colors with your name, unlockable by every player</li><li>Shown on the leaderboards when players equip it</li><li>Everything in Starter</li></ul></div>
@@ -392,7 +390,7 @@ function sponsor(ctx) {
   <p class="dim small center">Want something custom (a private tournament for your community, a Discord table)? Ask.</p>
 </div></section>
 <section class="band"><div class="wrap split">
-  <div><div class="sechead left"><span class="kicker">House rules</span><h2>What we <em>won't</em> do.</h2></div>
+  <div><div class="sechead left"><span class="kicker">House rules</span><h2>What we won't do.</h2></div>
     <ul class="ticks"><li><b>No real-money gambling, betting or crypto-casino sponsors.</b> Mini Poker is play money only, and younger players play it too.</li><li>No pop-ups, trackers or data sharing. Your brand appears in the game's own art style.</li><li>No pay-to-win. Sponsored items are cosmetic, like everything else.</li></ul></div>
   <div class="sponsorbox">${sp ? `<span class="kicker">Current sponsor</span><h3>${sp.url ? `<a href="${esc(sp.url)}" rel="sponsored noopener">${esc(sp.name)}</a>` : esc(sp.name)}</h3><p>${esc(sp.tagline)}</p>` : `<span class="kicker">Current sponsor</span><h3>This spot is open.</h3><p>Be the first brand at the table.</p>`}</div>
 </div></section>` });
@@ -401,7 +399,7 @@ function sponsor(ctx) {
 const LEGAL_DATE = 'December 12, 2026';
 function privacy() {
   return layout({ title: 'Privacy Policy', active: '/privacy', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Legal</span><h1>Privacy <em>Policy.</em></h1><p class="lede">Last updated ${LEGAL_DATE}. The short version: we collect as little as possible, we don't sell anything, and there are no ads or trackers.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Legal</span><h1>Privacy Policy.</h1><p class="lede">Last updated ${LEGAL_DATE}. The short version: we collect as little as possible, we don't sell anything, and there are no ads or trackers.</p></div></section>
 <section class="band tight"><div class="wrap legal">
 <h2>Who we are</h2><p>Mini Poker (“we”, “us”) is a free terminal game and this website, made by Clujkeebs. Questions about this policy: <a href="${esc(CONTACT())}">contact us</a>.</p>
 <h2>What the game stores on your computer</h2><p>Your name, bankroll, stats, achievements, settings and Academy progress are saved in a folder on your own computer (<code>~/.mini-poker</code>). If you play over SSH, the same files are stored on our server under your SSH account name.</p>
@@ -425,7 +423,7 @@ function privacy() {
 
 function terms() {
   return layout({ title: 'Terms of Service', active: '/terms', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Legal</span><h1>Terms of <em>Service.</em></h1><p class="lede">Last updated ${LEGAL_DATE}. By playing Mini Poker or using this website you agree to these terms.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Legal</span><h1>Terms of Service.</h1><p class="lede">Last updated ${LEGAL_DATE}. By playing Mini Poker or using this website you agree to these terms.</p></div></section>
 <section class="band tight"><div class="wrap legal">
 <h2>1. Play money only</h2><p>Mini Poker is a game of entertainment. Chips, bankrolls, prizes and jackpots are <b>virtual and have no cash value</b>. They can't be bought, sold, traded, transferred or exchanged for money, prizes or anything of value, in or outside the game. Mini Poker is not real-money gambling, and success in it doesn't mean success at real-money gambling.</p>
 <h2>2. Who can play</h2><p>You must be at least 13 years old. If you're under the age of majority where you live, a parent or guardian should review these terms with you.</p>
@@ -442,7 +440,7 @@ function terms() {
 
 function thanks(r) {
   const body = r.ok
-    ? `<div class="kicker">Payment confirmed</div><h1>You're a <em>Supporter</em> ★</h1><p class="lede">Thank you for keeping Mini Poker alive. Here's your code:</p>
+    ? `<div class="kicker">Payment confirmed</div><h1>You're a Supporter ★</h1><p class="lede">Thank you for keeping Mini Poker alive. Here's your code:</p>
        <div class="bigcode" id="code">${esc(r.code)}</div><button class="btn" onclick="navigator.clipboard.writeText('${esc(r.code)}');this.textContent='Copied ✓'">Copy code</button>
        <ol class="steps"><li>Redeem it on the <a href="/store">Store</a> page (after logging in), or</li><li>in the game: <b>Profile → Supporter Pack</b>.</li></ol>
        <p class="dim small">This link always shows the same code, so bookmark it.</p>`
@@ -451,7 +449,7 @@ function thanks(r) {
 }
 
 function notFound() {
-  return layout({ title: 'Not found', body: `<section class="band"><div class="wrap narrow"><div class="kicker">404</div><h1>That card's <em>not in the deck.</em></h1><p class="lede"><a href="/">Back to the lobby →</a></p></div></section>` });
+  return layout({ title: 'Not found', body: `<section class="band"><div class="wrap narrow"><div class="kicker">404</div><h1>That card's not in the deck.</h1><p class="lede"><a href="/">Back to the lobby →</a></p></div></section>` });
 }
 
 // ── the router ──

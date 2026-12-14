@@ -1,4 +1,4 @@
-// Shared bits for every page: install tabs, copy, toasts, scroll reveals, the home podium.
+// Shared bits for every page: install tabs, copy, toasts, the home podium.
 (function () {
   const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
   window.toast = (msg, ms = 2600) => { const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
@@ -16,10 +16,6 @@
   if (tabs.length) pick(guess);
   const copy = $('#copy');
   if (copy) copy.addEventListener('click', () => { navigator.clipboard.writeText(cmd.textContent).then(() => { copy.textContent = 'Copied ✓'; toast('Copied. Paste it into your terminal'); setTimeout(() => (copy.textContent = 'Copy'), 1800); }); });
-
-  // reveal on scroll
-  const io = 'IntersectionObserver' in window && new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
-  $$('.tile, .sechead, .split > *, .pack, .redeem, .faq details').forEach((el, i) => { if (!io) return; el.classList.add('rv'); el.style.transitionDelay = (i % 4) * 60 + 'ms'; io.observe(el); });
 
   // soon-buttons (store not configured yet)
   $$('[data-soon]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); toast('The Supporter Pack opens on itch.io very soon!'); }));
