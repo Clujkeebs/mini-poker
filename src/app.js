@@ -379,7 +379,7 @@ class Prompt {
     cv.text(x + 3, y + 2, this.label.slice(0, w - 6), T.white, BOX_BG, true);
     cv.fill(x + 3, y + 4, w - 6, 1, [34, 38, 64]);
     const blink = Math.floor(Date.now() / 500) % 2 ? '▌' : ' ';
-    cv.text(x + 4, y + 4, (this.value + blink).slice(-(w - 8)), T.cyan, [34, 38, 64], true);
+    cv.text(x + 4, y + 4, ((this.opts.secret ? '●'.repeat(this.value.length) : this.value) + blink).slice(-(w - 8)), T.cyan, [34, 38, 64], true);
     if (this.opts.hint) cv.text(x + 3, y + 6, this.opts.hint.slice(0, w - 6), T.gray, BOX_BG);
     cv.center(cv.h - 1, 'Enter confirm · Esc back', T.dim);
   }
@@ -388,8 +388,64 @@ class Prompt {
     else if (k === 'escape') this.onCancel && this.onCancel();
     else if (k === 'backspace') this.value = this.value.slice(0, -1);
     else if (k === 'space') { if (this.opts.spaces !== false && this.value.length < (this.opts.max || 40)) this.value += ' '; }
-    else if (k.length === 1 && k >= ' ' && this.value.length < (this.opts.max || 40)) this.value += this.opts.upper ? k.toUpperCase() : k;
+    else if (k.length === 1 && k >= ' ' && this.value.length < (this.opts.max || 40) && (!this.opts.digits || /\d/.test(k))) this.value += this.opts.upper ? k.toUpperCase() : k;
   }
+}
+
+// Web account: link this computer's save to a username + PIN on the website, so the
+// terminal game and mini-poker.up.railway.app/play share one save (src/cloud.js).
+// after a download the game must not save its old copy over the new files: leave at once
+function exitForReload() {
+  if (lanServer) lanServer.close();
+  screen.leave();
+  console.log('\n  Your web save is on this computer now. Start Mini Poker again to play with it! ♠♥♦♣\n');
+  process.exit(0);
+}
+function webAccountFlow(back) {
+  const cloud = require('./cloud');
+  const l = cloud.readLink();
+  if (l) {
+    return setScreen(new Menu(`Web account: ${l.user}`, [
+      { label: 'Sync now', hint: 'Upload or download whichever save is newer', action: () => { setScreen(new Message('Syncing…', ['One moment…'], back)); profile.save(); config.save(cfg); cloud.pull().then(r => (r.ok && r.direction === 'down' ? exitForReload() : r.ok ? cloud.push() : r)).then(r => r && setScreen(new Message(r.ok ? 'Synced' : 'Sync failed', r.ok ? [r.direction === 'down' ? 'Downloaded your web save. Restart the game to load it.' : r.direction === 'up' ? 'Uploaded this computer\'s save to the web.' : 'Already up to date.', `Play in a browser: ${cloud.BASE}/play`, `Log in as ${l.user} with your PIN.`] : [r.busy ? 'You are playing on the web right now. Close that tab first.' : r.error || 'Unknown error'], back))); } },
+      { label: 'Unlink this computer', hint: 'Stop syncing. Both saves stay where they are', action: () => { cloud.unlink(); setScreen(new Message('Unlinked', ['This computer no longer syncs with the web account.', 'Your save here is untouched.'], back)); } },
+      { label: 'Back', action: back },
+    ], { back }));
+  }
+  const askName = () => setScreen(new Prompt('Web account username', cfg.name || '', user => {
+    const bad = require('./net/accounts').validUsername(user);
+    if (bad) return setScreen(new Message('Username', [bad], askName));
+    askPin(user);
+  }, back, { title: 'Play on the web with this save', max: 16, spaces: false, hint: 'Your login on mini-poker.up.railway.app/play. New name = new account' }));
+  const askPin = user => setScreen(new Prompt(`PIN for ${user}`, '', pin => {
+    if (!/^\d{4,8}$/.test(pin)) return setScreen(new Message('PIN', ['PINs are 4 to 8 digits.'], () => askPin(user)));
+    go(user, pin, false);
+  }, askName, { title: 'Play on the web with this save', max: 8, spaces: false, secret: true, digits: true, hint: 'New account? Pick a PIN you will remember (4-8 digits)' }));
+  const go = (user, pin, create, mode = 'upload') => {
+    setScreen(new Message('Connecting…', ['Talking to the server…'], back));
+    profile.save(); config.save(cfg);
+    // linking an existing account doesn't move any files until you pick which save to keep
+    cloud.link(user, pin, { create, mode: create ? mode : 'none' }).then(r => {
+      if (!r.ok && r.missing) return setScreen(new Menu(`No web account "${user}" yet`, [
+        { label: `Create "${user}" with this save`, hint: 'Makes the web account and uploads everything: chips, level, rating, unlocks', action: () => go(user, pin, true, 'upload') },
+        { label: 'Try a different name', action: askName },
+      ], { back }));
+      if (!r.ok) return setScreen(new Message('Could not link', [r.error || 'Unknown error'], back, { color: T.red }));
+      if (create) return done(r);
+      // the account already existed: ask which save to keep
+      setScreen(new Menu(`Linked to ${r.user}. Which save do you want to keep?`, [
+        { label: 'Keep THIS computer\'s save', right: `$${fmt(profile.bankroll)} · Lv ${profile.level}`, hint: 'Uploads this save to the web account (the web save is replaced)', action: () => { setScreen(new Message('Uploading…', ['One moment…'], back)); cloud.push({ force: true }).then(done); } },
+        { label: 'Keep the WEB save', hint: 'Downloads the web save to this computer (yours is backed up first)', action: () => { setScreen(new Message('Downloading…', ['One moment…'], back)); cloud.pull({ force: true }).then(x => { if (x.ok && x.direction === 'down') exitForReload(); else done(x.ok ? { ok: false, error: 'The web account has no save yet, so yours was kept.' } : x); }); } },
+      ], { back }));
+
+    });
+  };
+  const done = r => setScreen(new Message(r.ok ? 'Linked!' : 'Something went wrong', r.ok ? [
+    ['Your save now lives on the web too.', T.green, true],
+    `Play in any browser: ${cloud.BASE}/play`,
+    `Log in as ${cloud.readLink() ? cloud.readLink().user : ''} with your PIN.`,
+    'This computer syncs automatically when you start and quit.',
+  ] : [r.error || 'Unknown error'], back, { confetti: r.ok }));
+  askName();
 }
 
 class Message {
@@ -444,6 +500,7 @@ function settingsRows(ctx = {}) {
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
   opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, `${Object.keys(sound.PLAYLIST).length} original songs, from lo-fi to disco to 8-bit`);
   opt('Song', () => SONGS[menuSong()], d => { cfg.song = cycle(Object.keys(SONGS), menuSong(), d); sound.setTrack(cfg.song, true); }, 'Plays in all the menus and keeps going as you move around');
+  rows.push({ label: '☁ Web account', get: () => { const l = require('./cloud').readLink(); return l ? `linked: ${l.user}` : 'play on the web ▸'; }, edit: back => webAccountFlow(back), hint: 'Use this same save in your browser at mini-poker.up.railway.app/play' });
   rows.push({ label: '♫ Jukebox', get: () => 'browse all songs ▸', edit: back => setScreen(new JukeboxScreen(back)), hint: 'See the whole playlist and pick what plays' });
   opt('Music volume', () => `${'▮'.repeat(cfg.musicVolume / 10)}${'▯'.repeat(10 - cfg.musicVolume / 10)} ${cfg.musicVolume}%`, d => { cfg.musicVolume = clamp(cfg.musicVolume + d * 10, 0, 100); cfg.music = cfg.musicVolume > 0; sound.init(cfg); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
@@ -2375,6 +2432,7 @@ function askName(next) {
 function quit() {
   if (lanServer) lanServer.close();
   if (profile) profile.save();
+  try { config.save(cfg); require('./cloud').pushInBackground(); } catch {}
   screen.leave();
   console.log('\n  Thanks for playing Mini Poker! ♠♥♦♣\n');
   process.exit(0);
@@ -2420,6 +2478,8 @@ function run(argv) {
   process.on('SIGHUP', quit);
   // autosave: every hand (career) plus a periodic safety net
   setInterval(() => { try { profile.save(); config.save(cfg); } catch {} }, 20000).unref();
+  // linked to a web account: upload changes every 5 minutes too (quit uploads as well)
+  if (!REMOTE) setInterval(() => { require('./cloud').push().catch(() => {}); }, 5 * 60000).unref();
   process.stdout.on('resize', () => screen.invalidate());
   process.stdin.on('data', buf => {
     for (const k of parseKeys(buf)) {

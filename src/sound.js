@@ -15,7 +15,7 @@ const { spawn } = require('child_process');
 const { DIR } = require('./config');
 
 const FS = 44100;
-const SDIR = path.join(DIR, 'sounds', 'v5');
+const SDIR = path.join(DIR, 'sounds', 'v6');
 let settings = { sound: true, volume: 70, music: true, musicVolume: 35 };
 let player = null, inFlight = 0, rendering = null, track = null, musicProc = null, musicWanted = null;
 const lastPlayed = {};
@@ -140,15 +140,17 @@ function reverb(st, wet = 0.16, size = 1, tail = 0.7, damp = 0.4) {
 }
 // Soft-knee limiter + normalise + click-free fade. Much more transparent than the old
 // tanh saturation: transients survive, so chips actually "click".
-function master(st, peak = 0.8) {
+function master(st, peak = 0.8, { fadeIn = 0.0015, fadeOut = 0.03 } = {}) {
   const { L, R } = st, n = L.length;
   let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(L[i]), Math.abs(R[i]));
   const pre = m ? 1.25 / m : 1;
   const knee = x => { const a = Math.abs(x); return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); };
   let m2 = 0;
   for (let i = 0; i < n; i++) { L[i] = knee(L[i] * pre); R[i] = knee(R[i] * pre); m2 = Math.max(m2, Math.abs(L[i]), Math.abs(R[i])); }
-  const g = m2 ? peak / m2 : 1, fade = Math.min(n, N(0.03));
-  for (let i = 0; i < n; i++) { const f = i > n - fade ? (n - i) / fade : 1; L[i] *= g * f; R[i] *= g * f; }
+  const g = m2 ? peak / m2 : 1, fade = Math.min(n, N(fadeOut)), fin = Math.max(1, Math.min(n, N(fadeIn)));
+  // raised-cosine edges: no click at the start, the end, or where a loop restarts
+  const ease = x => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
+  for (let i = 0; i < n; i++) { const f = (i < fin ? ease(i / fin) : 1) * (i > n - fade ? ease((n - i) / fade) : 1); L[i] *= g * f; R[i] *= g * f; }
   // trim trailing silence
   let end = n; while (end > N(0.05) && Math.abs(L[end - 1]) < 1e-4 && Math.abs(R[end - 1]) < 1e-4) end--;
   return { L: L.subarray(0, end), R: R.subarray(0, end) };
@@ -428,7 +430,7 @@ const SOUNDS = {
     for (let k = 0; k < 5; k++) [0, 0.07, 0.13, 0.2].forEach((o, j) => put(s, thud(1.6 + rnd() * 0.5), k * 0.3 + o + rnd() * 0.01, j === 3 ? 0.8 : 0.5, -0.7 + k * 0.35));
     return master(reverb(s, 0.08, 1, 0.3), 0.32);
   },
-  whoosh() { const s = stereo(0.4); const w = whoosh(0.35, 600, 4000, 1.5, { attack: 0.12, release: 0.15 }); put(s, w, 0, 0.7, -0.4); put(s, w, 0.02, 0.7, 0.4); return master(s, 0.3); },
+  whoosh() { const s = stereo(0.5); const w = filt(whoosh(0.45, 250, 1800, 0.9, { attack: 0.18, release: 0.25 }), 'lp', 2500); put(s, w, 0, 0.6, -0.5); put(s, w, 0.03, 0.6, 0.5); return master(s, 0.18, { fadeIn: 0.02, fadeOut: 0.08 }); },
   levelup() {
     const s = stereo(2.2);
     [72, 76, 79, 84, 88].forEach((n, k) => put(s, bell(midi(n), 1.5), k * 0.06, 0.5, -0.5 + k * 0.25));
@@ -562,21 +564,21 @@ function renderMusic(name) {
   const out = reverb(s, name === 'neon' ? 0.2 : name === 'lofi' ? 0.15 : 0.17, 1.2, 0.01, 0.5);
   const n = N(len);
   for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
-  return master(out, 0.7);
+  return master(out, 0.7, { fadeIn: 0.04, fadeOut: 0.06 });
 }
 // ── the big playlist: data-driven songs (src/songs.js) ─────────
 const { SONGS: SONG_DEFS, PLAYLIST } = require('./songs');
 const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], mixo: [0, 2, 4, 5, 7, 9, 10] };
 function square(f, dur, { decay = 3, bright = 1 } = {}) {
   const b = buf(dur);
-  for (let i = 0; i < b.length; i++) { const t = i / FS; let v = 0; for (let h = 1; h <= 11; h += 2) v += Math.sin(2 * Math.PI * f * h * t) / h; b[i] = v * 0.7 * Math.min(1, t / 0.003) * Math.exp(-t * decay) * Math.min(1, (dur - t) / 0.02); }
+  for (let i = 0; i < b.length; i++) { const t = i / FS; let v = 0; for (let h = 1; h <= 11 && h * f < 15000; h += 2) v += Math.sin(2 * Math.PI * f * h * t) / h; b[i] = v * 0.7 * Math.min(1, t / 0.003) * Math.exp(-t * decay) * Math.min(1, (dur - t) / 0.02); }
   return filt(b, 'lp', 3000 + 3000 * bright);
 }
 function saw(f, dur, { cut = 3200, attack = 0.01, decay = 1.2, voices = 3 } = {}) {
   const b = buf(dur), det = [1, 1.006, 0.994].slice(0, voices);
   for (let i = 0; i < b.length; i++) {
     const t = i / FS; let v = 0;
-    for (const d of det) for (let h = 1; h <= 12; h++) v += Math.sin(2 * Math.PI * f * d * h * t + h * d) / h;
+    for (const d of det) for (let h = 1; h <= 12 && h * f * d < 15000; h++) v += Math.sin(2 * Math.PI * f * d * h * t + h * d) / h;
     b[i] = v * 0.3 / det.length * Math.min(1, t / attack) * (0.6 + 0.4 * Math.exp(-t * decay)) * Math.min(1, (dur - t) / 0.05);
   }
   return filt(b, 'lp', cut);
@@ -667,7 +669,7 @@ function renderSong(d, name) {
   const out = reverb(s, d.soft ? 0.24 : 0.17, 1.2, 0.01, 0.5);
   const n = N(len);
   for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
-  return master(out, 0.7);
+  return master(out, 0.7, { fadeIn: 0.04, fadeOut: 0.06 });
 }
 function bassPluck(f, dur) {
   const b = buf(dur);
@@ -765,7 +767,27 @@ function cmdFor(f, vol) {
 // In the browser version (HOLDEM_WEB) the page plays the sounds: we send a private
 // OSC escape the web terminal picks up (and other terminals ignore).
 const webCue = (...parts) => { try { process.stdout.write(`\x1b]7771;${parts.join(';')}\x07`); } catch {} };
+// Busy moments (turbo speed, fast-forwarding a folded hand, turbo reels) fire lots of
+// small sounds at once. Those get spaced out, thinned and turned down so it never
+// turns into a rattle; big moments (wins, level ups) always play.
+const SMALL = new Set(['card', 'deal', 'chip', 'bet', 'check', 'fold', 'click', 'tick', 'reelstop', 'peg', 'coin', 'gem', 'scratch', 'select', 'back', 'dice', 'flop', 'turn', 'timer', 'whoosh']);
+const recent = [];
+let pace = 1;
+function setPace(x) { pace = Math.max(0.2, Math.min(2, Number(x) || 1)); }
+function govern(name, gain, minGap) {
+  const now = Date.now();
+  while (recent.length && now - recent[0] > 500) recent.shift();
+  if (!SMALL.has(name)) { recent.push(now); return { gain, minGap }; }
+  const sp = { relaxed: 1.6, normal: 1, fast: 0.55, turbo: 0.25 }[settings && settings.speed] || 1;
+  const p = Math.min(pace, sp), fast = p < 0.8, busy = recent.length;
+  const gap = Math.max(minGap, fast ? 110 / Math.max(p, 0.35) : 70);
+  if (busy >= (fast ? 3 : 5)) return null;           // too much going on: skip this one
+  recent.push(now);
+  return { gain: gain * (fast ? 0.7 : 1) * (busy >= 2 ? 0.8 : 1), minGap: gap };
+}
 function play(name, { gain = 1, minGap = 60, step } = {}) {
+  { const lp = lastPlayed[name]; if (lp && Date.now() - lp < minGap) return; }
+  const gv = govern(name, gain, minGap); if (!gv) return; gain = gv.gain; minGap = gv.minGap;
   if (process.env.HOLDEM_WEB) {
     if (!settings.sound || settings.volume <= 0 || !SOUNDS[name]) return;
     const now = Date.now(); if (lastPlayed[name] && now - lastPlayed[name] < minGap) return; lastPlayed[name] = now;
@@ -858,7 +880,7 @@ if (require.main === module && process.argv[2] === '--render') {
 }
 
 module.exports = {
-  init, play, setTrack, menuTrack, stopMusic, nowPlaying: () => track,
+  init, play, setPace, setTrack, menuTrack, stopMusic, nowPlaying: () => track,
   available: () => !!process.env.HOLDEM_WEB || (!process.env.HOLDEM_REMOTE && (!!player || process.platform === 'darwin')),
   names: Object.keys(SOUNDS),
   _render: { SOUNDS, renderMusic, wav }, // for tests

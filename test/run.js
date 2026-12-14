@@ -559,7 +559,10 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   assert.strictEqual(new Set(MACHINES.map(m => m.id)).size, 12, 'unique ids');
   for (const m of MACHINES.filter(m => m.kind === 'video')) {
     for (const k of Object.keys(m.def.pays).concat(['S'])) assert.ok(m.art[k], m.id + ' has art for ' + k);
-    const r = new SlotMachine(m.def).rtp(300000);
+    // a fixed seed: one lucky jackpot in a random run must not fail the release
+    const real = Math.random; let sd = 12345 + m.id.length * 7919;
+    Math.random = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    let r; try { r = new SlotMachine(m.def).rtp(400000); } finally { Math.random = real; }
     assert.ok(r > 0.94 && r < 1.0, `${m.id} payback ${r.toFixed(3)}`);
   }
   const sc = require('../src/casino/scratch');
@@ -660,6 +663,13 @@ test('rating only moves with real play: quizzes never change it, mega blunders c
   const rep = a.report();
   assert.strictEqual(rep.labels['Mega blunder'], 1);
   assert.ok(rep.recent.length === 1 && a.accuracy() === 0);
+});
+
+test('cloud save: link, upload, wrong PIN, download web changes, busy and revoked tokens', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'cloud_check.js')], { timeout: 60000 }).toString();
+  for (const want of ['"missing":true', 'create    {"user":"tester1","direction":"up","ok":true}', '"bankroll":5000000', '"error":"Wrong PIN"', 'pull      {"ok":true,"direction":"down"} {"bankroll":7777777', 'backup exists true', '"busy":true', 'push      {"ok":true,"direction":"up"}', 'link gone: true', 'settings.json has no token: true'])
+    assert.ok(out.includes(want), 'cloud check: ' + want + '\n' + out);
 });
 
 test('bot names and special guests', () => {

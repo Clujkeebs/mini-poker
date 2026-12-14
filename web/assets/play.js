@@ -9,9 +9,10 @@
 
   const fontSize = () => Number(store('mp-web-font')) || (innerWidth < 700 ? 9 : innerWidth < 1100 ? 12 : 14);
   const term = new Terminal({
-    fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", fontSize: fontSize(), lineHeight: 1.0, letterSpacing: 0,
+    fontFamily: "Menlo, Monaco, 'SF Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace", fontSize: fontSize(), lineHeight: 1.0, letterSpacing: 0,
+    customGlyphs: true, drawBoldTextInBrightColors: false, minimumContrastRatio: 1,
     cursorBlink: false, cursorStyle: 'bar', cursorInactiveStyle: 'none', allowProposedApi: true, scrollback: 0,
-    theme: { background: '#090b14', foreground: '#f0f0eb', cursor: '#090b14' },
+    theme: { background: '#0c0c0c', foreground: '#e6e6e6', cursor: '#0c0c0c' },
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -23,7 +24,7 @@
   // ── audio ──
   let ctx = null, master = null, musicGain = null, musicSrc = null, musicName = null, wantMusic = null;
   const buffers = new Map(), loading = new Map();
-  const muted = { music: store('mp-web-music') === 'off', sfx: store('mp-web-sfx') === 'off' };
+  const muted = { music: false, sfx: false }; // volume and music are set inside the game, like in the terminal
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -64,7 +65,6 @@
       musicSrc = s;
       musicGain.gain.cancelScheduledValues(ctx.currentTime);
       musicGain.gain.setTargetAtTime(target, ctx.currentTime + 0.3, 0.6);
-      $('#np').textContent = '♪ ' + (title || name);
     });
   }
   term.parser.registerOscHandler(7771, data => {
@@ -74,67 +74,39 @@
     return true;
   });
 
-  // ── connection ──
-  let ws = null, live = false;
+  // ── connection: starts right away, like opening a terminal ──
+  let ws = null, retry = 0;
+  const msg = t => { const m = $('#msg'); if (t) { m.textContent = t; m.hidden = false; } else m.hidden = true; };
   const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   function connect() {
-    doFit();
+    doFit(); msg(''); term.reset();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/play/ws?t=${token}&cols=${term.cols}&rows=${term.rows}`);
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { live = true; document.body.classList.add('live'); term.focus(); };
+    ws.onopen = () => { retry = 0; term.focus(); };
     ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
-    ws.onclose = () => {
-      live = false; document.body.classList.remove('live');
-      music('off', 0);
-      $('#over').hidden = false; $('#overtitle').textContent = 'Thanks for playing!'; $('#go').textContent = '▶ Play again';
-    };
+    ws.onclose = () => { music('off', 0); ws = null; msg('[session ended]\npress any key to start again'); };
   }
-  term.onData(d => send({ i: d }));
+  term.onData(d => { unlock(); if (!ws) return connect(); send({ i: d }); });
   term.onResize(({ cols, rows }) => send({ r: [cols, rows] }));
   let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(doFit, 120); });
-
-  $('#go').onclick = () => {
-    unlock();
-    $('#over').hidden = true;
-    term.reset();
-    connect();
-  };
-
-  // ── toolbar ──
-  const setBtn = () => { $('#bmusic').classList.toggle('off', muted.music); $('#bsfx').classList.toggle('off', muted.sfx); };
-  setBtn();
-  $('#bmusic').onclick = () => { unlock(); muted.music = !muted.music; store('mp-web-music', muted.music ? 'off' : 'on'); setBtn(); if (wantMusic) music(wantMusic.name, wantMusic.vol); term.focus(); };
-  $('#bsfx').onclick = () => { unlock(); muted.sfx = !muted.sfx; store('mp-web-sfx', muted.sfx ? 'off' : 'on'); setBtn(); term.focus(); };
-  $('#bfull').onclick = () => { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen()); setTimeout(doFit, 300); term.focus(); };
-  const zoom = d => { const s = Math.max(7, Math.min(24, term.options.fontSize + d)); term.options.fontSize = s; store('mp-web-font', s); doFit(); term.focus(); };
-  $('#bminus').onclick = () => zoom(-1); $('#bplus').onclick = () => zoom(1);
+  // browsers only allow sound after a key or click
+  addEventListener('pointerdown', () => { unlock(); term.focus(); });
+  addEventListener('keydown', () => unlock(), { once: true });
+  // Ctrl/Cmd +/- resizes the text
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || !['=', '+', '-', '0'].includes(e.key)) return;
+    e.preventDefault();
+    const s = e.key === '0' ? (innerWidth < 700 ? 9 : 14) : Math.max(7, Math.min(28, term.options.fontSize + (e.key === '-' ? -1 : 1)));
+    term.options.fontSize = s; store('mp-web-font', s); doFit();
+  }, true);
 
   // ── touch keys (phones and tablets have no arrow keys) ──
-  const KEYS = { up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D', enter: '\r', esc: '\x1b', space: ' ', tab: '\t', bksp: '\x7f' };
+  const KEYS = { up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D', enter: '\r', esc: '\x1b', space: ' ' };
   document.querySelectorAll('#pad [data-k]').forEach(b => {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); unlock(); const k = b.dataset.k; send({ i: KEYS[k] || k }); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120); });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); unlock(); if (!ws) return connect(); const k = b.dataset.k; send({ i: KEYS[k] || k }); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120); });
   });
-  if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-  $('#bkeys').onclick = () => { document.body.classList.toggle('touch'); setTimeout(doFit, 50); };
+  if (matchMedia('(pointer: coarse)').matches) { document.body.classList.add('touch'); setTimeout(doFit, 50); }
 
-  // who's playing right now (public tables)
-  const showLive = () => fetch('/api/tables').then(r => r.json()).then(j => {
-    const busy = (j.tables || []).filter(t => t.players > 0).sort((a, b) => b.players - a.players);
-    const el = $('#liveline');
-    if (!j.online) { el.innerHTML = '<i></i>Public tables are open · be the first to sit down'; return; }
-    el.innerHTML = `<i></i><b>${j.online}</b> playing online now` + (busy[0] ? ` · ${busy[0].name}: ${busy[0].names.map(n => n.replace(/[<>&]/g, '')).join(', ')}` : '');
-  }).catch(() => {});
-  showLive(); setInterval(() => { if (document.hidden || $('#over').hidden) return; showLive(); }, 8000); // only while the start screen shows
-
-  // floating suits behind the start screen
-  const fx = $('#fx');
-  for (let i = 0; i < 26; i++) {
-    const s = document.createElement('i');
-    s.textContent = '♠♥♦♣'[i % 4];
-    s.style.left = Math.random() * 100 + '%'; s.style.animationDelay = (-Math.random() * 18) + 's';
-    s.style.animationDuration = (12 + Math.random() * 14) + 's'; s.style.fontSize = (14 + Math.random() * 40) + 'px';
-    if (i % 4 === 1 || i % 4 === 2) s.className = 'r';
-    fx.appendChild(s);
-  }
+  connect();
 })();

@@ -36,5 +36,7 @@ if (cmd === 'server') {
 } else if (cmd === '--version' || cmd === '-v') {
   console.log(require('../package.json').version);
 } else {
+  // linked to a web account? grab the web save first if it's newer (gives up after ~4s)
+  require('../src/cloud').pullBeforeStart();
   require('../src/app').run(args);
 }

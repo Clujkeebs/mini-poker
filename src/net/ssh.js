@@ -125,8 +125,9 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
   // Shared by SSH and the web terminal: log in (or use the remembered key), then run
   // the real game as a child with that account's folder as HOME. `stream` is anything
   // with write/on('data')/exit/end; ctx.pty holds cols/rows; ctx.onChild gets the child.
+  const active = new Set(); // accounts playing right now (cloud saves won't overwrite them)
   const host = {
-    accounts, dataDir,
+    accounts, dataDir, active,
     get sessions() { return sessions; },
     launch(stream, ctx) {
       let account = null, user = ctx.user || 'guest';
@@ -148,6 +149,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         const home = path.join(dataDir, 'players', id);
         try { fs.mkdirSync(home, { recursive: true }); } catch {}
         sessions++;
+        const acctId = slug(account); active.add(acctId);
         const child = spawn(process.execPath, [BIN, ...args], {
           stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
           env: {
@@ -168,7 +170,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         const done = code => {
           if (ended) return;
           ended = true;
-          sessions--;
+          sessions--; active.delete(acctId);
           log(`${via}: ${user} left · ${sessions} playing`);
           try { stream.exit(typeof code === 'number' ? code : 0); stream.end(); } catch {}
         };

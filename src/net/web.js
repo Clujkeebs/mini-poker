@@ -48,6 +48,70 @@ function attachWeb(host, log = console.log) {
   });
   return {
     upgrade(req, socket, head) { wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req)); },
+    saves: cloudSaves(host),
+  };
+}
+
+// ── cloud saves: one save for the terminal game and the web version ──
+// The terminal game links to a web account once with username + PIN and gets a random
+// sync token (only its hash is kept here). After that it pulls the web save when it is
+// newer and pushes its own when it is newer. Only these files are ever written.
+const SAVE_FILES = ['profile.json', 'academy.json', 'settings.json'];
+const MAX_FILE = 256 * 1024;
+function cloudSaves(host) {
+  const { accounts, dataDir } = host;
+  const { slug, validUsername, validPin } = require('./accounts');
+  const dirOf = name => path.join(dataDir, 'players', accounts.homeId(name), '.mini-poker');
+  const sha = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+  const mtimeOf = name => { try { return fs.statSync(path.join(dirOf(name), 'profile.json')).mtimeMs; } catch { return 0; } };
+  const tokenOk = (name, token) => {
+    const a = accounts.exists(name) && accounts.data[slug(name)];
+    if (!a || !Array.isArray(a.sync) || !/^[a-f0-9]{64}$/.test(String(token || ''))) return false;
+    const h = Buffer.from(sha(token), 'hex');
+    return a.sync.some(x => { const w = Buffer.from(String(x), 'hex'); return w.length === h.length && crypto.timingSafeEqual(w, h); });
+  };
+  const read = name => { const out = {}; for (const f of SAVE_FILES) try { out[f] = fs.readFileSync(path.join(dirOf(name), f), 'utf8'); } catch {} return out; };
+  return {
+    // POST { user, pin, create } → { ok, token, user, mtime }
+    async link(b, ip) {
+      const user = String(b.user || ''), pin = String(b.pin || '');
+      const bad = validUsername(user) || validPin(pin);
+      if (bad) return [400, { ok: false, error: bad }];
+      if (accounts.locked(user) || accounts.ipLocked(ip)) return [429, { ok: false, error: 'Too many wrong PINs. Try again later.' }];
+      if (!accounts.exists(user)) {
+        if (!b.create) return [404, { ok: false, error: 'No web account with that name yet', missing: true }];
+        if (!(await accounts.register(user, pin))) return [409, { ok: false, error: 'That name was just taken' }];
+      } else if (!(await accounts.verify(user, pin))) { accounts.fail(user); accounts.ipFail(ip); return [403, { ok: false, error: 'Wrong PIN' }]; }
+      accounts.clearFails(user);
+      const token = crypto.randomBytes(32).toString('hex'), a = accounts.data[slug(user)];
+      a.sync = [sha(token), ...(Array.isArray(a.sync) ? a.sync : [])].slice(0, 5);
+      accounts._save();
+      return [200, { ok: true, token, user: accounts.display(user), mtime: mtimeOf(user) }];
+    },
+    // POST { user, token } → { ok, files, mtime }
+    pull(b, ip) {
+      if (!tokenOk(b.user, b.token)) { accounts.ipFail(ip); return [403, { ok: false, error: 'This computer is no longer linked' }]; }
+      return [200, { ok: true, files: read(b.user), mtime: mtimeOf(b.user) }];
+    },
+    // POST { user, token, files } → { ok, mtime }
+    push(b, ip) {
+      if (!tokenOk(b.user, b.token)) { accounts.ipFail(ip); return [403, { ok: false, error: 'This computer is no longer linked' }]; }
+      if (host.active && host.active.has(slug(b.user))) return [409, { ok: false, error: 'You are playing on the web right now', busy: true }];
+      const files = b.files && typeof b.files === 'object' ? b.files : {};
+      const dir = dirOf(b.user);
+      fs.mkdirSync(dir, { recursive: true });
+      for (const f of SAVE_FILES) {
+        const txt = files[f];
+        if (typeof txt !== 'string') continue;
+        if (txt.length > MAX_FILE) return [413, { ok: false, error: f + ' is too big' }];
+        let j; try { j = JSON.parse(txt); } catch { return [400, { ok: false, error: f + ' is not valid' }]; }
+        if (!j || typeof j !== 'object' || Array.isArray(j)) return [400, { ok: false, error: f + ' is not valid' }];
+        const tmp = path.join(dir, f + '.sync');
+        fs.writeFileSync(tmp, JSON.stringify(j, null, 2));
+        fs.renameSync(tmp, path.join(dir, f));
+      }
+      return [200, { ok: true, mtime: mtimeOf(b.user) }];
+    },
   };
 }
 
