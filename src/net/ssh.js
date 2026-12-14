@@ -125,8 +125,9 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
   // Shared by SSH and the web terminal: log in (or use the remembered key), then run
   // the real game as a child with that account's folder as HOME. `stream` is anything
   // with write/on('data')/exit/end; ctx.pty holds cols/rows; ctx.onChild gets the child.
+  const active = new Set(); // accounts playing right now (cloud saves won't overwrite them)
   const host = {
-    accounts, dataDir,
+    accounts, dataDir, active,
     get sessions() { return sessions; },
     launch(stream, ctx) {
       let account = null, user = ctx.user || 'guest';
@@ -135,12 +136,9 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         if (stream.mpClosed) return;
         if (!account) {
           const remembered = accounts.byKey(keyId);
-          if (remembered) {
-            account = remembered;
-            stream.write(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n  Welcome back, ${GOLD}${accounts.display(remembered)}${RESET}! ${DIM}(this ${ctx.web ? 'browser' : 'computer'} is remembered)${RESET}\r\n`);
-            return setTimeout(go, 900);
-          }
-          return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; try { if (keyId) accounts.linkKey(keyId, name); } catch {} go(); }, ip);
+          return require('./loginui').loginUI(stream, accounts, { suggested: RESERVED.has(slug(user)) ? '' : user, ip, pty, remembered, web: !!ctx.web }, name => {
+            account = name; try { if (keyId) accounts.linkKey(keyId, name); } catch {} go();
+          });
         }
         if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
         const id = accounts.homeId(account);
@@ -148,6 +146,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         const home = path.join(dataDir, 'players', id);
         try { fs.mkdirSync(home, { recursive: true }); } catch {}
         sessions++;
+        const acctId = slug(account); active.add(acctId);
         const child = spawn(process.execPath, [BIN, ...args], {
           stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
           env: {
@@ -168,7 +167,7 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         const done = code => {
           if (ended) return;
           ended = true;
-          sessions--;
+          sessions--; active.delete(acctId);
           log(`${via}: ${user} left · ${sessions} playing`);
           try { stream.exit(typeof code === 'number' ? code : 0); stream.end(); } catch {}
         };

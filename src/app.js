@@ -107,8 +107,110 @@ function setScreen(s) {
   if (tutorial.active()) tutorial.close();
   if (s && s.tutorialId) tutorial.openFirstTime(s.tutorialId);
 }
-const SONGS = { lounge: 'Lounge', floor: 'Casino Floor', lofi: 'Study Beats', neon: 'Neon Nights' };
-const menuSong = () => (SONGS[cfg.song] ? cfg.song : 'lounge');
+const SONGS = Object.assign({ shuffle: '⇄ Shuffle all' }, sound.PLAYLIST);
+const GENRE = { lounge: 'jazz lounge', floor: 'casino house', lofi: 'lo-fi beats', neon: 'synthwave', sunny: 'feel-good pop', cruise: 'yacht rock', pixel: '8-bit chiptune',
+  funk: 'funk', island: 'tropical house', disco: 'nu-disco', drive: 'chill synth', bossa: 'bossa nova', stakes: 'trap', bigband: 'big band swing', moonlit: 'ambient', anthem: 'festival anthem' };
+// new players get the whole playlist on shuffle; anyone who picked a song keeps it
+const menuSong = () => (SONGS[cfg.song] ? cfg.song : 'shuffle');
+
+// Skill report: how your rating is earned, and where you win and leak.
+const LABEL_COL = { 'Great decision': [110, 200, 255], Good: [100, 220, 140], Inaccuracy: [240, 200, 90], Mistake: [255, 150, 70], Blunder: [255, 80, 90], 'Mega blunder': [255, 40, 200] };
+const LABEL_ICON = { 'Great decision': '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Blunder: '??', 'Mega blunder': '!!!' };
+class SkillReport {
+  constructor(back) { this.back = back; this.page = 0; }
+  draw(cv) {
+    backdrop(cv);
+    const a = academy, R = a.report(), W = cv.w, H = cv.h, dv = a.division(), acc = a.accuracy();
+    const w = Math.min(96, W - 4), x = Math.round(W / 2 - w / 2);
+    cv.center(1, '♟  S K I L L   R E P O R T', T.gold, null, true);
+    cv.center(2, 'Only decisions you make while playing change your rating. Luck, chips won or lost, gifts and quizzes never do.', T.gray);
+    // rank card
+    let y = 4;
+    cv.fill(x, y, w, 4, [22, 24, 40]);
+    cv.text(x + 2, y, `Rating ${a.rating}${a.provisional ? '?' : ''}`, T.white, [22, 24, 40], true);
+    cv.text(x + 2, y + 1, a.provisional ? 'Provisional: keep playing to get placed' : dv.name, a.provisional ? T.gray : T.gold, [22, 24, 40], true);
+    if (!a.provisional) { const bw = Math.min(30, Math.floor(w / 2) - 6); bar(cv, x + 2, y + 2, bw, dv.frac, T.goldDim, T.gold); cv.text(x + 3 + bw, y + 2, `${dv.next - a.rating} to ${dv.nextName}`, T.dim, [22, 24, 40]); }
+    cv.text(x + 2, y + 3, `Peak ${Math.round(a.s.peak)} · ${a.s.decisions.good + a.s.decisions.bad} graded decisions`, T.dim, [22, 24, 40]);
+    const hx = x + Math.floor(w / 2) + 2;
+    cv.text(hx, y, 'Accuracy (last 50)', T.gray, [22, 24, 40]);
+    cv.text(hx, y + 1, acc == null ? '—' : `${acc}%`, acc == null ? T.dim : acc >= 85 ? AC.ok : acc >= 65 ? T.gold : AC.bad, [22, 24, 40], true);
+    if (acc != null) bar(cv, hx, y + 2, Math.min(30, w - (hx - x) - 3), acc / 100, AC.bad, AC.ok);
+    cv.text(hx, y + 3, a.s.run >= 3 ? `On fire: ${a.s.run} good decisions in a row` : 'Good decisions in a row build a streak', a.s.run >= 3 ? AC.fire : T.dim, [22, 24, 40]);
+    y += 5;
+    // grade counts
+    const total = ACAD.LABELS.reduce((t, l) => t + (R.labels[l] || 0), 0) || 1;
+    const colW = Math.floor(w / 2) - 2;
+    cv.text(x, y, 'Your decisions', T.gold, null, true);
+    ACAD.LABELS.forEach((l, i) => {
+      const n = R.labels[l] || 0, yy = y + 1 + i;
+      cv.text(x, yy, `${(LABEL_ICON[l] || '').padEnd(3)} ${l}`, LABEL_COL[l]);
+      const bw = Math.max(4, colW - 24);
+      bar(cv, x + 19, yy, bw, n / total, shade(LABEL_COL[l], 0.5), LABEL_COL[l]);
+      cv.text(x + 20 + bw, yy, String(n), T.white);
+    });
+    // categories
+    const cx = x + colW + 4;
+    cv.text(cx, y, 'Where you win and leak', T.gold, null, true);
+    Object.entries(ACAD.CATS).forEach(([k, name], i) => {
+      const c = R.cats[k], yy = y + 1 + i; if (yy >= H - 3) return;
+      const pc = c && c[1] ? c[0] / c[1] : null;
+      cv.text(cx, yy, name.padEnd(20), c ? [210, 215, 230] : T.dim);
+      cv.text(cx + 21, yy, pc == null ? '—' : `${Math.round(pc * 100)}%`.padStart(4), pc == null ? T.dim : pc >= 0.8 ? AC.ok : pc >= 0.6 ? T.gold : AC.bad, null, true);
+      if (c) cv.text(cx + 26, yy, `of ${c[1]}`, T.dim);
+    });
+    y += Math.max(ACAD.LABELS.length, Object.keys(ACAD.CATS).length) + 2;
+    // recent
+    cv.text(x, y, 'Recent graded decisions', T.gold, null, true); y++;
+    const rec = R.recent.slice().reverse();
+    if (!rec.length) cv.text(x, y, 'Play some hands: every decision the coach can judge shows up here.', T.dim);
+    for (const r of rec) {
+      if (y >= H - 2) break;
+      const d = r.delta >= 0 ? `+${r.delta}` : String(r.delta);
+      cv.text(x, y, `${(LABEL_ICON[r.label] || '').padEnd(3)} ${r.label.padEnd(14)}`, LABEL_COL[r.label] || T.white, null, r.label === 'Mega blunder');
+      cv.text(x + 19, y, d.padStart(6), r.delta >= 0 ? AC.ok : AC.bad);
+      cv.text(x + 27, y, String(r.why || '').slice(0, w - 28), [190, 195, 210]);
+      y++;
+    }
+    cv.center(H - 1, 'Esc back', T.dim);
+  }
+  key(k) { if (k === 'escape' || k === 'q' || k === 'enter' || k === 'backspace') this.back(); }
+}
+
+// The jukebox: every song in the game. Enter plays it; it keeps playing in all the menus.
+class JukeboxScreen {
+  constructor(back) { this.back = back; const ids = Object.keys(SONGS); this.ids = ids; this.sel = Math.max(0, ids.indexOf(menuSong())); }
+  pick(id) { cfg.song = id; config.save(cfg); if (!cfg.music) { cfg.music = true; if (!cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); } sound.setTrack(id, true); }
+  draw(cv) {
+    backdrop(cv);
+    const W = cv.w, H = cv.h, now = Date.now(), playing = sound.nowPlaying(), mine = menuSong();
+    cv.center(1, '♫  J U K E B O X  ♫', mix(T.gold, [255, 255, 255], 0.3 + 0.3 * Math.sin(now / 280)), null, true);
+    cv.center(2, `${this.ids.length - 1} original songs · made for Mini Poker`, T.gray);
+    const w = Math.min(64, W - 4), x0 = Math.round(W / 2 - w / 2), y0 = 4;
+    const rows = Math.max(3, H - y0 - 4), top = Math.max(0, Math.min(this.ids.length - rows, this.sel - Math.floor(rows / 2)));
+    this.ids.slice(top, top + rows).forEach((id, k) => {
+      const i = top + k, y = y0 + k, on = i === this.sel, isPlaying = id === playing || (id === 'shuffle' && mine === 'shuffle');
+      const bg = on ? [50, 40, 90] : k % 2 ? [16, 16, 30] : [20, 20, 36];
+      cv.fill(x0, y, w, 1, bg);
+      // little equalizer on the song that is playing
+      if (isPlaying && id !== 'shuffle') for (let b = 0; b < 3; b++) cv.set(x0 + 1 + b, y, '▁▂▃▄▅▆▇'[Math.floor((Math.sin(now / (120 + b * 37) + b * 2) * 0.5 + 0.5) * 6.99)], T.green, bg);
+      else cv.text(x0 + 1, y, id === 'shuffle' ? '' : String(i).padStart(2), T.dim, bg);
+      cv.text(x0 + 5, y, SONGS[id], on ? [255, 255, 255] : isPlaying ? T.green : [215, 215, 230], bg, on || isPlaying);
+      const tag = id === 'shuffle' ? (mine === 'shuffle' ? 'ON · new song when one ends' : 'plays them all') : GENRE[id] || '';
+      cv.text(x0 + w - tag.length - 2, y, tag, on ? T.gold : [140, 140, 170], bg);
+      screen.addHot(x0, y, w, null, () => { this.sel = i; this.pick(id); });
+    });
+    const p = playing && SONGS[playing];
+    cv.center(H - 3, p ? `Now playing: ${p}${mine === 'shuffle' ? '  (shuffle)' : ''}` : cfg.music ? 'Loading music…' : 'Music is off · pick a song to turn it on', p ? T.green : T.gray, null, true);
+    cv.center(H - 1, '↑↓ choose · Enter play · Esc back', T.dim);
+  }
+  key(k) {
+    const n = this.ids.length;
+    if (k === 'up') this.sel = (this.sel + n - 1) % n;
+    else if (k === 'down') this.sel = (this.sel + 1) % n;
+    else if (k === 'enter' || k === 'space') { this.pick(this.ids[this.sel]); sound.play('select'); }
+    else if (k === 'escape' || k === 'q' || k === 'backspace') this.back();
+  }
+}
 function click() { sound.play('click', { gain: 0.6, minGap: 20 }); }
 function select() { sound.play('select', { gain: 0.7 }); }
 
@@ -280,7 +382,7 @@ class Prompt {
     cv.text(x + 3, y + 2, this.label.slice(0, w - 6), T.white, BOX_BG, true);
     cv.fill(x + 3, y + 4, w - 6, 1, [34, 38, 64]);
     const blink = Math.floor(Date.now() / 500) % 2 ? '▌' : ' ';
-    cv.text(x + 4, y + 4, (this.value + blink).slice(-(w - 8)), T.cyan, [34, 38, 64], true);
+    cv.text(x + 4, y + 4, ((this.opts.secret ? '●'.repeat(this.value.length) : this.value) + blink).slice(-(w - 8)), T.cyan, [34, 38, 64], true);
     if (this.opts.hint) cv.text(x + 3, y + 6, this.opts.hint.slice(0, w - 6), T.gray, BOX_BG);
     cv.center(cv.h - 1, 'Enter confirm · Esc back', T.dim);
   }
@@ -289,8 +391,64 @@ class Prompt {
     else if (k === 'escape') this.onCancel && this.onCancel();
     else if (k === 'backspace') this.value = this.value.slice(0, -1);
     else if (k === 'space') { if (this.opts.spaces !== false && this.value.length < (this.opts.max || 40)) this.value += ' '; }
-    else if (k.length === 1 && k >= ' ' && this.value.length < (this.opts.max || 40)) this.value += this.opts.upper ? k.toUpperCase() : k;
+    else if (k.length === 1 && k >= ' ' && this.value.length < (this.opts.max || 40) && (!this.opts.digits || /\d/.test(k))) this.value += this.opts.upper ? k.toUpperCase() : k;
   }
+}
+
+// Web account: link this computer's save to a username + PIN on the website, so the
+// terminal game and mini-poker.up.railway.app/play share one save (src/cloud.js).
+// after a download the game must not save its old copy over the new files: leave at once
+function exitForReload() {
+  if (lanServer) lanServer.close();
+  screen.leave();
+  console.log('\n  Your web save is on this computer now. Start Mini Poker again to play with it! ♠♥♦♣\n');
+  process.exit(0);
+}
+function webAccountFlow(back) {
+  const cloud = require('./cloud');
+  const l = cloud.readLink();
+  if (l) {
+    return setScreen(new Menu(`Web account: ${l.user}`, [
+      { label: 'Sync now', hint: 'Upload or download whichever save is newer', action: () => { setScreen(new Message('Syncing…', ['One moment…'], back)); profile.save(); config.save(cfg); cloud.pull().then(r => (r.ok && r.direction === 'down' ? exitForReload() : r.ok ? cloud.push() : r)).then(r => r && setScreen(new Message(r.ok ? 'Synced' : 'Sync failed', r.ok ? [r.direction === 'down' ? 'Downloaded your web save. Restart the game to load it.' : r.direction === 'up' ? 'Uploaded this computer\'s save to the web.' : 'Already up to date.', `Play in a browser: ${cloud.BASE}/play`, `Log in as ${l.user} with your PIN.`] : [r.busy ? 'You are playing on the web right now. Close that tab first.' : r.error || 'Unknown error'], back))); } },
+      { label: 'Unlink this computer', hint: 'Stop syncing. Both saves stay where they are', action: () => { cloud.unlink(); setScreen(new Message('Unlinked', ['This computer no longer syncs with the web account.', 'Your save here is untouched.'], back)); } },
+      { label: 'Back', action: back },
+    ], { back }));
+  }
+  const askName = () => setScreen(new Prompt('Web account username', cfg.name || '', user => {
+    const bad = require('./net/accounts').validUsername(user);
+    if (bad) return setScreen(new Message('Username', [bad], askName));
+    askPin(user);
+  }, back, { title: 'Play on the web with this save', max: 16, spaces: false, hint: 'Your login on mini-poker.up.railway.app/play. New name = new account' }));
+  const askPin = user => setScreen(new Prompt(`PIN for ${user}`, '', pin => {
+    if (!/^\d{4,8}$/.test(pin)) return setScreen(new Message('PIN', ['PINs are 4 to 8 digits.'], () => askPin(user)));
+    go(user, pin, false);
+  }, askName, { title: 'Play on the web with this save', max: 8, spaces: false, secret: true, digits: true, hint: 'New account? Pick a PIN you will remember (4-8 digits)' }));
+  const go = (user, pin, create, mode = 'upload') => {
+    setScreen(new Message('Connecting…', ['Talking to the server…'], back));
+    profile.save(); config.save(cfg);
+    // linking an existing account doesn't move any files until you pick which save to keep
+    cloud.link(user, pin, { create, mode: create ? mode : 'none' }).then(r => {
+      if (!r.ok && r.missing) return setScreen(new Menu(`No web account "${user}" yet`, [
+        { label: `Create "${user}" with this save`, hint: 'Makes the web account and uploads everything: chips, level, rating, unlocks', action: () => go(user, pin, true, 'upload') },
+        { label: 'Try a different name', action: askName },
+      ], { back }));
+      if (!r.ok) return setScreen(new Message('Could not link', [r.error || 'Unknown error'], back, { color: T.red }));
+      if (create) return done(r);
+      // the account already existed: ask which save to keep
+      setScreen(new Menu(`Linked to ${r.user}. Which save do you want to keep?`, [
+        { label: 'Keep THIS computer\'s save', right: `$${fmt(profile.bankroll)} · Lv ${profile.level}`, hint: 'Uploads this save to the web account (the web save is replaced)', action: () => { setScreen(new Message('Uploading…', ['One moment…'], back)); cloud.push({ force: true }).then(done); } },
+        { label: 'Keep the WEB save', hint: 'Downloads the web save to this computer (yours is backed up first)', action: () => { setScreen(new Message('Downloading…', ['One moment…'], back)); cloud.pull({ force: true }).then(x => { if (x.ok && x.direction === 'down') exitForReload(); else done(x.ok ? { ok: false, error: 'The web account has no save yet, so yours was kept.' } : x); }); } },
+      ], { back }));
+
+    });
+  };
+  const done = r => setScreen(new Message(r.ok ? 'Linked!' : 'Something went wrong', r.ok ? [
+    ['Your save now lives on the web too.', T.green, true],
+    `Play in any browser: ${cloud.BASE}/play`,
+    `Log in as ${cloud.readLink() ? cloud.readLink().user : ''} with your PIN.`,
+    'This computer syncs automatically when you start and quit.',
+  ] : [r.error || 'Unknown error'], back, { confetti: r.ok }));
+  askName();
 }
 
 class Message {
@@ -343,8 +501,10 @@ function settingsRows(ctx = {}) {
   H('Audio');
   opt('Sound effects', () => (cfg.sound ? 'On' : 'Off'), () => { cfg.sound = !cfg.sound; sound.init(cfg); if (cfg.sound) sound.play('chip'); }, sound.available() ? 'Synthesized chips, cards, chimes' : 'No audio player found on this system');
   opt('Volume', () => `${'▮'.repeat(cfg.volume / 10)}${'▯'.repeat(10 - cfg.volume / 10)} ${cfg.volume}%`, d => { cfg.volume = clamp(cfg.volume + d * 10, 0, 100); sound.init(cfg); sound.play('chip', { minGap: 0 }); });
-  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, '4 original songs: lounge, casino floor, study beats, neon nights');
+  opt('Music', () => (cfg.music ? 'On' : 'Off'), () => { cfg.music = !cfg.music; if (cfg.music && !cfg.musicVolume) cfg.musicVolume = 30; sound.init(cfg); }, `${Object.keys(sound.PLAYLIST).length} original songs, from lo-fi to disco to 8-bit`);
   opt('Song', () => SONGS[menuSong()], d => { cfg.song = cycle(Object.keys(SONGS), menuSong(), d); sound.setTrack(cfg.song, true); }, 'Plays in all the menus and keeps going as you move around');
+  rows.push({ label: '☁ Web account', get: () => { const l = require('./cloud').readLink(); return l ? `linked: ${l.user}` : 'play on the web ▸'; }, edit: back => webAccountFlow(back), hint: 'Use this same save in your browser at mini-poker.up.railway.app/play' });
+  rows.push({ label: '♫ Jukebox', get: () => 'browse all songs ▸', edit: back => setScreen(new JukeboxScreen(back)), hint: 'See the whole playlist and pick what plays' });
   opt('Music volume', () => `${'▮'.repeat(cfg.musicVolume / 10)}${'▯'.repeat(10 - cfg.musicVolume / 10)} ${cfg.musicVolume}%`, d => { cfg.musicVolume = clamp(cfg.musicVolume + d * 10, 0, 100); cfg.music = cfg.musicVolume > 0; sound.init(cfg); });
   opt('Your-turn alert', () => (cfg.turnAlert ? 'On' : 'Off'), () => { cfg.turnAlert = !cfg.turnAlert; if (cfg.turnAlert) sound.play('turn'); });
   rows.push({ label: 'Test sounds', get: () => '♪', edit: () => { ['shuffle', 'deal', 'flop', 'chip', 'bet', 'raise', 'check', 'spin', 'reelstop', 'dice', 'gem', 'rocket', 'cashout', 'win'].forEach((n, i) => setTimeout(() => sound.play(n, { minGap: 0, step: n === 'gem' ? 4 : undefined }), i * 550)); }, hint: 'Plays a little demo' });
@@ -739,7 +899,7 @@ function fetchGifts() {
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${require('./academy').ratingTitle(r.rating)}`]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}`]];
 class LeaderboardScreen {
   constructor(back) {
     this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
@@ -842,7 +1002,7 @@ class Help {
 class GameScreen {
   constructor(conn, mode) {
     this.conn = conn; this.mode = mode; this.online = mode.kind === 'online';
-    T.useVenue(mode.venue || 'quick', cfg);
+    T.useVenue(mode.venue || 'quick', cfg); T.venueTitle = mode.tableName || null;
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
     this.ui = { coach: !!cfg.pokerCoach, clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
     this.pause = null; this.showLog = false; this.live = true;
@@ -974,11 +1134,19 @@ class GameScreen {
     const g = lastGrade && Date.now() - lastGrade.at < 6000 ? lastGrade : null;
     const maxW = Math.max(20, Math.floor(cv.w / 2) - 13); // stay clear of the top seat
     if (g) {
-      const d = Math.round(g.delta), t = ` ${g.verdict === 'good' ? '✓' : '✗'} Skill ${academy.rating} (${ACAD.signed(d)}) ${g.verdict === 'good' ? (g.why || 'Good decision') : 'Mistake'} `;
-      cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 215, 215], g.verdict === 'good' ? [20, 70, 40] : [90, 26, 34], true);
+      const d = Math.round(g.delta), lab = g.label || (g.verdict === 'good' ? 'Good' : 'Mistake');
+      const icon = LABEL_ICON[lab] || '✓';
+      const run = g.verdict === 'good' && g.run >= 3 ? ` · ${g.run} in a row` : '';
+      const t = ` ${icon} ${lab} · Skill ${academy.rating} (${ACAD.signed(d)})${run} `;
+      const flash = lab === 'Mega blunder' && Math.floor(Date.now() / 250) % 2;
+      const bg = lab === 'Great decision' ? [24, 60, 90] : g.verdict === 'good' ? [20, 70, 40] : lab === 'Inaccuracy' ? [80, 64, 20] : lab === 'Mega blunder' ? (flash ? [150, 10, 90] : [100, 6, 60]) : [90, 26, 34];
+      cv.text(1, 0, t.slice(0, maxW), g.verdict === 'good' ? [200, 255, 210] : [255, 220, 215], bg, true);
+      if (g.verdict === 'bad' && g.why && cv.h > 30) cv.text(1, 1, (' ' + g.why + ' ').slice(0, maxW), [235, 220, 200], [50, 20, 26]);
     } else if (v.status === 'betting' && v.toAct === v.you) {
-      const st = academy.stakes(academy.rating, 0.5);
-      cv.text(1, 0, ` Skill ${academy.rating}${academy.provisional ? '?' : ''}  ▲+${st.win} good  ▼${ACAD.signed(st.lose)} mistake `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
+      const st = academy.tableStakes(), dv = academy.division();
+      const sess = sessionRating != null && academy.rating !== sessionRating ? ` · ${ACAD.signed(academy.rating - sessionRating)} today` : '';
+      const bar = '▰'.repeat(Math.round(dv.frac * 5)) + '▱'.repeat(5 - Math.round(dv.frac * 5));
+      cv.text(1, 0, ` ${academy.provisional ? `Skill ${academy.rating}?` : `${dv.name} ${bar}`}  ▲+${st.win} / ▼${ACAD.signed(st.lose)}${sess} `.slice(0, maxW), [170, 180, 205], [20, 24, 42]);
     }
   }
   // Celebration banner for monster hands (full house+, or your own flush+)
@@ -1813,8 +1981,11 @@ function academyHeader(cv, y) {
   cv.text(x + 2, y + 3, s.freezes ? `❄ ${s.freezes} streak freeze${s.freezes > 1 ? 's' : ''}` : `best ${s.best} days`, s.freezes ? AC.ice : T.dim, AC.panel);
   const rl = `Rating ${a.rating}${a.provisional ? '?' : ''}`;
   cv.text(x + third + 1, y + 2, rl, T.white, AC.panel, true);
-  cv.text(x + third + 2 + rl.length, y + 2, a.provisional ? 'provisional' : a.title, a.provisional ? T.gray : T.gold, AC.panel, true);
+  const dv = a.division();
+  cv.text(x + third + 2 + rl.length, y + 2, a.provisional ? 'provisional' : dv.name, a.provisional ? T.gray : T.gold, AC.panel, true);
   cv.text(x + third + 1, y + 3, delta ? `${delta > 0 ? '▲ +' : '▼ '}${delta} today · peak ${Math.round(s.peak)}` : `peak ${Math.round(s.peak)}`, delta > 0 ? AC.ok : delta < 0 ? AC.bad : T.dim, AC.panel);
+  if (!a.provisional) { const bw = Math.max(6, third - 4), f = Math.round(dv.frac * bw); cv.text(x + third + 1, y + 4, '━'.repeat(f), T.gold, AC.panel); cv.text(x + third + 1 + f, y + 4, '━'.repeat(bw - f), [60, 60, 80], AC.panel); const lbl = ` ${dv.next - a.rating} to ${dv.nextName}`; if (third > lbl.length + 8) cv.text(x + third + 1 + bw - lbl.length, y + 4, lbl, T.dim, AC.panel); }
+  else cv.text(x + third + 1, y + 4, `${Math.max(0, Math.ceil((s.rd - ACAD.PROVISIONAL_RD) / 12))} more answers to get placed`, T.dim, AC.panel);
   const gx = x + third * 2 + 1, gw = w - third * 2 - 3;
   cv.text(gx, y + 2, s.day.hit ? 'Daily goal ✓' : `Daily goal ${s.day.axp}/${s.goal} XP`, s.day.hit ? AC.ok : T.white, AC.panel, true);
   bar(cv, gx, y + 3, Math.max(6, gw), s.day.axp / s.goal, T.orange, T.gold);
@@ -1832,6 +2003,7 @@ class AcademyHome {
     it.push({ label: 'Hand of the day', right: hotd ? (hotd.ok ? '✓ solved' : '✗ missed') : 'new · +$2,500', hint: 'One tough spot, the same for every player today', go: () => { if (hotd) { toast('Hand of the day', 'Come back tomorrow for a new one', T.cyan); return; } startQuiz({ title: 'Hand of the day', questions: [academy.handOfTheDay()], kind: 'hotd' }); } });
     if (mist) it.push({ label: 'Hands from your games', right: `${mist} to review`, hint: 'Real decisions the coach flagged while you played. Can you find the better play?', go: () => startQuiz({ title: 'Your hands', questions: academy.realQuestions(8), kind: 'real' }) });
     if (s.review.length) it.push({ label: 'Review mistakes', right: `${s.review.length}`, hint: 'Questions you missed come back until you get them right', go: () => startQuiz({ title: 'Mistake review', questions: academy.reviewQuestions(), kind: 'review' }) });
+    it.push({ label: '♟ Skill report', right: `${a.accuracy() != null ? a.accuracy() + '% accuracy' : 'new'}`, hint: 'How your rating is earned: every graded decision, your accuracy, and where you leak', go: () => { const back = () => academyMenu(); setScreen(new SkillReport(back)); } });
     it.push({ label: 'Course map', right: `${Object.keys(s.lessons).length}/${LESSONS0.all.length} lessons`, hint: '9 units, from hand rankings to tournaments and the mental game', go: () => setScreen(new CourseMap()) });
     it.push({ label: 'Practice a skill', right: 'unlimited', hint: 'Endless drills for one skill', go: () => setScreen(new SkillPicker()) });
     {
@@ -2011,12 +2183,11 @@ class QuizScreen {
       const right = this.picked === q.answer;
       if (!across) y++;
       const d = this.lastDelta || 0;
-      cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}   rating ${ACAD.signed(Math.round(d))}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
+      void d; cv.center(y++, `${right ? pickPraise(this.combo) : 'Not quite.'}${this.lastAxp ? `   +${this.lastAxp} XP` : ''}`, right ? AC.ok : AC.bad, null, true);
       for (const l of wrapText(q.explain, w - 4).slice(0, Math.max(1, cv.h - y - 2))) cv.center(y++, l, [190, 195, 210]);
       cv.center(cv.h - 1, 'Enter continue', T.gold, null, true);
     } else {
-      const st = academy.stakes(q.diff, 1);
-      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Skill ${academy.rating}${academy.provisional ? '?' : ''}  ·  right ▲+${st.win}  ·  wrong ▼${ACAD.signed(st.lose)}`, [150, 160, 185]);
+      cv.center(Math.min(y + (across ? 0 : 1), cv.h - 2), `Practice: earns XP and trains this skill · your skill rating only moves at the tables`, [150, 160, 185]);
       cv.center(cv.h - 1, `1-${q.choices.length} or ${across ? '←→' : '↑↓'} + Enter to answer · W poker words · Esc leave`, T.dim);
     }
   }
@@ -2066,7 +2237,7 @@ class QuizScreen {
     const D = this.done, lines = [];
     lines.push([`${D.ok}/${D.n} correct${D.bestCombo >= 3 ? ` · best combo ✦${D.bestCombo}` : ''}`, T.white, true]);
     if (D.stars != null) lines.push([`${'★'.repeat(D.stars)}${'☆'.repeat(3 - D.stars)}  ${['Keep practising', 'Lesson passed', 'Great job', 'Perfect!'][D.stars]}`, T.gold, true]);
-    lines.push([`Rating ${D.r0} → ${D.r1}  (${D.r1 - D.r0 >= 0 ? '+' : ''}${D.r1 - D.r0})  ${academy.title}`, D.r1 >= D.r0 ? AC.ok : AC.bad, true]);
+    void D.r0; lines.push([`Skill rating ${academy.rating}${academy.provisional ? '?' : ''} · ${academy.provisional ? 'play hands to get placed' : academy.division().name} (changes only at the tables)`, [170, 180, 205]]);
     lines.push([`+${D.axp} Academy XP · today ${academy.s.day.axp}/${academy.s.goal}${academy.s.day.hit ? ' ✓' : ''}`, [190, 200, 220]]);
     if (D.levelUp) lines.push([D.level >= ACAD.MAX_LEVEL ? '♛ LEGENDARY! This lesson is fully mastered' : `▲ Level up! Now level ${D.level} of ${ACAD.MAX_LEVEL}`, AC.fire, true]);
     else if (this.sess.kind === 'lesson' && D.stars < 2 && D.level) lines.push(['Get 2+ stars to level this lesson up', [170, 180, 200]]);
@@ -2233,15 +2404,18 @@ class LevelPicker {
   }
 }
 function academyMenu() { sound.menuTrack(menuSong()); setScreen(academy.needsLevel() ? new LevelPicker() : new AcademyHome()); }
-let lastCoachTip = 0, lastGrade = null;
+let lastCoachTip = 0, lastGrade = null, sessionRating = null;
 function initAcademy() {
   academy = new ACAD.Academy(profile);
   academy.listeners.push(e => {
     if (e.type === 'goal') { toast('Daily goal reached!', `${streakText()} · +$${fmt(e.chips)}`, AC.fire); }
     if (e.type === 'freeze') toast('Streak saved', `A streak freeze covered ${e.used} missed day${e.used > 1 ? 's' : ''}`, AC.ice);
     if (e.type === 'freezeEarned') toast('Streak freeze earned', 'It protects your streak if you miss a day', AC.ice);
-    if (e.type === 'decision') { lastGrade = Object.assign({ at: Date.now() }, e); checkSecretCasinos(); }
-    if (e.type === 'decision' && e.verdict === 'bad' && e.game !== 'blackjack' && cfg.coachTips !== false && Date.now() - lastCoachTip > 8000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
+    if (e.type === 'decision') { lastGrade = Object.assign({ at: Date.now() }, e); if (sessionRating == null) sessionRating = academy.rating - Math.round(e.delta || 0); checkSecretCasinos(); }
+    if (e.type === 'rank') { toast(e.placed ? `PLACED: ${e.name}` : e.newTitle ? `NEW RANK: ${e.title.toUpperCase()}!` : `RANK UP! ${e.name}`, e.placed ? 'Your skill rating is settled. Climb the divisions!' : `Skill ${academy.rating} · next: ${academy.division().nextName} at ${academy.division().next}`, e.newTitle ? T.gold : T.cyan); setTimeout(() => sound.play(e.newTitle ? 'levelup' : 'achievement', { minGap: 0 }), 300); }
+    if (e.type === 'hot') { toast(`ON FIRE · ${e.run} good decisions in a row`, `+${e.run >= 20 ? 10 : 5} Academy XP · keep it going`, AC.fire); sound.play('select', { minGap: 0 }); }
+    if (e.type === 'decision' && e.label === 'Mega blunder') { toast(`MEGA BLUNDER  ${ACAD.signed(Math.round(e.delta))} rating`, e.why.slice(0, 70), [255, 60, 200]); sound.play('bust', { minGap: 0 }); lastCoachTip = Date.now(); }
+    if (e.type === 'decision' && e.verdict === 'bad' && e.label !== 'Mega blunder' && e.game !== 'blackjack' && cfg.coachTips !== false && Date.now() - lastCoachTip > 8000) { lastCoachTip = Date.now(); toast('Coach', e.why.slice(0, 60), T.cyan); }
   });
 }
 
@@ -2315,6 +2489,7 @@ function askName(next) {
 function quit() {
   if (lanServer) lanServer.close();
   if (profile) profile.save();
+  try { config.save(cfg); require('./cloud').pushInBackground(); } catch {}
   screen.leave();
   console.log('\n  Thanks for playing Mini Poker! ♠♥♦♣\n');
   process.exit(0);
@@ -2360,6 +2535,8 @@ function run(argv) {
   process.on('SIGHUP', quit);
   // autosave: every hand (career) plus a periodic safety net
   setInterval(() => { try { profile.save(); config.save(cfg); } catch {} }, 20000).unref();
+  // linked to a web account: upload changes every 5 minutes too (quit uploads as well)
+  if (!REMOTE) setInterval(() => { require('./cloud').push().catch(() => {}); }, 5 * 60000).unref();
   process.stdout.on('resize', () => screen.invalidate());
   process.stdin.on('data', buf => {
     for (const k of parseKeys(buf)) {
@@ -2415,4 +2592,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, Settings, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, startLesson, careerMenu, GlossaryScreen, PublicLobby } };

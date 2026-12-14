@@ -185,6 +185,12 @@ function drawBack(cv, x, y, size, opts = {}) {
       case 'checker': ch = (i + j) % 2 ? '▚' : '▞'; fg = dimF(mix(B.b, B.a, 0.3)); break;
       case 'diamond': ch = (i + j) % 2 ? '·' : '◇'; fg = dimF(mix(bg, B.line, 0.7)); break;
       case 'gradient': ch = '░'; fg = dimF(mix(bg, [255, 255, 255], 0.25)); break;
+      case 'waves': ch = (i + j * 2) % 4 < 2 ? '∼' : '≈'; fg = dimF(mix(bg, B.line, 0.55)); break;
+      case 'stars': { const h = ((i * 7 + j * 13) * 2654435761 >>> 0) % 7; ch = h === 0 ? '✦' : h === 3 ? '·' : ' '; fg = dimF(mix(bg, B.line, h === 0 ? 0.85 : 0.5)); break; }
+      case 'scales': ch = j % 2 ? (i % 2 ? '◡' : ' ') : (i % 2 ? ' ' : '◡'); fg = dimF(mix(bg, B.line, 0.6)); break;
+      case 'rays': { const a = Math.atan2(j - (ih - 1) / 2, (i - (iw - 1) / 2) / 2); ch = ' '; fg = bg; const band = Math.floor((a + Math.PI) / (Math.PI / 6)) % 2; cv.set(x + 1 + i, y + 1 + j, ' ', fg, dimF(mix(bg, B.line, band ? 0.22 : 0))); continue; }
+      case 'circuit': ch = (i % 3 === 0 && j % 2 === 0) ? '┼' : j % 2 === 0 ? '─' : i % 3 === 0 ? '│' : ' '; fg = dimF(mix(bg, B.line, 0.5)); break;
+      case 'damask': ch = (i + j) % 4 === 0 ? '❖' : (i + j) % 2 ? '·' : ' '; fg = dimF(mix(bg, B.line, 0.6)); break;
     }
     // inner frame on bigger cards
     if (size === 'xl' && (i === 0 || j === 0 || i === iw - 1 || j === ih - 1)) {

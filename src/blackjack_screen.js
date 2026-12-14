@@ -184,10 +184,9 @@ class BlackjackScreen {
     const ok = q.picked === q.answer;
     sound.play(ok ? 'win' : 'error', { gain: 0.7 });
     if (this.academy) {
-      const d = this.academy.rate('pro', 1100 + Math.min(400, q.seen * 8), ok, 0.5);
-      this.academy.emit({ type: 'decision', verdict: ok ? 'good' : 'bad', why: 'Card count', delta: d, game: 'blackjack' });
+      this.academy.rateKnowledge('pro', 1100 + Math.min(400, q.seen * 8), ok); this.academy.addAxp(ok ? 3 : 1);
       this.academy.save();
-      q.delta = d;
+      q.xp = ok ? 3 : 1;
     }
   }
   drawCountQ(cv, W, H) {
@@ -203,7 +202,7 @@ class BlackjackScreen {
     });
     if (q.picked != null) {
       const ok = q.picked === q.answer;
-      cv.center(y + 6, `${ok ? 'Correct!' : `It was ${signed(q.rc)}.`}${q.delta != null ? `  Skill ${this.academy.rating} (${signed(Math.round(q.delta))})` : ''}`, ok ? T.green : T.red, [16, 20, 36], true);
+      cv.center(y + 6, `${ok ? 'Correct!' : `It was ${signed(q.rc)}.`}${q.xp ? `  +${q.xp} Academy XP` : ''}`, ok ? T.green : T.red, [16, 20, 36], true);
       cv.center(y + 7, 'Enter to continue', T.dim, [16, 20, 36]);
     } else cv.center(y + 7, '2-6 = +1 · 7-9 = 0 · 10-A = −1', T.dim, [16, 20, 36]);
   }

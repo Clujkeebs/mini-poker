@@ -72,12 +72,9 @@ function layout(W, H) {
 // superellipse distance (stadium-shaped table)
 function sd(dx, dy, n = 2.6) { return Math.pow(Math.pow(Math.abs(dx), n) + Math.pow(Math.abs(dy), n), 1 / n); }
 
+// every casino has its own room around the table (src/ui/rooms.js)
 function drawBackground(cv, L) {
-  for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) {
-    const vx = (x - L.cx) / L.W, vy = (y - L.cy) / L.H;
-    const v = 1 - Math.min(1, Math.sqrt(vx * vx + vy * vy) * 1.3);
-    cv.set(x, y, ' ', null, mix([5, 6, 12], [22, 26, 46], v * 0.9));
-  }
+  require('./rooms').drawRoom(cv, L, T.venueId || 'quick');
 }
 
 function drawTable(cv, L) {
@@ -113,7 +110,8 @@ function drawTable(cv, L) {
   // watermark
   if (!L.big) return;
   const wy = Math.round(L.cy + 6);
-  const wm = L.big ? 'T E X A S   H O L D \' E M' : "TEXAS HOLD'EM";
+  const name = (T.venueTitle || "Texas Hold'em").toUpperCase().replace(/^THE /, '');
+  const wm = L.big && name.length <= 16 ? name.split('').join(' ').replace(/   /g, '   ') : name;
   const len = wm.length, x0 = Math.round(L.cx - len / 2);
   for (let i = 0; i < len; i++) { const b = cv.getBg(x0 + i, wy); cv.set(x0 + i, wy, wm[i], mix(b, T.feltText, 0.28), b); }
 }

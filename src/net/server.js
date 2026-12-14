@@ -138,6 +138,14 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       supporters.fromStripeSession(sid).then(r => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(site.thanks(r)); });
       return;
     }
+    const sv = /^\/api\/save\/(link|pull|push)$/.exec(url);
+    if (sv && req.method === 'POST') {
+      if (!webPlay || !webPlay.saves) return json(res, 503, { ok: false, error: 'Web accounts are not available on this server' });
+      return readBody(req, 1024 * 1024, b => {
+        if (!b || typeof b !== 'object') return json(res, 400, { ok: false, error: 'bad json' });
+        Promise.resolve(webPlay.saves[sv[1]](b, clientIp(req))).then(([code, out]) => { if (sv[1] !== 'pull') log('save', sv[1], code); json(res, code, out); }).catch(() => json(res, 500, { ok: false, error: 'server error' }));
+      });
+    }
     if (url === '/stats.json') {
       return json(res, 200, { version: require('../../package.json').version, players: board.all().length, rooms: rooms.size });
     }

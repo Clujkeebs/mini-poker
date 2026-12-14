@@ -291,12 +291,14 @@ test('academy: every drill is a valid question, ratings move like Elo, streaks a
   assert.deepStrictEqual(A.GEN.outs(A.rng(42)), A.GEN.outs(A.rng(42)));
   const p = { bankroll: 0, xp: 0, addXp(n) { this.xp += n; }, save() {}, unlock() {} };
   const ac = new A.Academy(p, { file: null });
-  const r0 = ac.rating;
+  // quizzes train the per-skill knowledge score (it picks your lessons), never the skill rating
+  const r0 = ac.skill('odds').r, rating0 = ac.rating;
   ac.answer({ skill: 'odds', diff: 1600 }, true);
-  const up = ac.rating - r0;
+  const up = ac.skill('odds').r - r0;
   ac.answer({ skill: 'odds', diff: 400 }, false);
-  assert(up > 25, 'beating a hard question gains a lot');
-  assert(ac.rating < r0 + up - 25, 'missing an easy one costs a lot');
+  assert(up > 25, 'beating a hard question gains a lot of knowledge');
+  assert(ac.skill('odds').r < r0 + up - 25, 'missing an easy one costs a lot');
+  assert.strictEqual(ac.rating, rating0, 'the skill rating is untouched by quizzes');
   // Glicko like chess.com: new players swing hard, settled players barely move, inactivity loosens it
   const fresh = new A.Academy(p, { file: null });
   assert(fresh.needsLevel() && fresh.provisional);
@@ -564,8 +566,10 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   assert.strictEqual(new Set(MACHINES.map(m => m.id)).size, 12, 'unique ids');
   for (const m of MACHINES.filter(m => m.kind === 'video')) {
     for (const k of Object.keys(m.def.pays).concat(['S'])) assert.ok(m.art[k], m.id + ' has art for ' + k);
-    // seeded so the simulated payback is repeatable (high-volatility games swing about ±1% by chance)
-    const r = withSeed(4242, () => new SlotMachine(m.def).rtp(300000));
+    // a fixed seed: one lucky jackpot in a random run must not fail the release
+    const real = Math.random; let sd = 12345 + m.id.length * 7919;
+    Math.random = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    let r; try { r = new SlotMachine(m.def).rtp(400000); } finally { Math.random = real; }
     assert.ok(r > 0.94 && r < 1.0, `${m.id} payback ${r.toFixed(3)}`);
   }
   const sc = require('../src/casino/scratch');
@@ -605,6 +609,81 @@ test('high-roller tour: casinos up to a $5B buy-in, each with its own look; limi
   assert.strictEqual(lim(5e7), 500000);
   assert.strictEqual(lim(5e9), 10000000, 'tops out at $10M a round');
   assert.ok(require('../src/profile').ACHIEVEMENTS.some(a => a.id === 'bank_10b'));
+});
+
+test('big playlist: 16 songs, each with a hook, answer and valid parts; new songs render', () => {
+  const assert = require('assert');
+  const { SONGS, PLAYLIST } = require('../src/songs');
+  const sound = require('../src/sound');
+  assert.ok(Object.keys(PLAYLIST).length >= 16);
+  assert.deepStrictEqual(sound.web.MUSIC, Object.keys(PLAYLIST));
+  for (const [id, d] of Object.entries(SONGS)) {
+    assert.ok(d.title && d.bpm >= 60 && d.bpm <= 180, id);
+    for (const ph of [d.hook, d.answer]) { assert.ok(ph.length >= 5, id + ' hook'); for (const [b, , l] of ph) assert.ok(b >= 0 && b + l <= 8.01, `${id} hook note fits in 2 bars`); }
+    for (const k of Object.keys(d.drums)) assert.strictEqual(d.drums[k].length, 16, `${id} drum ${k}`);
+    for (const [st, , l] of d.bass) assert.ok(st >= 0 && st < 16 && l > 0, id + ' bass');
+  }
+  for (const id of ['pixel', 'bossa']) {
+    const o = sound._render.renderMusic(id);
+    assert.ok(o.L.length / 44100 > 45, id + ' at least 45s');
+    let pk = 0; for (const v of o.L) { assert.ok(v === v, 'no NaN'); pk = Math.max(pk, Math.abs(v)); }
+    assert.ok(pk > 0.3 && pk <= 0.8, id + ' level');
+  }
+});
+
+test('skill rating: divisions, graded labels, raised pots judged, blunders cost more than close calls', () => {
+  const assert = require('assert');
+  const A = require('../src/academy');
+  assert.strictEqual(A.division(1340).name, 'Grinder II');
+  assert.strictEqual(A.division(1499).nextName, 'Shark III');
+  assert.strictEqual(A.decisionLabel('bad', 0.9), 'Blunder');
+  assert.strictEqual(A.decisionLabel('bad', 0.1), 'Inaccuracy');
+  const C = (r, s) => ({ r, s });
+  const grade = (hole, o, type) => {
+    const a = new A.Academy({ bankroll: 0, save() {} }, { file: null }); Object.assign(a.s, { rating: 1200, rd: 80, levelSet: true });
+    let ev = null; a.listeners.push(e => { if (e.type === 'decision') ev = e; });
+    const seats = [{ inHand: true, hole, chips: 1000 }, { inHand: true, chips: 1000 }, { inHand: true, chips: 1000 }];
+    a.noteDecision(Object.assign({ seats, you: 0, dealer: 1, board: [], bb: 10, handNo: 1, legal: { toCall: o.toCall, chips: 1000 } }, o), { type });
+    return ev;
+  };
+  const foldAA = grade([C(14, 0), C(14, 1)], { pot: 45, toCall: 30, currentBet: 30 }, 'fold');
+  assert.ok(foldAA && foldAA.label === 'Blunder' && foldAA.delta < 0, 'folding aces to a raise is a blunder');
+  const threeBet = grade([C(14, 2), C(13, 2)], { pot: 45, toCall: 30, currentBet: 30 }, 'raise');
+  assert.ok(threeBet && threeBet.verdict === 'good' && threeBet.delta > 0);
+  const badCall = grade([C(7, 0), C(2, 1)], { board: [C(14, 3), C(9, 2), C(4, 1)], pot: 200, toCall: 100, currentBet: 100 }, 'call');
+  assert.ok(badCall && badCall.verdict === 'bad' && Math.abs(badCall.delta) > Math.abs(threeBet.delta));
+});
+
+test('rating only moves with real play: quizzes never change it, mega blunders cost the most', () => {
+  const assert = require('assert');
+  const A = require('../src/academy');
+  const P = () => ({ bankroll: 0, save() {}, addXp() {}, unlock() {} });
+  const a = new A.Academy(P(), { file: null }); Object.assign(a.s, { rating: 1200, rd: 80, levelSet: true });
+  const q = { skill: 'odds', diff: 1500, gen: 'x', seed: 1 };
+  for (let i = 0; i < 20; i++) a.answer(q, i % 2 === 0);
+  assert.strictEqual(a.rating, 1200, 'quiz answers do not touch the skill rating');
+  const C = (r, s) => ({ r, s });
+  const seats = [{ inHand: true, hole: [C(7, 0), C(2, 1)], chips: 1000 }, { inHand: true, chips: 1000 }, { inHand: true, chips: 1000 }];
+  let ev = null; a.listeners.push(e => { if (e.type === 'decision') ev = e; });
+  a.noteDecision({ seats, you: 0, dealer: 1, board: [C(14, 3), C(9, 2), C(4, 1)], bb: 10, pot: 100, currentBet: 0, handNo: 2, legal: { toCall: 0, chips: 1000 } }, { type: 'fold' });
+  assert.ok(ev && ev.label === 'Mega blunder' && ev.delta < -15, 'folding when checking is free is a mega blunder');
+  const rep = a.report();
+  assert.strictEqual(rep.labels['Mega blunder'], 1);
+  assert.ok(rep.recent.length === 1 && a.accuracy() === 0);
+});
+
+test('cloud save: link, upload, wrong PIN, download web changes, busy and revoked tokens', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'cloud_check.js')], { timeout: 60000 }).toString();
+  for (const want of ['"missing":true', 'create    {"user":"tester1","direction":"up","ok":true}', '"bankroll":5000000', '"error":"Wrong PIN"', 'pull      {"ok":true,"direction":"down"} {"bankroll":7777777', 'backup exists true', '"busy":true', 'push      {"ok":true,"direction":"up"}', 'link gone: true', 'settings.json has no token: true'])
+    assert.ok(out.includes(want), 'cloud check: ' + want + '\n' + out);
+});
+
+test('login screen: new account, PIN mismatch, wrong PIN, remembered browser, tiny window', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'login_check.js')], { timeout: 30000 }).toString();
+  for (const want of ['logo true', 'new true', 'mismatch true', 'created ace true', 'pin hidden true', 'wrong true', 'login ace', 'welcome true true', 'play ace', 'small true'])
+    assert.ok(out.includes(want), 'login check: ' + want + '\n' + out);
 });
 
 test('bot names and special guests', () => {
