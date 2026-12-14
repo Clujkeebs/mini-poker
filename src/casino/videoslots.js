@@ -136,22 +136,37 @@ class VideoSlotScreen extends CasinoScreen {
     const W = cv.w, H = cv.h, now = Date.now();
     const ph = 6, tH = H - ph;
     const [c1, c2] = this.m.colors.cab, acc = this.m.colors.accent;
-    for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix(c1, c2, Math.abs(x - W / 2) / (W / 2) * 0.5 + y / tH * 0.5));
+    const SC = require('./slotscenes'), sc = SC.scene(this.m.id), t = now / 1000;
+    // the machine's own world: busier during free spins and big wins
+    const hype = this.state === 'bigwin' ? 1 : this.freeLeft > 0 || this.freeMode ? 0.6 : this.state === 'spinning' ? 0.25 : 0;
+    if (!SC.drawScene(cv, this.m, W, tH, t, { free: this.freeLeft > 0 || this.freeMode, hype }))
+      for (let y = 0; y < tH; y++) for (let x = 0; x < W; x++) cv.set(x, y, ' ', null, mix(c1, c2, Math.abs(x - W / 2) / (W / 2) * 0.5 + y / tH * 0.5));
     const big = W >= 96 && H >= 32;
     const cw = big ? 14 : 9, ch = big ? 5 : 3;
     const gw = cw * 5 + 6, gh = ch * 3;
     const gx = Math.round(W / 2 - gw / 2), gy = Math.max(3, Math.round((tH - gh) / 2) + (big ? 1 : 0));
     // header: title + progressive jackpot
-    cv.center(gy - 3, this.m.name.toUpperCase().split('').join(' '), mix(acc, [255, 255, 255], 0.4 + 0.3 * Math.sin(now / 300)), null, true);
+    const title = this.m.name.toUpperCase().split('').join(' ');
+    cv.center(gy - 3, ` ${title} `, mix(acc, [255, 255, 255], 0.4 + 0.3 * Math.sin(now / 300)), sc ? [12, 8, 16] : null, true);
+    if (sc && gy >= 5) cv.center(gy - 4, `· ${sc.name} ·`, shade(acc, 0.9), null);
     const jp = `JACKPOT $${fmt(jackpot(this.profile))}`;
     cv.center(gy - 2, ` ${jp} `, [10, 10, 10], mix(T.gold, [255, 255, 255], 0.2 + 0.2 * Math.sin(now / 170)), true);
     // frame with chasing lights
-    for (let i = -1; i <= gw; i++) {
-      const on = !T.still && (Math.floor(now / 110) + i) % 5 === 0;
-      const col = on ? mix(acc, [255, 255, 255], 0.6) : shade(acc, 0.45);
-      cv.set(gx + i, gy - 1, '●', col, null); cv.set(gx + i, gy + gh, '●', col, null);
+    if (sc) {
+      // the machine's own frame, on a dark cabinet edge so the reels pop off the scene
+      const tf = T.still ? 0 : t, edge = [10, 8, 14];
+      cv.fill(gx - 2, gy - 1, gw + 4, gh + 2, null);
+      for (let i = -2; i <= gw + 1; i++) { const [a, ca] = sc.frame(i + 2, tf), [b, cb] = sc.frame(i + 5, tf); cv.set(gx + i, gy - 1, a, ca, edge); cv.set(gx + i, gy + gh, b, cb, edge); }
+      for (let j = 0; j < gh; j++) { const [a, ca] = sc.frame(j, tf); for (const xx of [gx - 2, gx + gw + 1]) cv.set(xx, gy + j, a, ca, edge); cv.set(gx - 1, gy + j, ' ', null, edge); cv.set(gx + gw, gy + j, ' ', null, edge); }
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) cv.set(gx + i, gy + j, ' ', null, edge);
+    } else {
+      for (let i = -1; i <= gw; i++) {
+        const on = !T.still && (Math.floor(now / 110) + i) % 5 === 0;
+        const col = on ? mix(acc, [255, 255, 255], 0.6) : shade(acc, 0.45);
+        cv.set(gx + i, gy - 1, '●', col, null); cv.set(gx + i, gy + gh, '●', col, null);
+      }
+      for (let j = 0; j < gh; j++) { const on = !T.still && (Math.floor(now / 110) + j) % 5 === 0; cv.set(gx - 1, gy + j, '●', on ? acc : shade(acc, 0.45), null); cv.set(gx + gw, gy + j, '●', on ? acc : shade(acc, 0.45), null); }
     }
-    for (let j = 0; j < gh; j++) { const on = !T.still && (Math.floor(now / 110) + j) % 5 === 0; cv.set(gx - 1, gy + j, '●', on ? acc : shade(acc, 0.45), null); cv.set(gx + gw, gy + j, '●', on ? acc : shade(acc, 0.45), null); }
     // reels
     const grid = this.sm.grid(this.stops);
     const r = this.res && this.state !== 'spinning' ? this.res : null;
@@ -198,10 +213,12 @@ class VideoSlotScreen extends CasinoScreen {
     // big win overlay with count-up and coin rain
     if (this.state === 'bigwin' && this.big) {
       const t = Math.min(1, (now - this.big.at) / 2200);
-      if (T.animations) for (let k = 0; k < 60; k++) {
+      const rn = sc ? sc.rain : { ch: ['●', '◆'], col: [T.gold, [255, 240, 170]], vy: 1 };
+      if (T.animations) for (let k = 0; k < 70; k++) {
         const cx = (k * 37.3 + Math.sin(k) * 9) % W;
-        const cy = ((now - this.big.at) / 1000 * (8 + (k % 7) * 2) + k * 3.1) % tH;
-        cv.set(cx, cy, k % 3 ? '●' : '◆', k % 2 ? T.gold : [255, 240, 170], null, true);
+        let cy = ((now - this.big.at) / 1000 * (8 + (k % 7) * 2) + k * 3.1) % tH;
+        if (rn.vy < 0) cy = tH - 1 - cy;
+        cv.set(cx + Math.sin(now / 300 + k) * 1.5, cy, rn.ch[k % rn.ch.length], rn.col[k % rn.col.length], null, true);
       }
       const bw = 36, bx = Math.round(W / 2 - bw / 2), by = Math.round(tH / 2) - 3;
       const pulse = T.still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 100);
@@ -281,7 +298,8 @@ class SlotLobby {
       for (let j = 0; j < th; j++) addHot(x, y + j, tw, null, () => { this.sel = i; this.key('enter'); });
     });
     const m = MACHINES[this.sel];
-    if (m && H >= 20) cv.center(H - 2, `${m.name} · ${m.tag}`, mix(m.colors.accent, [255, 255, 255], 0.4), null, true);
+    const scn = m && require('./slotscenes').scene(m.id);
+    if (m && H >= 20) cv.center(H - 2, `${m.name} · ${m.tag}${scn ? ' · ' + scn.name : ''}`, mix(m.colors.accent, [255, 255, 255], 0.4), null, true);
     cv.center(H - 1, `${n} machines · arrows choose · Enter play · Esc back`, T.dim);
     this.cols = cols;
   }

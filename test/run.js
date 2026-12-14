@@ -1073,6 +1073,23 @@ test('offline: background calls pause after a failure, Online features switch, f
   assert.ok(/offlineAt/.test(cloud) && /timeout: 3000/.test(cloud));
 });
 
+test('slots: every video machine has its own scene, frame and big-win rain', () => {
+  const { MACHINES } = require('../src/casino/machines'), SC = require('../src/casino/slotscenes'), { Canvas } = require('../src/ui/screen');
+  const vids = MACHINES.filter(m => m.kind === 'video');
+  const names = new Set();
+  for (const m of vids) {
+    const sc = SC.scene(m.id);
+    assert.ok(sc && sc.name && sc.rain && sc.rain.ch.length, m.id);
+    names.add(sc.name);
+    const cv = new Canvas(100, 30);
+    assert.ok(SC.drawScene(cv, m, 100, 30, 1234.5, { hype: 1 }));
+    assert.ok(cv.bg.every(c => c && c.every(v => Number.isFinite(v))), m.id + ' colors');
+    const [ch, col] = sc.frame(3, 1);
+    assert.ok(typeof ch === 'string' && col.length === 3);
+  }
+  assert.strictEqual(names.size, vids.length);
+});
+
 test('support: Ko-fi link in npm funding, README and the start screen', () => {
   const pkg = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'package.json'), 'utf8'));
   assert.strictEqual(pkg.funding, 'https://ko-fi.com/clujkeebs');
