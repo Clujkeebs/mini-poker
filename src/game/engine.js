@@ -319,7 +319,7 @@ class Engine {
       let odd = pot.amount - share * winners.length;
       for (const w of winners) { const amt = share + (odd-- > 0 ? 1 : 0); winnings[w] = (winnings[w] || 0) + amt; this.seats[w].chips += amt; }
       const uncalled = !!pot.uncalled;
-      potResults.push({ amount: pot.amount, winners, uncalled, label: k === 0 ? 'Main pot' : `Side pot ${k}` });
+      potResults.push({ amount: pot.amount, winners, eligible: pot.eligible.slice(), uncalled, label: k === 0 ? 'Main pot' : `Side pot ${k}` });
     });
     for (const pr of potResults) {
       const names = pr.winners.map(w => this.seats[w].name).join(' & ');

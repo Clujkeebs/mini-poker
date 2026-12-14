@@ -14,12 +14,23 @@ const { WebSocketServer } = require('ws');
 const sound = require('../sound');
 
 const MAX_PER_IP = 3;
+// every browser game is a real game process: cap them so nobody can exhaust the server
+const MAX_TOTAL = Number(process.env.WEB_MAX_GAMES) || 40;
+// the proxy in front (Railway) sets X-Real-IP itself; never trust the client's own X-Forwarded-For first entry
+function ipOf(req) {
+  const h = req.headers || {};
+  if (h['x-real-ip']) return String(h['x-real-ip']).trim().slice(0, 64);
+  if (h['x-forwarded-for']) return String(h['x-forwarded-for']).split(',').pop().trim().slice(0, 64);
+  return (req.socket && req.socket.remoteAddress) || '?';
+}
 
 function attachWeb(host, log = console.log) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const perIp = new Map();
   wss.on('connection', (ws, req) => {
-    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim();
+    const ip = ipOf(req);
+    let total = 0; for (const n of perIp.values()) total += n;
+    if (total >= MAX_TOTAL) { ws.send(Buffer.from('\r\n  The web tables are full right now. Try again in a minute, or install the game: it plays offline.\r\n')); return ws.close(); }
     if ((perIp.get(ip) || 0) >= MAX_PER_IP) { ws.send(Buffer.from('\r\n  Too many games open from your connection. Close a tab and refresh.\r\n')); return ws.close(); }
     perIp.set(ip, (perIp.get(ip) || 0) + 1);
     const q = new URL(req.url, 'http://x').searchParams;
@@ -31,8 +42,12 @@ function attachWeb(host, log = console.log) {
     stream.write = d => { if (ws.readyState === 1) ws.send(typeof d === 'string' ? Buffer.from(d) : d); return true; };
     stream.exit = () => {};
     stream.end = () => { try { ws.close(); } catch {} };
+    // flood control: a burst of 120 messages, refilled at 60/s (fast typing and key repeat fit easily)
+    let budget = 120, last = Date.now();
     ws.on('message', (m, isBinary) => {
       if (isBinary) return;
+      const now = Date.now(); budget = Math.min(120, budget + (now - last) * 0.06); last = now;
+      if (budget < 1) return; budget--;
       let msg; try { msg = JSON.parse(String(m)); } catch { return; }
       if (typeof msg.i === 'string') stream.emit('data', msg.i.slice(0, 4096));
       else if (Array.isArray(msg.r)) {
@@ -58,6 +73,13 @@ function attachWeb(host, log = console.log) {
 // newer and pushes its own when it is newer. Only these files are ever written.
 const SAVE_FILES = ['profile.json', 'academy.json', 'settings.json'];
 const MAX_FILE = 256 * 1024;
+// uploaded saves feed the leaderboard: refuse numbers no real game can reach
+function plausible(p) {
+  const ok = (v, max) => v == null || (typeof v === 'number' && Number.isFinite(v) && v >= -max && v <= max);
+  if (!ok(p.bankroll, 1e12) || !ok(p.inPlay, 1e12) || !ok(p.xp, 1e10)) return false;
+  const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
+  return Object.values(s).every(v => typeof v !== 'number' || (Number.isFinite(v) && Math.abs(v) <= 1e13));
+}
 function cloudSaves(host) {
   const { accounts, dataDir } = host;
   const { slug, validUsername, validPin } = require('./accounts');
@@ -106,6 +128,12 @@ function cloudSaves(host) {
         if (txt.length > MAX_FILE) return [413, { ok: false, error: f + ' is too big' }];
         let j; try { j = JSON.parse(txt); } catch { return [400, { ok: false, error: f + ' is not valid' }]; }
         if (!j || typeof j !== 'object' || Array.isArray(j)) return [400, { ok: false, error: f + ' is not valid' }];
+        if (f === 'profile.json' && !plausible(j)) return [400, { ok: false, error: 'profile.json has impossible numbers' }];
+        if (f === 'profile.json') {
+          // Supporter status is bought, never uploaded: keep whatever this server already had
+          let had = null; try { had = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).supporter; } catch {}
+          if (had) j.supporter = had; else delete j.supporter;
+        }
         const tmp = path.join(dir, f + '.sync');
         fs.writeFileSync(tmp, JSON.stringify(j, null, 2));
         fs.renameSync(tmp, path.join(dir, f));
@@ -140,4 +168,4 @@ function downmix(w) {
   return out;
 }
 
-module.exports = { attachWeb, audio, downmix };
+module.exports = { attachWeb, audio, downmix, ipOf, plausible };

@@ -35,7 +35,7 @@ class Canvas {
     x = Math.round(x); y = Math.round(y);
     if (!this.inside(x, y)) return;
     const i = y * this.w + x;
-    if (ch != null) this.ch[i] = ch;
+    if (ch != null) this.ch[i] = /^[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(ch) ? ' ' : ch;
     if (fg) this.fg[i] = fg;
     if (bg) this.bg[i] = bg;
     if (bold != null) this.bold[i] = bold ? 1 : 0;

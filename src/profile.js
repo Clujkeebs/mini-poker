@@ -445,7 +445,7 @@ class Profile {
   }
   reset() {
     this.resetId = require('crypto').randomBytes(6).toString('hex');
-    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.lastRefill = null; this.lastSpin = null;
+    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; // lastRefill/lastSpin survive a reset: no fresh wheel spin per reset
     this._write();
   }
 }

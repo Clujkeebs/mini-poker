@@ -30,7 +30,7 @@ class WarScreen extends CasinoScreen {
   deal() {
     const need = this.bet * (this.tieBet ? 2 : 1);
     if (need > this.profile.bankroll) return this.flash('Not enough chips');
-    this.take(need); this.staked = need; this.paid = 0;
+    if (!this.take(need)) return this.flash(this.tieBet ? 'Bet + tie bet is over the table max: lower your bet' : 'Over the table max'); this.staked = need; this.paid = 0;
     this.you = this.card(); this.dealer = this.card(); this.war = null; this.dealtAt = Date.now();
     sound.play('deal');
     if (this.tieBet && this.you.r === this.dealer.r) this.paid += this.bet * 11;

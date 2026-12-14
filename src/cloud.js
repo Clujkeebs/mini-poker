@@ -61,7 +61,8 @@ function unlink() { try { fs.unlinkSync(LINK); } catch {} }
 // download the web save if it changed since we last synced and is newer than ours
 async function pull({ force = false } = {}) {
   const l = readLink(); if (!l) return { ok: false, error: 'not linked' };
-  const r = await post('pull', { user: l.user, token: l.token }, force ? 8000 : 3500);
+  const r = await post('pull', { user: l.user, token: l.token }, force ? 8000 : 2500);
+  if (r.offline) { l.offlineAt = Date.now(); writeLink(l); } else if (l.offlineAt) { delete l.offlineAt; writeLink(l); }
   if (!r.ok) { if (r.status === 403) unlink(); return r; }
   if (!force && !(r.mtime > l.lastRemote + 1000 && r.mtime > localMtime())) return { ok: true, direction: 'none' };
   if (!r.files || !r.files['profile.json']) return { ok: true, direction: 'none', empty: true };
@@ -82,13 +83,20 @@ async function push({ force = false } = {}) {
 }
 
 // Called by the launcher: a pull that can't hold the game up for long.
+// Offline it costs nothing: "Online features" off skips it, and after a failed try
+// it waits 10 minutes before trying at launch again (bad Wi-Fi never slows startup).
 function pullBeforeStart() {
-  if (process.env.HOLDEM_REMOTE || !readLink()) return;
-  try { require('child_process').execFileSync(process.execPath, [__filename, 'pull'], { stdio: 'ignore', timeout: 4500 }); } catch {}
+  const l = readLink();
+  if (process.env.HOLDEM_REMOTE || !l) return;
+  try { if (JSON.parse(fs.readFileSync(path.join(DIR, 'settings.json'), 'utf8')).online === false) return; } catch {}
+  if (l.offlineAt && Date.now() - l.offlineAt < 10 * 60000) return;
+  try { require('child_process').execFileSync(process.execPath, [__filename, 'pull'], { stdio: 'ignore', timeout: 3000 }); }
+  catch { const now = readLink(); if (now) { now.offlineAt = Date.now(); writeLink(now); } }
 }
 // Called on quit: push in a detached child so quitting stays instant.
 function pushInBackground() {
   if (process.env.HOLDEM_REMOTE || !readLink()) return;
+  try { if (JSON.parse(fs.readFileSync(path.join(DIR, 'settings.json'), 'utf8')).online === false) return; } catch {}
   try { const c = require('child_process').spawn(process.execPath, [__filename, 'push'], { stdio: 'ignore', detached: true }); c.unref(); } catch {}
 }
 

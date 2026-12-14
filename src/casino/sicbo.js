@@ -56,7 +56,8 @@ class SicBoScreen extends CasinoScreen {
       const last = this.lastBets || {}, need = Object.values(last).reduce((a, b) => a + b, 0);
       if (!need) return this.flash('Place a bet first (Enter)');
       if (need > this.profile.bankroll) return this.flash('Not enough chips to repeat');
-      for (const [k, v] of Object.entries(last)) { this.take(v); this.bets[k] = v; }
+      if (!this.canTake(need)) return this.flash('Your last bet is over the table max now');
+      for (const [k, v] of Object.entries(last)) { if (this.take(v)) this.bets[k] = v; }
     }
     this.lastBets = { ...this.bets };
     this.result = [1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6));

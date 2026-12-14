@@ -71,6 +71,8 @@ class CasinoScreen {
     const real = Date.now; let t = real();
     try { Date.now = () => (t += 5000); for (let i = 0; i < 400; i++) this.update(); } finally { Date.now = real; }
   }
+  // would this much more fit (bankroll and table max) without taking it?
+  canTake(n) { return !!this.live && n <= this.profile.bankroll && (this.roundStake || 0) + n <= this.tableMax; }
   take(n) {
     if (!this.live || n > this.profile.bankroll) return false;
     // everything staked since the last settle counts toward the table max

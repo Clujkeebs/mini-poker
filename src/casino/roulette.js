@@ -63,7 +63,8 @@ class RouletteScreen extends CasinoScreen {
       const last = this.lastBets || {}, need = Object.values(last).reduce((a, b) => a + b, 0);
       if (!need) return this.flash('Place a bet first');
       if (need > this.profile.bankroll) return this.flash('Not enough chips to repeat');
-      for (const [k, v] of Object.entries(last)) { this.take(v); this.bets[k] = v; }
+      if (!this.canTake(need)) return this.flash('Your last bet is over the table max now');
+      for (const [k, v] of Object.entries(last)) { if (this.take(v)) this.bets[k] = v; }
     }
     this.lastBets = { ...this.bets };
     this.result = Math.floor(Math.random() * 37);

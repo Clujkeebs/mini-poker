@@ -3,8 +3,10 @@
 const { evaluate } = require('./game/cards');
 
 class Tracker {
-  constructor(profile, { online = false } = {}) {
-    this.p = profile; this.online = online;
+  // freeChips: practice/coach/online tables. Hands, XP and badges still count, but chips
+  // won there never feed the money leaderboards (Net won, Top pot).
+  constructor(profile, { online = false, freeChips = false } = {}) {
+    this.p = profile; this.online = online; this.freeChips = freeChips;
     this.hand = -1; this.counted = true; this.lowBB = Infinity; this.lastAgg = -1; this.sessionStart = Date.now();
   }
   view(v) {
@@ -50,7 +52,7 @@ class Tracker {
     if (s.hands >= 1000) p.unlock('hands_1000');
     if (s.hands >= 5000) p.unlock('hands_5000');
     if (s.hands >= 10000) p.unlock('hands_10000');
-    s.netWon += me.chips - this.start;
+    if (!this.freeChips) s.netWon += me.chips - this.start;
     const won = r.winnerSeats.map(Number).includes(you);
     const wonPots = r.pots.filter(pt => !pt.uncalled && pt.winners.includes(you));
     const potSize = wonPots.reduce((a, pt) => a + pt.amount, 0);
@@ -64,7 +66,7 @@ class Tracker {
     if (won) {
       s.handsWon++; p.addXp(3); p.event('potWon');
       p.unlock('first_pot');
-      s.biggestPot = Math.max(s.biggestPot, potSize);
+      if (!this.freeChips) s.biggestPot = Math.max(s.biggestPot, potSize);
       if (potSize >= 50 * v.bb) p.unlock('big_pot');
       if (potSize >= 150 * v.bb) p.unlock('monster_pot');
       if (wonPots.some(pt => pt.winners.length > 1)) p.unlock('split');

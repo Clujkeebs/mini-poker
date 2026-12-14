@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
+const path = require('path');
 const { evaluate, handName, equity } = require('../src/game/cards');
 const { Engine } = require('../src/game/engine');
 
@@ -1015,6 +1016,61 @@ test('lockfile matches package.json (name, version, bin)', () => {
   assert.strictEqual(lock.version, pkg.version);
   assert.strictEqual(lock.packages[''].version, pkg.version);
   assert.deepStrictEqual(lock.packages[''].bin, pkg.bin);
+});
+
+test('coach: right move with reasons, tuned to level and play style', () => {
+  const c = require('../src/coach'), { fullDeck } = require('../src/game/cards'), d = fullDeck();
+  const card = (r, su) => d.find(x => x.r === r && x.s === su);
+  const spot = (hole, board, toCall, pot) => ({ you: 0, dealer: 1, bb: 20, pot, currentBet: toCall, board, seats: [{ inHand: true, hole, bet: 0 }, { inHand: true, bet: toCall }, { inHand: true, bet: 0 }], legal: { toCall, canCheck: toCall === 0, minRaiseTo: Math.max(40, toCall * 2), maxRaiseTo: 2000, canRaise: true, currentBet: toCall, bet: 0, chips: 2000 } });
+  // junk facing a big raise preflop: fold
+  let a = c.advise(spot([card(7, 0), card(2, 1)], [], 120, 150), { level: 'new' });
+  assert.strictEqual(a.move, 'fold'); assert.ok(a.why.length >= 2 && a.tip);
+  // aces: re-raise
+  a = c.advise(spot([card(14, 0), card(14, 1)], [], 60, 90), { level: 'new' });
+  assert.strictEqual(a.move, 'raise'); assert.ok(a.size >= 120);
+  // flopped set, checked to: bet for value
+  a = c.advise(spot([card(9, 0), card(9, 1)], [card(9, 2), card(4, 3), card(13, 0)], 0, 200), { level: 'sharp', fast: true });
+  assert.strictEqual(a.move, 'raise'); assert.strictEqual(a.concept, 'Value bet');
+  // pot odds are explained to beginners, not to sharp players
+  const s2 = spot([card(14, 0), card(5, 0)], [card(12, 0), card(7, 0), card(2, 1)], 100, 200);
+  assert.ok(c.advise(s2, { level: 'new', fast: true }).terms.some(t => /Pot odds/.test(t)));
+  assert.strictEqual(c.advise(s2, { level: 'sharp', fast: true }).terms.length, 0);
+  assert.ok(c.draws([card(14, 0), card(5, 0)], [card(12, 0), card(7, 0), card(2, 1)]).outs >= 9);
+  // play style shows up in the advice
+  a = c.advise(spot([card(7, 0), card(2, 1)], [], 120, 150), { level: 'learning', style: { hands: 50, label: 'Calling Station' } });
+  assert.ok(/Calling Station/.test(a.personal));
+  // verdict after you act
+  assert.ok(c.verdict(a, { type: 'fold' }).ok); assert.ok(!c.verdict(a, { type: 'call' }).ok);
+  assert.deepStrictEqual([c.levelOf(800), c.levelOf(1200), c.levelOf(1600), c.levelOf(2000)], ['new', 'learning', 'solid', 'sharp']);
+  // the table shows it, Y explains it, and there is a Coach table in the menu
+  const app = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+  assert.ok(/function startCoached/.test(app) && /drawWhy\(cv\)/.test(app) && /K === 'y'/.test(app));
+  assert.ok(/require\('\.\.\/coach'\)\.advise/.test(fs.readFileSync(path.join(__dirname, '../src/ui/table.js'), 'utf8')));
+  // leaderboard keeps only known play styles
+  assert.ok(/STYLES\.includes\(body\.style\)/.test(fs.readFileSync(path.join(__dirname, '../src/net/leaderboard.js'), 'utf8')));
+});
+
+test('hardening: real client IP, game caps, flood control, sane uploads, no escape codes on screen', () => {
+  const web = require('../src/net/web');
+  // a client can put anything in X-Forwarded-For; the proxy's X-Real-IP / last hop wins
+  assert.strictEqual(web.ipOf({ headers: { 'x-forwarded-for': '6.6.6.6, 1.2.3.4' } }), '1.2.3.4');
+  assert.strictEqual(web.ipOf({ headers: { 'x-real-ip': '9.9.9.9', 'x-forwarded-for': '6.6.6.6' } }), '9.9.9.9');
+  assert.ok(web.plausible({ bankroll: 5000, xp: 10, stats: { hands: 3 } }));
+  assert.ok(!web.plausible({ bankroll: 1e15 }) && !web.plausible({ bankroll: 'lots' }) && !web.plausible({ stats: { biggestPot: Infinity } }));
+  const src = fs.readFileSync(path.join(__dirname, '../src/net/web.js'), 'utf8');
+  assert.ok(/MAX_TOTAL/.test(src) && /budget < 1/.test(src));
+  assert.ok(/MAX_ROOMS/.test(fs.readFileSync(path.join(__dirname, '../src/net/server.js'), 'utf8')));
+  const { Canvas } = require('../src/ui/screen'), c = new Canvas(12, 1);
+  c.text(0, 0, 'a\x1b]52;c;x\x07‮b');
+  assert.ok(!/[\x00-\x1f\x7f-\x9f‮]/.test(c.ch.join('')));
+});
+
+test('offline: background calls pause after a failure, Online features switch, fast launch', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+  assert.ok(/function bgFetch/.test(app) && /cfg\.online === false/.test(app) && /opt\('Online features'/.test(app));
+  for (const r of ['/score', '/gifts', '/supporter', '/leaderboard', '/api/sponsor']) assert.ok(new RegExp(`bgFetch\\(httpBase\\(\\) \\+ '${r.replace('/', '\\/')}`).test(app), r);
+  const cloud = fs.readFileSync(path.join(__dirname, '../src/cloud.js'), 'utf8');
+  assert.ok(/offlineAt/.test(cloud) && /timeout: 3000/.test(cloud));
 });
 
 test('support: Ko-fi link in npm funding, README and the start screen', () => {

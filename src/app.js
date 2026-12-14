@@ -496,6 +496,7 @@ function settingsRows(ctx = {}) {
   opt('When I fold', () => FOLD_LABEL[cfg.foldMode], d => { cfg.foldMode = cycle(['watch', 'fast', 'skip'], cfg.foldMode, d); }, 'Watch, fast-forward, or skip the rest of the hand');
   opt('Next hand', () => (cfg.nextHand === 'key' ? 'Press Space to deal' : 'Deal automatically'), () => { cfg.nextHand = cfg.nextHand === 'key' ? 'auto' : 'key'; }, 'Take a breather between hands');
   opt('Win-odds meter', () => (cfg.odds ? 'On' : 'Off'), () => { cfg.odds = !cfg.odds; }, 'Live equity vs. the players still in the hand');
+  opt('Online features', () => (cfg.online !== false ? 'On' : 'Off (fully offline)'), () => { cfg.online = cfg.online === false; netDownUntil = 0; }, 'Leaderboard, gifts and cloud save. Off = the game never contacts the internet; everything else plays the same');
   opt('Skill rating at tables', () => (cfg.coachTips !== false ? 'On' : 'Off'), () => { cfg.coachTips = cfg.coachTips === false; }, 'Shows what each decision wins or loses on your skill rating, and why');
   opt('Hand strength hints', () => (cfg.handHints ? 'On' : 'Off'), () => { cfg.handHints = !cfg.handHints; }, 'Show the name of your current hand');
   H('Audio');
@@ -862,10 +863,22 @@ let lastSubmit = 0;
 let sponsorInfo = null;
 function fetchSponsor() {
   if (typeof fetch !== 'function') return;
-  fetch(httpBase() + '/api/sponsor', { signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(d => { if (d && d.sponsor && d.sponsor.name) sponsorInfo = { name: String(d.sponsor.name).replace(/[^\w .,'&!+\-]/g, '').slice(0, 30), tagline: String(d.sponsor.tagline || '').replace(/[^\w .,'&!+\-]/g, '').slice(0, 50) }; }).catch(() => {});
+  bgFetch(httpBase() + '/api/sponsor', { signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(d => { if (d && d.sponsor && d.sponsor.name) sponsorInfo = { name: String(d.sponsor.name).replace(/[^\w .,'&!+\-]/g, '').slice(0, 30), tagline: String(d.sponsor.tagline || '').replace(/[^\w .,'&!+\-]/g, '').slice(0, 50) }; }).catch(() => {});
 }
 // only the real game server's gifts are trusted, not a server someone points their game at
 function officialServer() { try { return new URL(httpBase()).hostname === 'mini-poker.up.railway.app'; } catch (e) { return false; } }
+// Background network calls go through here. Offline (or with "Online features" off)
+// they return at once instead of waiting on timeouts, and one failure pauses the
+// rest for 5 minutes so a bad connection never slows the game down.
+let netDownUntil = 0;
+function bgFetch(url, opts = {}) {
+  if (cfg && cfg.online === false) return Promise.reject(new Error('offline mode'));
+  if (Date.now() < netDownUntil) return Promise.reject(new Error('offline'));
+  return fetch(url, opts).catch(e => {
+    if (!/abort/i.test(String(e && e.name)) || /timeout/i.test(String(e && e.name))) netDownUntil = Date.now() + 5 * 60000;
+    throw e;
+  });
+}
 function httpBase() { return config.serverUrl(cfg, cliServer).replace(/^ws/, 'http'); }
 // SSH players are read from disk by the server and are keyed by their account folder.
 function myId() {
@@ -880,12 +893,12 @@ function submitScore(force) {
   lastSubmit = Date.now();
   if (process.env.HOLDEM_REMOTE) { refreshRank(); return; }
   const s = profile.stats;
-  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), rating: academy ? academy.publicRating() : 0, prov: academy ? academy.provisional : false, streak: academy ? academy.liveStreak() : 0, unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
-  fetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
+  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), rating: academy ? academy.publicRating() : 0, prov: academy ? academy.provisional : false, style: academy ? ((st => (st.hands >= 20 ? st.label.replace(/^Tight-Aggressive.*/, 'TAG').replace(/^Loose-Aggressive.*/, 'LAG') : ''))(academy.style())) : '', streak: academy ? academy.liveStreak() : 0, unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
+  bgFetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
     .then(() => { setTimeout(refreshRank, 300); fetchGifts(); }).catch(() => {});
 }
 function fetchBoard() {
-  return fetch(httpBase() + '/leaderboard?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(d => {
+  return bgFetch(httpBase() + '/leaderboard?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(d => {
     if (d && d.me && d.me.bankroll) myRank = { rank: d.me.bankroll.rank, players: d.players };
     return d;
   });
@@ -894,12 +907,12 @@ function refreshRank() { fetchBoard().catch(() => {}); }
 // gifts the house sent through the server (SSH players get theirs in gifts.json instead)
 function fetchGifts() {
   if (typeof fetch !== 'function' || process.env.HOLDEM_REMOTE) return;
-  fetch(httpBase() + '/gifts?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
+  bgFetch(httpBase() + '/gifts?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
     .then(r => r.json()).then(list => { if (Array.isArray(list) && list.length && officialServer()) profile.claimGifts(list, { trusted: true }); }).catch(() => {});
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}`]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`]];
 class LeaderboardScreen {
   constructor(back) {
     this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
@@ -1004,10 +1017,10 @@ class GameScreen {
     this.conn = conn; this.mode = mode; this.online = mode.kind === 'online';
     T.useVenue(mode.venue || 'quick', cfg); T.venueTitle = mode.tableName || null;
     this.view = null; this.lobby = null; this.status = null; this.notice = null;
-    this.ui = { coach: !!cfg.pokerCoach, clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
+    this.ui = { coachOpts: () => (academy ? { level: require('./coach').levelOf(academy.rating), style: academy.style(), leaks: academy.s.leaks } : {}), coach: !!(cfg.pokerCoach || mode.coach), clockSkew: 0, showOdds: cfg.odds, online: this.online, boardReveal: [], dealStart: 0, chat: null, raising: false, raiseAmt: 0, tableName: mode.tableName };
     this.pause = null; this.showLog = false; this.live = true;
     this.tutorialId = 'poker';
-    this.tracker = new Tracker(profile, { online: this.online });
+    this.tracker = new Tracker(profile, { online: this.online, freeChips: !['career', 'sng'].includes(mode.kind) });
     conn.on('view', (v, lobby) => this.onView(v, lobby));
     conn.on('status', s => { this.status = s; });
     conn.on('notice', m => this.flash(m));
@@ -1096,7 +1109,40 @@ class GameScreen {
     }
     if (process.env.HOLDEM_AUTOPLAY && v.awaitingDeal) setTimeout(() => this.conn.send({ t: 'deal' }), 800);
   }
-  send(action) { if (academy && this.view) academy.noteDecision(this.view, action); this.conn.send({ t: 'act', action }); this.ui.raising = false; }
+  send(action) {
+    const ui = this.ui;
+    if (ui.coach && ui.advice && this.view && this.view.toAct === this.view.you) {
+      const vd = require('./coach').verdict(ui.advice, action);
+      if (vd) { ui.coachNote = { ...vd, at: Date.now() }; const st = (cfg.coachStats = cfg.coachStats || { n: 0, same: 0 }); st.n++; if (vd.ok) st.same++; config.save(cfg); }
+    }
+    ui.advice = null; ui._coachKey = null; this.showWhy = false;
+    if (academy && this.view) academy.noteDecision(this.view, action);
+    this.conn.send({ t: 'act', action }); ui.raising = false;
+  }
+  // the coach's full reasoning for this spot (Y)
+  drawWhy(cv) {
+    const a = this.ui.advice;
+    if (!a) { this.showWhy = false; return; }
+    const C = require('./coach'), w = Math.min(cv.w - 4, 78);
+    const lines = [];
+    const wrap = (txt, col, bold) => { let line = ''; for (const word of String(txt).split(' ')) { if ((line + ' ' + word).trim().length > w - 6) { lines.push([line, col, bold]); line = '  ' + word; } else line = (line + ' ' + word).trim() === '' ? word : line ? line + ' ' + word : word; } if (line) lines.push([line, col, bold]); };
+    wrap(`Best move: ${a.label}`, [255, 236, 170], true);
+    wrap(`Lesson: ${a.concept}`, T.cyan, true);
+    lines.push(['', null]);
+    for (const r of a.why) wrap('• ' + r, T.white);
+    if (a.terms.length) { lines.push(['', null]); for (const t of a.terms) wrap('› ' + t, [170, 200, 255]); }
+    if (a.personal) { lines.push(['', null]); wrap('★ ' + a.personal, T.orange, true); }
+    if (a.tip) { lines.push(['', null]); wrap('Rule of thumb: ' + a.tip, [150, 225, 160]); }
+    const st = cfg.coachStats;
+    lines.push(['', null]);
+    lines.push([`Coach level: ${C.LEVEL_NAME[a.level]}${st && st.n ? ` · you match the coach ${Math.round(st.same / st.n * 100)}% (${st.n} moves)` : ''}`, T.dim]);
+    const h = lines.length + 4, x = Math.floor((cv.w - w) / 2), y = Math.max(1, Math.floor((cv.h - h) / 2) - 2);
+    cv.fill(x, y, w, h, [14, 20, 36]);
+    cv.box(x, y, w, h, T.cyan);
+    cv.text(x + 2, y, ' ◆ COACH: WHY ', T.cyan, [14, 20, 36], true);
+    lines.forEach(([t, c, b], k) => { if (t) cv.text(x + 3, y + 2 + k, t.slice(0, w - 5), c, [14, 20, 36], !!b); });
+    cv.text(x + w - 22, y + h - 1, ' any key: back to it ', T.dim, [14, 20, 36]);
+  }
   setRaise(val) { const L = this.view.legal; this.ui.raiseAmt = Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, Math.round(val))); }
   potRaise(frac) { const v = this.view, L = v.legal; this.setRaise(v.currentBet + (v.pot + L.toCall) * frac); }
   me() { const v = this.view; return v && v.you >= 0 ? v.seats[v.you] : null; }
@@ -1136,6 +1182,7 @@ class GameScreen {
     if (this.showLog) this.drawLog(cv);
     if (this.showRanks) drawRankings(cv);
     if (this.words) this.words.draw(cv); // poker words overlay; the hand keeps going underneath
+    if (this.showWhy) this.drawWhy(cv);
     if (this.pause) this.drawPause(cv);
     this.drawSkill(cv, v);
     if (v && v.you >= 0 && cv.w < 80) cv.center(0, ' Tip: widen your terminal for the full table ', T.dim);
@@ -1266,6 +1313,7 @@ class GameScreen {
   key(k) {
     const ui = this.ui, v = this.view;
     if (this.pause) return this.keyPause(k);
+    if (this.showWhy) { this.showWhy = false; return; }
     if (v && v.finished && this.mode.finishKey) return this.mode.finishKey(k, this);
     if (this.showLog) { if (k === 'h' || k === 'H' || k === 'escape' || k === 'enter') this.showLog = false; return; }
     if (this.showRanks && (k === 'escape' || k === 'enter')) { this.showRanks = false; return; }
@@ -1283,6 +1331,7 @@ class GameScreen {
     if (K === 'escape' || K === 'q' || K === 'p') return this.openPause();
     if (K === 'o') { ui.showOdds = !ui.showOdds; cfg.odds = ui.showOdds; config.save(cfg); return; }
     if (K === 'g') { ui.coach = !ui.coach; cfg.pokerCoach = ui.coach; config.save(cfg); ui._coachKey = null; this.flash(ui.coach ? 'Coach on: suggestions appear on your turn' : 'Coach off'); return; }
+    if (K === 'y') { if (!ui.coach) { ui.coach = true; cfg.pokerCoach = true; config.save(cfg); ui._coachKey = null; } if (ui.advice) this.showWhy = true; else this.flash('The coach explains on your turn'); return; }
     if (K === 'h') { this.showLog = true; return; }
     if (K === '?') { this.showRanks = !this.showRanks; return; }
     if (K === 'w') { this.words = new GlossaryScreen(null); return; }
@@ -1576,9 +1625,18 @@ function slotLobby() {
   }));
 }
 
+// Coach table: free chips, the coach on every decision, and the hand waits for you
+function startCoached() {
+  remember('coach', 'coach', 'Coach table');
+  const conn = new SoloConnection(soloOpts({ bots: Math.min(5, cfg.bots), startingChips: cfg.startingChips, smallBlind: cfg.smallBlind, onGuestBeaten: null }));
+  const C = require('./coach'), lv = academy ? C.LEVEL_NAME[C.levelOf(academy.rating)] : 'Beginner';
+  setScreen(new GameScreen(conn, { kind: 'coach', coach: true, venue: 'quick', tableName: `Coach Table · ${lv}`, leaveLabel: 'Back to main menu' }));
+}
+
 function startQuick() {
   remember('quick', 'quick', 'Practice table');
-  const conn = new SoloConnection(soloOpts({ bots: cfg.bots, startingChips: cfg.startingChips, smallBlind: cfg.smallBlind }));
+  // free chips: knocking out a special guest here pays nothing real
+  const conn = new SoloConnection(soloOpts({ bots: cfg.bots, startingChips: cfg.startingChips, smallBlind: cfg.smallBlind, onGuestBeaten: null }));
   setScreen(new GameScreen(conn, { kind: 'quick', venue: 'quick', tableName: 'Practice Table', leaveLabel: 'Back to main menu' }));
 }
 
@@ -1638,6 +1696,10 @@ function startCareer(t) {
       if (v.status === 'hand_done' || v.status === 'waiting') {
         const stack = me.chips;
         if (stack !== lastSaved) { lastSaved = stack; profile.inPlay = stack; profile.checkBankroll(); profile.save(); }
+      } else if (me.chips < lastSaved) {
+        // chips you put in the pot are saved as gone right away: closing the game
+        // mid-hand (or the browser tab) forfeits them, like leaving a real table
+        lastSaved = me.chips; profile.inPlay = me.chips; profile.save();
       }
     },
     rebuyLabel: () => (profile.bankroll >= buy ? `Rebuy $${fmt(buy)} (bank $${fmt(profile.bankroll)})` : 'Not enough bankroll to rebuy'),
@@ -1836,7 +1898,9 @@ function startSng(tier, handsPerLevel) {
         koHand = v.handNo;
         const now = v.seats.map(s => (s ? s.chips : 0));
         if (lastChips && now[v.you] > lastChips[v.you]) {
-          const out = now.filter((c, i) => i !== v.you && c === 0 && lastChips[i] > 0).length;
+          // only players you knocked out: you won a pot they were in (not just any side pot)
+          const pots = (v.result && v.result.pots) || [];
+          const out = now.filter((c, i) => i !== v.you && c === 0 && lastChips[i] > 0 && pots.some(p => !p.uncalled && (p.eligible || []).includes(i) && p.winners.includes(v.you))).length;
           if (out) {
             const pay = tier.bounty * out; kos += out; profile.bankroll += pay;
             const tr = tourney(); tr.bounties += out; tr.bountyCash += pay; profile.save();
@@ -2025,7 +2089,7 @@ function cardStudio() {
 // restore Supporter status after a reinstall (the server remembers it by player id)
 function syncSupporter() {
   if (typeof fetch !== 'function' || profile.supporter) return;
-  fetch(httpBase() + '/supporter?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
+  bgFetch(httpBase() + '/supporter?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) })
     .then(r => r.json()).then(d => { if (d && d.supporter && !profile.supporter) { profile.supporter = true; profile.save(); toast('★ Supporter restored', 'Your exclusive cosmetics are back', T.gold); } }).catch(() => {});
 }
 
@@ -2524,6 +2588,7 @@ function pokerMenu() {
   setScreen(new Menu('POKER', [
     { label: 'Cash games', right: () => `$${fmt(profile.bankroll)}`, hint: "Career: The Basement up to the Billionaire's Yacht. Your bankroll is saved", action: careerMenu },
     { label: 'Tournaments', right: () => `${profile.stats.sngWins} won`, hint: 'Sit & Go, Spin & Go jackpots and the free Turbo Freeroll', action: sngMenu },
+    { label: '◆ Coach table', right: 'learn by playing', hint: () => { const C = require('./coach'); const lv = academy ? C.LEVEL_NAME[C.levelOf(academy.rating)] : 'Beginner'; const st = academy && academy.style(); return `Free chips. A coach tells you the best move and why, tuned to you (${lv}${st && st.hands >= 20 ? ' · ' + st.label : ''}). Y = full explanation`; }, action: startCoached },
     { label: 'Practice table', right: 'free chips', hint: () => `Nothing at stake: learn or test ideas · ${cfg.bots} bots · blinds ${cfg.smallBlind}/${cfg.smallBlind * 2}`, action: startQuick },
     { label: 'Guest Book', right: () => { const { GUESTS } = require('./game/bot'); return `★ ${(profile.stats.guestBook || []).filter(n => GUESTS.some(g => g.name === n)).length}/${GUESTS.length}`; }, hint: 'Joke versions of famous people (★) sometimes sit in. Knock them out to collect them', action: guestBookScreen },
     { label: 'How to play poker', hint: 'Controls & hand rankings', action: () => setScreen(new Help(pokerMenu)) },
@@ -2550,6 +2615,7 @@ function continueLast() {
   if (!L) return false;
   if (L.kind === 'career') { const t = CAREER_TABLES.find(x => x.id === L.id); if (t && secretOpen(t) && profile.bankroll >= t.buyIn) { startCareer(t); return true; } }
   if (L.kind === 'quick') { startQuick(); return true; }
+  if (L.kind === 'coach') { startCoached(); return true; }
   if (L.kind === 'casino') {
     const [venue, mid] = L.id.split(':');
     if (venue === 'slots' && mid) { const { MACHINES } = require('./casino/machines'); const m = MACHINES.find(x => x.id === mid); if (m) { if (m.kind === 'classic') startCasinoGame(SlotsScreen, 'slots', 'slot machine'); else startCasinoGame(VideoSlotScreen, 'slots', 'slot machine', { machine: m }); return true; } }
@@ -2588,6 +2654,9 @@ function askName(next) {
 
 function quit() {
   if (lanServer) lanServer.close();
+  // walking away mid-round loses that round's bet (casino), like at a real table.
+  // Career table chips are tracked per action (see startCareer), so they stay.
+  if (profile && profile.inPlay > 0 && !(current instanceof GameScreen && current.mode && current.mode.kind === 'career')) profile.inPlay = 0;
   if (profile) profile.save();
   try { config.save(cfg); require('./cloud').pushInBackground(); } catch {}
   screen.leave();
@@ -2636,7 +2705,7 @@ function run(argv) {
   // autosave: every hand (career) plus a periodic safety net
   setInterval(() => { try { profile.save(); config.save(cfg); } catch {} }, 20000).unref();
   // linked to a web account: upload changes every 5 minutes too (quit uploads as well)
-  if (!REMOTE) setInterval(() => { require('./cloud').push().catch(() => {}); }, 5 * 60000).unref();
+  if (!REMOTE) setInterval(() => { if (cfg.online !== false && Date.now() >= netDownUntil) require('./cloud').push().catch(() => {}); }, 5 * 60000).unref();
   process.stdout.on('resize', () => screen.invalidate());
   process.stdin.on('data', buf => {
     for (const k of parseKeys(buf)) {
@@ -2692,4 +2761,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, startLesson, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

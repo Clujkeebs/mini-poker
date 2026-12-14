@@ -47,7 +47,9 @@ class ThreeCardScreen extends CasinoScreen {
   deal() {
     const side = this.pairPlus ? this.bet : 0;
     if (this.bet * 2 + side > this.profile.bankroll) return this.flash('You need enough chips for Ante + Play' + (side ? ' + Pair Plus' : ''));
-    this.take(this.bet + side);
+    // Ante, Play and Pair Plus must all fit under the table max before any card is dealt
+    if (!this.canTake(this.bet * 2 + side)) return this.flash('Ante + Play' + (side ? ' + Pair Plus' : '') + ' is over the table max: lower your ante');
+    if (!this.take(this.bet + side)) return this.flash('Over the table max');
     const d = shuffle(fullDeck());
     this.you = [d.pop(), d.pop(), d.pop()]; this.dealer = [d.pop(), d.pop(), d.pop()];
     this.side = side; this.state = 'deciding'; this.dealtAt = Date.now();
@@ -60,7 +62,8 @@ class ThreeCardScreen extends CasinoScreen {
     const lines = [];
     if (this.side) { const m = PAIR_PLUS[yr[0]] || 0; if (m) { paid += this.side * (m + 1); lines.push(`Pair Plus +$${fmt(this.side * m)}`); } else lines.push('Pair Plus lost'); }
     if (play) {
-      this.take(this.bet); staked += this.bet;
+      if (!this.take(this.bet)) return this.flash('Over the table max');
+      staked += this.bet;
       const bonus = ANTE_BONUS[yr[0]] || 0;
       if (bonus) { paid += this.bet * bonus; lines.push(`Ante bonus +$${fmt(this.bet * bonus)}`); }
       const qualifies = cmp(dr, [0, 12, 0, 0]) >= 0 && (dr[0] > 0 || dr[1] >= 12);

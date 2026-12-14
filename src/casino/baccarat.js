@@ -69,7 +69,7 @@ class BaccaratScreen extends CasinoScreen {
   clear() { const s = this.staked(); this.profile.bankroll += s; this.profile.inPlay -= s; this.bets = { P: 0, B: 0, T: 0 }; this.profile.save(); }
   deal() {
     if (this.state !== 'betting') return;
-    if (!this.staked()) { if (this.lastBets && this.lastBets.P + this.lastBets.B + this.lastBets.T <= this.profile.bankroll) { for (const k of 'PBT') if (this.lastBets[k]) { this.take(this.lastBets[k]); this.bets[k] = this.lastBets[k]; } } else return this.flash('Place a bet first: P, B or T'); }
+    if (!this.staked()) { if (this.lastBets && this.canTake(this.lastBets.P + this.lastBets.B + this.lastBets.T)) { for (const k of 'PBT') if (this.lastBets[k] && this.take(this.lastBets[k])) this.bets[k] = this.lastBets[k]; } else return this.flash('Place a bet first: P, B or T'); }
     this.lastBets = { ...this.bets };
     this.result = this.g.coup();
     this.revealAt = [];

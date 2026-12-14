@@ -56,6 +56,9 @@ class Limiter {
   }
 }
 
+// private tables at once (each runs bots and timers); public tables always exist
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 400;
+
 let packed = null;
 function packGame() {
   if (packed) return packed;
@@ -352,7 +355,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
         else if (want) { const q = lookup(want); if (q.blocked) return err('Too many wrong table codes. Wait a few minutes and try again.'); r = q.r; }
         if (want && !r) return err(`Table ${want} not found`);
         if (r && r.kind !== 'bj') return err(`${want} is a poker table, not blackjack`);
-        if (!r) r = bjRoom(makeCode(rooms));
+        if (!r) { if (rooms.size >= MAX_ROOMS) return err('The server is full right now. Try a public table.'); r = bjRoom(makeCode(rooms)); }
         let nm = cleanName(m.name);
         const taken = new Set(r.table.seats.filter(Boolean).map(s => s.name.toLowerCase()));
         for (let k = 2; taken.has(nm.toLowerCase()); k++) nm = `${cleanName(m.name).slice(0, 12)}${k}`;
@@ -389,6 +392,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
           if (!r) return err(`Room ${want} not found`);
           if (r.kind === 'bj') return err(`${want} is a blackjack table, not poker`);
         } else {
+          if (rooms.size >= MAX_ROOMS) return err('The server is full right now. Try a public table.');
           r = createRoom(m.settings);
           // a player-made table can be listed in the public lobby
           if (m.settings && m.settings.listed) { r.listed = true; r.name = `${name}'s table`.slice(0, 24); r.startingChips = Math.max(1, num(m.settings.startingChips, 2000)); }

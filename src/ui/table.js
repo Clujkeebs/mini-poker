@@ -477,8 +477,31 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
   // log
   const axCol = W - 35;
   const logW = Math.max(10, Math.min(50, axCol - ix - 2));
-  const logs = view.log.slice(ui.showOdds ? -3 : -4);
   const logY0 = y0 + (ui.showOdds ? 4 : 3);
+  const myTurnNow = view.legal && view.toAct === you && view.status === 'betting';
+  const note = ui.coachNote && Date.now() - ui.coachNote.at < 7000 ? ui.coachNote : null;
+  if (ui.coach && myTurnNow) {
+    const key = `${view.handNo}:${view.street}:${view.currentBet}:${view.pot}:${view.board.length}`;
+    if (ui._coachKey !== key) {
+      ui._coachKey = key;
+      try { ui.advice = require('../coach').advise(view, ui.coachOpts ? ui.coachOpts() : {}); } catch { ui.advice = null; }
+    }
+  } else if (!myTurnNow) ui._coachKey = null;
+  const adv = ui.coach && myTurnNow ? ui.advice : null;
+  const wrap = (txt, w) => { const out = []; let line = ''; for (const word of String(txt).split(' ')) { if ((line + ' ' + word).trim().length > w) { if (line) out.push(line); line = word; } else line = (line + ' ' + word).trim(); } if (line) out.push(line); return out; };
+  if (adv || note) {
+    const cy0 = logY0, rows = y0 + 8 - cy0 - 1;
+    if (adv) {
+      cv.text(ix, cy0, '◆ COACH', T.cyan, null, true);
+      cv.text(ix + 8, cy0, adv.label, [255, 236, 170], null, true);
+      const lines = wrap(adv.personal || adv.why[adv.why.length - 1], logW);
+      lines.slice(0, rows - 2).forEach((l, k) => cv.text(ix, cy0 + 1 + k, l, [190, 215, 235]));
+      cv.text(ix, cy0 + Math.min(rows - 1, 1 + Math.min(lines.length, rows - 2)), 'Y = why, step by step', T.dim);
+    } else {
+      wrap(note.text, logW).slice(0, rows).forEach((l, k) => cv.text(ix, logY0 + k, l, note.ok ? [150, 225, 160] : [255, 200, 140], null, k === 0));
+    }
+  }
+  const logs = adv || note ? [] : view.log.slice(ui.showOdds ? -3 : -4);
   logs.forEach((l, k) => {
     const color = l.kind === 'chat' ? T.magenta : l.kind === 'win' ? T.gold : l.kind === 'street' ? T.cyan : l.kind === 'hand' ? T.dim : [175, 180, 195];
     let msg = l.msg; if (msg.length > logW) msg = msg.slice(0, logW - 1) + '…';
@@ -513,18 +536,6 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     button(cv, x, y0 + 6, 'Esc', 'Back', T.gray);
   } else if (myTurn) {
     cv.text(ax, y0 + 1, 'YOUR MOVE', T.gold, null, true);
-    if (ui.coach) {
-      const key = `${view.handNo}:${view.street}:${view.currentBet}:${view.pot}`;
-      if (ui._coachKey !== key) {
-        ui._coachKey = key;
-        try {
-          const a = require('../game/bot').decide(view, 'pro');
-          const toCall = L2.toCall;
-          ui._coachTip = a.type === 'fold' ? 'Fold' : a.type === 'check' ? 'Check' : a.type === 'call' ? (toCall ? 'Call' : 'Check') : a.type === 'allin' ? 'All-in' : `${view.currentBet > 0 ? 'Raise' : 'Bet'} ${fmt(a.amount)}`;
-        } catch { ui._coachTip = null; }
-      }
-      if (ui._coachTip) cv.text(ax + 12, y0 + 1, `coach: ${ui._coachTip}`.slice(0, W - ax - 13), T.cyan, null, true);
-    }
     if (view.turnDeadline) {
       const left = Math.max(0, Math.ceil((view.turnDeadline - (Date.now() - ui.clockSkew)) / 1000));
       cv.text(ax + 11, y0 + 1, `${left}s`, left <= 5 ? T.red : T.gray, null, true);
@@ -565,7 +576,7 @@ function drawPanel(cv, L, view, ui, res, isHi, highlight, equities) {
     else if (ui.preAction) cv.text(ax, y0 + 4, `Pre-selected: ${ui.preAction}`, T.cyan);
   }
   // help line
-  const help = ui.help || 'Esc menu · O odds · G coach · ? hands · W words · H log' + (ui.online ? ' · T chat' : '');
+  const help = ui.help || 'Esc menu · O odds · G coach · Y why · ? hands · W words · H log' + (ui.online ? ' · T chat' : '');
   cv.text(W - help.length - 1, L.H - 1, help, T.dim);
 }
 
