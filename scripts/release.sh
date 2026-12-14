@@ -14,13 +14,13 @@ node -e "const v=s=>s.split('.').map(Number),[a,b,c]=[v('$VER'),v('$CUR'),v('$PU
 LOG=$(mktemp)
 if ! npm test >"$LOG" 2>&1 || grep -q "✗" "$LOG"; then grep -A4 "✗" "$LOG" | head -20; echo "✗ tests failed, nothing released"; exit 1; fi
 grep "passed" "$LOG"
-npm pkg set version="$VER"
+npm version "$VER" --no-git-tag-version >/dev/null   # updates package.json and package-lock.json
 git add -A
 git commit -q -m "$MSG
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git push -q origin main
-railway up --detach >/dev/null 2>&1
+# Railway deploys by itself when main is pushed (service linked to GitHub)
 npm publish 2>&1 | grep "^+ "
 for i in $(seq 1 45); do v=$(curl -s https://mini-poker.up.railway.app/version || true); echo "$v" | grep -q "$VER" && break; sleep 10; done
 echo "live: $v"
