@@ -672,6 +672,13 @@ test('cloud save: link, upload, wrong PIN, download web changes, busy and revoke
     assert.ok(out.includes(want), 'cloud check: ' + want + '\n' + out);
 });
 
+test('login screen: new account, PIN mismatch, wrong PIN, remembered browser, tiny window', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'login_check.js')], { timeout: 30000 }).toString();
+  for (const want of ['logo true', 'new true', 'mismatch true', 'created ace true', 'pin hidden true', 'wrong true', 'login ace', 'welcome true true', 'play ace', 'small true'])
+    assert.ok(out.includes(want), 'login check: ' + want + '\n' + out);
+});
+
 test('bot names and special guests', () => {
   const assert = require('assert');
   const bot = require('../src/game/bot');

@@ -136,12 +136,9 @@ function startSsh({ port = 2222, dataDir, wsPort, log = console.log }) {
         if (stream.mpClosed) return;
         if (!account) {
           const remembered = accounts.byKey(keyId);
-          if (remembered) {
-            account = remembered;
-            stream.write(`\x1b[2J\x1b[H\r\n  ${GOLD}♠ ♥  MINI POKER  ♦ ♣${RESET}\r\n\r\n  Welcome back, ${GOLD}${accounts.display(remembered)}${RESET}! ${DIM}(this ${ctx.web ? 'browser' : 'computer'} is remembered)${RESET}\r\n`);
-            return setTimeout(go, 900);
-          }
-          return login(stream, accounts, RESERVED.has(slug(user)) ? '' : user, name => { account = name; try { if (keyId) accounts.linkKey(keyId, name); } catch {} go(); }, ip);
+          return require('./loginui').loginUI(stream, accounts, { suggested: RESERVED.has(slug(user)) ? '' : user, ip, pty, remembered, web: !!ctx.web }, name => {
+            account = name; try { if (keyId) accounts.linkKey(keyId, name); } catch {} go();
+          });
         }
         if (sessions >= MAX_SESSIONS) { stream.write('\r\n  The poker room is full right now. Try again in a minute!\r\n\r\n'); stream.exit(0); stream.end(); return; }
         const id = accounts.homeId(account);
