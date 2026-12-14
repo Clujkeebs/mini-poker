@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // Builds the files to upload to itch.io:
-//   dist/mini-poker-free.zip           → the free game page (installers + readme)
+//   dist/mini-poker-web.zip            → the free game page's "play in browser" build (HTML5)
+//   dist/mini-poker-free.zip           → the free game page's downloads (installers + readme)
 //   dist/mini-poker-supporter-pack.zip → the paid Supporter Pack (soundtrack WAVs + how to redeem)
 // Run: node scripts/itch-pack.js   (needs the `zip` command)
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
@@ -9,8 +10,13 @@ const root = path.join(__dirname, '..'), dist = path.join(root, 'dist');
 const { renderMusic, wav } = require('../src/sound')._render;
 const ver = require('../package.json').version;
 fs.rmSync(dist, { recursive: true, force: true });
-const free = path.join(dist, 'mini-poker'), pack = path.join(dist, 'supporter-pack');
-fs.mkdirSync(free, { recursive: true }); fs.mkdirSync(pack, { recursive: true });
+const free = path.join(dist, 'mini-poker'), pack = path.join(dist, 'supporter-pack'), web = path.join(dist, 'web');
+fs.mkdirSync(free, { recursive: true }); fs.mkdirSync(pack, { recursive: true }); fs.mkdirSync(web, { recursive: true });
+
+// The browser build is one page: the same xterm player as /play, pointed at our server.
+// Its script loads from the server too, so game updates reach itch.io players without a re-upload.
+const SERVER = process.env.MP_PUBLIC_URL || 'https://mini-poker.up.railway.app';
+fs.writeFileSync(path.join(web, 'index.html'), require('../src/net/site').playPage({ server: SERVER }));
 
 fs.copyFileSync(path.join(root, 'install', 'install.sh'), path.join(free, 'install.sh'));
 fs.copyFileSync(path.join(root, 'install', 'install.ps1'), path.join(free, 'install.ps1'));
@@ -50,6 +56,7 @@ unlocks one player.
 
 This folder also has the game's original soundtrack, composed in code.
 `);
+execFileSync('zip', ['-qr', '../mini-poker-web.zip', '.'], { cwd: web });
 execFileSync('zip', ['-qr', '../mini-poker-free.zip', '.'], { cwd: free });
 execFileSync('zip', ['-qr', '../mini-poker-supporter-pack.zip', '.'], { cwd: pack });
-for (const f of ['mini-poker-free.zip', 'mini-poker-supporter-pack.zip']) console.log(f, Math.round(fs.statSync(path.join(dist, f)).size / 1024) + ' KB');
+for (const f of ['mini-poker-web.zip', 'mini-poker-free.zip', 'mini-poker-supporter-pack.zip']) console.log(f, Math.round(fs.statSync(path.join(dist, f)).size / 1024) + ' KB');

@@ -165,7 +165,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     if (au && req.method === 'GET') {
       const data = require('./web').audio(au[1]);
       if (!data) { res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': data.length, 'cache-control': 'public, max-age=604800' }); res.end(data); return;
+      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': data.length, 'cache-control': 'public, max-age=604800', 'access-control-allow-origin': '*' }); res.end(data); return; // CORS: the itch.io build fetches these
     }
     if (url === '/version') {
       res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' });

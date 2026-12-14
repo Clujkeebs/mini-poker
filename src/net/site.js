@@ -130,15 +130,16 @@ function terminal(id, { scenes = SCENES, title = 'mini poker', autoplay = true, 
 
 
 // ── play in the browser: nothing but the terminal, running the real game ──
-function playPage() {
-  const v = esc(VERSION());
+// server: set for the itch.io build, which runs on itch's domain and talks to ours
+function playPage({ server = '' } = {}) {
+  const v = esc(VERSION()), base = esc(server);
   const XT = 'https://cdn.jsdelivr.net/npm/@xterm';
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>mini-poker</title>
 <meta name="description" content="Mini Poker in your browser: the exact terminal game, running live. Same account and save as SSH and the terminal app.">
 <meta name="theme-color" content="#0c0c0c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${base}/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${XT}/xterm@5.5.0/css/xterm.css">
 <style>
 html,body{height:100%;margin:0;background:#0c0c0c;overflow:hidden}
@@ -162,7 +163,8 @@ body.touch #pad{display:flex}body.touch #term{bottom:58px}
 <script src="${XT}/xterm@5.5.0/lib/xterm.js"></script>
 <script src="${XT}/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script src="${XT}/addon-webgl@0.18.0/lib/addon-webgl.js"></script>
-<script src="/assets/play.js?v=${v}"></script>
+${server ? `<script>window.MP_SERVER = ${JSON.stringify(server)};</script>` : ''}
+<script src="${base}/assets/play.js?v=${v}"></script>
 </body></html>`;
 }
 
@@ -255,7 +257,7 @@ ${block('poker', 'Poker · Career', "Cash games from The Basement to the Yacht."
 ${block('spin', 'Tournaments', 'Sit &amp; Go, Freerolls, and the Spin &amp; Go jackpot.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in for $1,000 and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. Broke? The Turbo Freeroll is free.', ['Rising blinds every few hands', 'Bubble, comeback and knockout achievements', '25 Spin &amp; Gos a day, so the jackpot stays special'], null)}
 ${block('casino', 'Casino', '18 games on one floor.', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
 ${block('friends', 'Multiplayer', 'Your friends, one room code.', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
-${block('progress', 'Progress', 'Levels, achievements, unlockables.', 'Go from Fish to Poker God. There are 88 achievements (30 of them hidden), 27 daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.', null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
+${block('progress', 'Progress', 'Levels, achievements, unlockables.', 'Go from Fish to Poker God. There are 106 achievements (30 of them hidden), 27 daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.', null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
 `});
 }
 
@@ -588,4 +590,4 @@ function makeSite(ctx) {
   };
 }
 
-module.exports = { makeSite, thanks, notFound, esc };
+module.exports = { makeSite, thanks, notFound, esc, playPage };

@@ -1,88 +1,78 @@
 # Mini Poker on itch.io
 
-Two itch.io pages:
+One free page that people can **play right in the browser**. That's what gets seen on itch.io:
+the "Play in browser" filter and the HTML5 lists get far more visitors than downloads.
+Payments come later through Stripe, so this page asks for no money.
 
-1. **Mini Poker** (free): the game page, for traction (search, tags, jams, the "new & popular" lists).
-2. **Mini Poker: Supporter Pack** ($4.99, set as a paid project): itch.io handles the payment, and the game server checks the purchase through itch's API.
+Build the upload files: `node scripts/itch-pack.js` writes
 
-Build the upload files with `node scripts/itch-pack.js`. It writes `dist/mini-poker-free.zip` and `dist/mini-poker-supporter-pack.zip`.
+- `dist/mini-poker-web.zip`: the browser version. It's the same player as
+  mini-poker.up.railway.app/play, pointed at our server. Its script loads from our server, so
+  every release reaches itch.io players without uploading again.
+- `dist/mini-poker-free.zip`: the installers and a readme, for people who want it in their own terminal.
 
----
+Remake the cover after a big visual change: `node scripts/itch-cover.js` (renders `cover.html` to `cover.png`).
 
-## 1. Free game page
+## Create the page (about 10 minutes)
+
+itch.io → your avatar → **Upload new project**.
 
 | Field | Value |
 |---|---|
 | Title | Mini Poker |
-| Short description | The casino that lives in your terminal. Hold'em, Spin & Go jackpots and 18 casino games. |
-| Kind of project | Downloadable |
+| Project URL | `mini-poker` |
+| Short description | Free Texas Hold'em that runs in your terminal. Play in your browser. |
 | Classification | Games |
+| Kind of project | **HTML** (you can still add downloads) |
 | Release status | Released |
-| Pricing | No payments, or "Donate" with a suggested $2 |
-| Upload | `dist/mini-poker-free.zip`. Tick Windows, macOS and Linux |
+| Pricing | **No payments** |
+| Uploads | 1. `dist/mini-poker-web.zip`: tick **This file will be played in the browser**. 2. `dist/mini-poker-free.zip`: tick Windows, macOS and Linux |
+| Embed options | Viewport **1280 × 720**. Tick **Mobile friendly**, **Fullscreen button**, **Click to launch in fullscreen** off |
+| Frame options | Leave "Automatically start on page load" off (the player clicks to start, which also turns on the sound) |
 | Genre | Card Game |
-| Tags | poker, texas-holdem, terminal, ascii, casino, card-game, multiplayer, retro, singleplayer, tui |
-| Cover image | `docs/itch/cover.png` (630×500) |
-| Screenshots | `docs/itch/shot-poker.png`, `shot-slots.png`, `shot-crash.png`, `shot-blackjack.png`, `shot-plinko.png`, `shot-menu.png` |
-| Theme colors | Background `#090b14`, text `#f0f0eb`, links `#ffcc5c`, buttons `#188052` |
+| Tags (10 max) | poker, texas-holdem, card-game, casino, terminal, ascii, multiplayer, singleplayer, retro, free |
+| Made with | Node.js |
+| Cover image | `docs/itch/cover.png` |
+| Screenshots | `docs/itch/shot-poker.png`, `shot-menu.png`, `shot-blackjack.png`, `shot-slots.png`, `shot-crash.png`, `shot-plinko.png` |
+| Theme | Background `#090b14`, text `#f0f0eb`, links `#ffcc5c`, buttons `#282e50` |
+| Comments | On |
+| Visibility | **Public** (Draft first to check it, then Public) |
 
-**Description** (paste this):
+## Description (paste this)
 
-> **The casino that lives in your terminal.**
+> **Free Texas Hold'em that runs in your terminal.** Click *Run game* to play it right here.
 >
-> No-Limit Texas Hold'em against bots with real personalities. Spin & Go jackpots up to 1000×. Blackjack with a coach, roulette, slots, Crash, Plinko, Mines, Derby horse racing and more: 18 casino games in one terminal window.
+> New to poker? Good. The built-in Academy teaches you from zero: what beats what, when to fold, and how pot odds work. A coach watches your real hands and tells you what to fix.
 >
-> **Install in one line**
+> **What you can play**
+> - **Hold'em career:** start in The Basement and work up to the Billionaire's Yacht. The bots have real personalities: tight, loose, maniac, pro.
+> - **Spin & Go:** a quick three-player tournament where a wheel sets the prize, sometimes 1000×.
+> - **Sit & Go and freerolls:** six players, rising blinds (the forced bets), top three get paid.
+> - **Play with friends:** open a private table and share a six-letter room code.
+> - **18 casino games:** blackjack with a coach, roulette, baccarat, slots, Crash, Plinko, Mines and more.
+> - A worldwide leaderboard, 106 achievements, and a player card you design yourself.
+>
+> **Want it in your own terminal?** One line:
 > - macOS / Linux: `curl -fsSL https://mini-poker.up.railway.app/install | sh`
-> - Windows: `irm https://mini-poker.up.railway.app/install.ps1 | iex`
-> - Or play without installing: `ssh -t -p 53121 play@iriguchi.proxy.rlwy.net`
+> - Windows (PowerShell): `irm https://mini-poker.up.railway.app/install.ps1 | iex`
 >
-> Then type **`mini poker`**. It updates itself.
+> Then type `mini poker`. It updates itself.
 >
-> **What's inside**
-> - Career mode: The Basement → the Billionaire's Yacht
-> - Sit & Go tournaments, Freerolls and Spin & Go
-> - Private tables with friends via a 6-letter room code
-> - Global leaderboard. Design your own player card at mini-poker.up.railway.app/studio
-> - 88 achievements, levels, daily challenges and a lucky wheel
-> - An original synthesized soundtrack and stereo sound effects
->
-> Play money only. Chips can't be bought or cashed out.
->
-> ★ Love it? The **Supporter Pack** (cosmetic only) keeps the tables open.
+> Play money only. Chips can't be bought, sold or cashed out.
 
-## 2. Supporter Pack page
+## After it's public
 
-| Field | Value |
-|---|---|
-| Title | Mini Poker: Supporter Pack |
-| Kind of project | Downloadable |
-| Classification | Game assets (or "Other") |
-| Pricing | $4.99 minimum. Let people pay more |
-| Upload | `dist/mini-poker-supporter-pack.zip` (soundtrack WAVs + HOW TO UNLOCK.txt) |
-| Visibility | Public, and linked from the free page |
+1. Set `ITCH_URL` on Railway (service `poker-server`) to the page, e.g. `https://YOURNAME.itch.io/mini-poker`.
+   The website footer and home page then link to it.
+2. Post a **devlog** on the page the same day ("Mini Poker is out"). New devlogs show up in itch's feed.
+3. Ask the first players for a rating and a comment. Ratings move it up the lists.
 
-**Description:**
+Note: the browser version on itch.io keeps its own login. A player who already plays on our website
+or over SSH signs in with the same username and PIN to get the same account.
 
-> Support Mini Poker and get cosmetic perks (never chips):
-> 4 exclusive felts · 4 exclusive card backs · premium Card Studio frames and emblems · a 5-letter tag · a gold ★ on every leaderboard · the original soundtrack as WAV files.
->
-> **How to unlock:** in the game open *Profile → Card Studio*, log in at mini-poker.up.railway.app/store with the code it shows, and paste your itch.io download link.
+## Later: paid extras
 
-## 3. Turn on purchase checks (Railway variables)
-
-1. itch.io → Settings → **API keys** → generate a key.
-2. Open the Supporter Pack's edit page. The number in its address (`itch.io/game/edit/1234567`) is the game id.
-3. Set these on Railway (service `poker-server`):
-
-| Variable | Value |
-|---|---|
-| `ITCH_API_KEY` | the API key (keep it secret) |
-| `ITCH_GAME_ID` | the Supporter Pack's id, e.g. `1234567` |
-| `ITCH_URL` | the free page, e.g. `https://YOURNAME.itch.io/mini-poker` |
-| `ITCH_SUPPORT_URL` | the Supporter Pack page |
-| `SUPPORT_PRICE` | `$4.99` (shown on the Store page) |
-
-Railway restarts the service by itself. The Store's "Buy on itch.io" button then goes live, and pasting a download link unlocks the buyer.
-
-**How the check works:** the buyer's download link contains their download key. The server asks `api.itch.io/games/ITCH_GAME_ID/download_keys?download_key=…` and accepts the key only if it belongs to the Supporter Pack. Each key unlocks one player, and tries are rate-limited per IP.
+Payments will go through Stripe (`SUPPORT_URL` on Railway turns on the Store's "Pay by card" button).
+The itch.io purchase check (`ITCH_API_KEY`, `ITCH_GAME_ID`, `ITCH_SUPPORT_URL`) still works if a paid
+itch.io page is ever wanted. `node scripts/itch-pack.js` still builds `dist/mini-poker-supporter-pack.zip` for that.
+Cosmetics only, never chips.

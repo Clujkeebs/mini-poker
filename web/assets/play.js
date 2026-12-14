@@ -3,6 +3,8 @@
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
+  // On our own site the server is this page's host. The itch.io build sets MP_SERVER to our address.
+  const BASE = String(window.MP_SERVER || '').replace(/\/$/, '');
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
   let token = store('mp-web-token');
   if (!/^[a-f0-9]{32}$/.test(token || '')) { token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store('mp-web-token', token); }
@@ -35,7 +37,7 @@
   function load(name) {
     if (buffers.has(name)) return Promise.resolve(buffers.get(name));
     if (loading.has(name)) return loading.get(name);
-    const p = fetch(`/audio/${name}.wav`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    const p = fetch(`${BASE}/audio/${name}.wav`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then(a => new Promise((res, rej) => ctx.decodeAudioData(a, res, rej)))
       .then(b => { buffers.set(name, b); loading.delete(name); return b; })
       .catch(() => { loading.delete(name); return null; });
@@ -80,8 +82,9 @@
   const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   function connect() {
     doFit(); msg(''); term.reset();
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/play/ws?t=${token}&cols=${term.cols}&rows=${term.rows}`);
+    const at = BASE ? new URL(BASE) : location;
+    const proto = at.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${at.host}/play/ws?t=${token}&cols=${term.cols}&rows=${term.rows}`);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => { retry = 0; term.focus(); };
     ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
