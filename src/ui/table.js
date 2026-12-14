@@ -1,5 +1,6 @@
 'use strict';
 const T = require('./theme');
+const { feltPattern } = require('./feltpattern');
 const { Canvas, mix, shade, clamp, addHot } = require('./screen');
 const { drawCard, drawSlot, SIZES } = require('./cards');
 const { evaluate, handName, preflopName, equity, sameCard } = require('../game/cards');
@@ -78,6 +79,7 @@ function drawBackground(cv, L) {
 }
 
 function drawTable(cv, L) {
+  const now = T.still ? 0 : Date.now() / 1000; // reduce motion: the weave holds still
   const railX = L.rx, railY = L.ry;
   const feltX = railX - (L.big ? 4 : 3), feltY = railY - (L.big ? 2 : 1.6);
   for (let y = 0; y < L.tH; y++) for (let x = 0; x < L.W; x++) {
@@ -93,9 +95,15 @@ function drawTable(cv, L) {
       const n = (hash(x, y) - 0.5) * 4;
       let c = mix(T.feltCenter, T.feltEdge, Math.pow(df, 2.2));
       c = mix(c, [60, 170, 110], Math.max(0, -py / feltY) * 0.07);
+      // the felt's own weave
+      const pat = feltPattern(T.feltPattern, x, y, px, py, now);
+      if (pat.d) c = pat.d > 0 ? mix(c, T.feltText, pat.d * 1.25) : shade(c, 1 + pat.d * 1.6);
+      // the printed betting line, like a real casino table
+      if (L.big && Math.abs(df - 0.74) < 0.018) c = mix(c, T.feltText, 0.16);
       // soft inner shadow cast by the rail
       if (df > 0.93) c = shade(c, 1 - (df - 0.93) * 3);
-      cv.set(x, y, ' ', null, c.map(v => clamp(v + n, 0, 255)));
+      const bg = c.map(v => clamp(v + n, 0, 255));
+      if (pat.ch && df < 0.9) cv.set(x, y, pat.ch, mix(bg, T.feltText, pat.a || 0.2), bg); else cv.set(x, y, ' ', null, bg);
     } else {
       // padded rail: rim 0 = inner edge (touching felt), 1 = outer edge
       const rim = clamp((1 - dr) > 0 ? (df - 1) / (df - 1 + (1 - dr) * (railX / feltX)) : 1, 0, 1);

@@ -15,6 +15,8 @@ LOG=$(mktemp)
 if ! npm test >"$LOG" 2>&1 || grep -q "✗" "$LOG"; then grep -A4 "✗" "$LOG" | head -20; echo "✗ tests failed, nothing released"; exit 1; fi
 grep "passed" "$LOG"
 npm pkg set version="$VER"
+# keep package-lock.json in step (the lockfile test checks it)
+node -e "const f='package-lock.json',fs=require('fs');if(fs.existsSync(f)){const j=JSON.parse(fs.readFileSync(f,'utf8'));j.version='$VER';if(j.packages&&j.packages[''])j.packages[''].version='$VER';fs.writeFileSync(f,JSON.stringify(j,null,2)+'\\n')}"
 git add -A
 git commit -q -m "$MSG
 

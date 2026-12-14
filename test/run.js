@@ -184,7 +184,8 @@ test('spin & go: prize table is a fair, slightly raked lottery', () => {
   const total = table.reduce((a, [, p]) => a + p, 0), ev = table.reduce((a, [m, p]) => a + m * p, 0);
   assert(Math.abs(total - 1) < 1e-9, 'probabilities sum to 1: ' + total);
   assert(ev < 3, 'EV under 3x for a 3-player winner-take-all: ' + ev);
-  assert(/profile\.bankroll -= SPIN_BUYIN[^\n]*\n\s*setScreen\(new SpinReveal/.test(src), 'buy-in is taken before the reveal');
+  const body = src.slice(src.indexOf('function startSpin('), src.indexOf('class SpinReveal'));
+  assert(body.indexOf('profile.bankroll -= sp.buyIn') > 0 && body.indexOf('profile.bankroll -= sp.buyIn') < body.indexOf('new SpinReveal'), 'buy-in is taken before the reveal');
 });
 
 test('sound: every effect and the music render clean stereo', () => {
@@ -684,6 +685,18 @@ test('login screen: new account, PIN mismatch, wrong PIN, remembered browser, ti
   const out = require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'login_check.js')], { timeout: 30000 }).toString();
   for (const want of ['logo true', 'new true', 'mismatch true', 'created ace true', 'pin hidden true', 'wrong true', 'login ace', 'welcome true true', 'play ace', 'small true'])
     assert.ok(out.includes(want), 'login check: ' + want + '\n' + out);
+});
+
+test('every felt has its own working weave; tournaments list the Million Spin and bounties', () => {
+  const assert = require('assert');
+  const { FELTS } = require('../src/ui/theme');
+  const { feltPattern, PATTERN } = require('../src/ui/feltpattern');
+  for (const id of Object.keys(FELTS)) {
+    assert.ok(PATTERN[id], 'pattern for felt ' + id);
+    for (let i = 0; i < 200; i++) { const p = feltPattern(PATTERN[id], i % 40, (i * 7) % 20, (i % 40) - 20, ((i * 7) % 20) - 10, i / 10); assert.ok(Number.isFinite(p.d) && Math.abs(p.d) <= 0.3, id + ' brightness in range'); }
+  }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  for (const want of ["buyIn: 1000000", "'Bounty Hunter Sit & Go'", 'class TourneyRecord']) assert.ok(src.includes(want), want);
 });
 
 test('bot names and special guests', () => {

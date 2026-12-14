@@ -131,6 +131,7 @@ const BACKS = {
 function applyTheme(cfg) {
   const f = FELTS[cfg.felt] || FELTS.emerald;
   T.feltCenter = f.center; T.feltEdge = f.edge; T.feltText = f.text;
+  T.feltPattern = require('./feltpattern').PATTERN[FELTS[cfg.felt] ? cfg.felt : 'emerald'] || 'weave';
   T.railLight = f.rail[0]; T.railDark = f.rail[1];
   T.back = BACKS[cfg.back] || BACKS.crimson;
   T.suit = cfg.deck === 'four'
@@ -184,6 +185,9 @@ const VENUES = {
   'sng-4':    { felt: 'royal', back: 'ruby', deck: 'four' },
   freeroll:   { felt: 'teal', back: 'royal', deck: 'two' },
   spin:       { felt: 'midnight', back: 'neon', deck: 'two' },
+  spin25k:    { felt: 'arctic', back: 'ocean', deck: 'four' },
+  spin1m:     { felt: 'crown', back: 'gold', deck: 'four' },
+  bounty:     { felt: 'copper', back: 'carbon', deck: 'two' },
   quick:      { felt: 'emerald', back: 'crimson', deck: 'two' },
   blackjack:  { felt: 'royal', back: 'ruby', deck: 'two' },
   baccarat:   { felt: 'burgundy', back: 'gold', deck: 'two' },
@@ -204,7 +208,7 @@ const VENUES = {
 };
 // A felt or card back the player equipped (Profile → Unlockables) replaces the venue's own.
 // Cash-game casinos always show their own felt and cards: walking into a new casino should look different.
-const HOUSE = new Set(['basement', 'riverside', 'goldcoast', 'montecarlo', 'yacht', 'neonalley', 'oasis', 'riverboat', 'tokyo', 'alpine', 'palace', 'highlimit', 'thevault', 'orbital', 'legends', 'dubai', 'island', 'gala', 'lunar', 'billion', 'crown']);
+const HOUSE = new Set(['spin1m', 'basement', 'riverside', 'goldcoast', 'montecarlo', 'yacht', 'neonalley', 'oasis', 'riverboat', 'tokyo', 'alpine', 'palace', 'highlimit', 'thevault', 'orbital', 'legends', 'dubai', 'island', 'gala', 'lunar', 'billion', 'crown']);
 function useVenue(id, cfg = {}) {
   T.venueId = id; T.venueTitle = null;
   const look = Object.assign({}, cfg, VENUES[id] || VENUES.menu);
