@@ -87,7 +87,7 @@ function layout({ title, desc, active, body, scripts = [], head = '' }) {
 ${head}
 </head><body data-page="${esc(active || '')}">
 <header class="top"><div class="wrap topin">
-  <a class="brand" href="/" aria-label="Mini Poker home"><span class="brand-suit">♠</span><span class="brand-word">Mini Poker</span></a>
+  <a class="brand" href="/" aria-label="Mini Poker home"><span class="brand-suit">♠</span><span class="brand-word">mini-poker</span><span class="dim small">v${esc(v)}</span></a>
   <nav class="tabs" aria-label="Main">${NAV.map(([href, label]) => `<a href="${href}" class="tab${active === href ? ' on' : ''}">${label}</a>`).join('')}</nav>
   <a class="btn sm" href="/play">Play free</a>
   <button class="burger" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.body.classList.toggle('navopen'))">☰</button>
@@ -107,7 +107,7 @@ ${scripts.map(s => `<script src="/assets/${s}?v=${esc(v)}"></script>`).join('\n'
 }
 
 const INSTALL = `
-<div class="install" id="install">
+<div class="install" id="install"><span class="boxt">install</span>
   <div class="itabs" role="tablist">
     <button role="tab" aria-selected="true" data-cmd="curl -fsSL https://mini-poker.up.railway.app/install | sh" data-then="Then open a new terminal and type">macOS / Linux</button>
     <button role="tab" aria-selected="false" data-cmd="irm https://mini-poker.up.railway.app/install.ps1 | iex" data-then="In PowerShell. Then open a new window and type">Windows</button>
@@ -122,7 +122,7 @@ const SCENES = [['poker', 'Hold\'em'], ['menu', 'Menu'], ['slots', 'Slots'], ['c
 
 function terminal(id, { scenes = SCENES, title = 'mini poker', autoplay = true, single = null } = {}) {
   return `<figure class="term" id="${id}" data-scenes="${esc(JSON.stringify(scenes.map(s => s[0])))}"${single ? ` data-single="${esc(single)}"` : ''}${autoplay ? ' data-auto="1"' : ''}>
-  <div class="termbar"><i></i><i></i><i></i><span class="termtitle">${esc(title)}</span><span class="live"><b></b>real gameplay</span></div>
+  <div class="termbar"><i></i><i></i><i></i><span class="termtitle">${esc(title)}</span><span class="live"><b></b>rec · real gameplay</span></div>
   <div class="termscreen"><canvas></canvas><div class="termload">dealing…</div></div>
   ${single ? '' : `<figcaption class="scenes">${scenes.map(([k, l], i) => `<button data-scene="${k}"${i === 0 ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</figcaption>`}
 </figure>`;
@@ -167,6 +167,19 @@ body.touch #pad{display:flex}body.touch #term{bottom:58px}
 }
 
 // ── pages ──
+// The title screen's block letters (same 5-row font as "HOLD'EM" in src/app.js)
+const BLOCK = {
+  M: ['█   █', '██ ██', '█ █ █', '█   █', '█   █'], I: ['███', ' █ ', ' █ ', ' █ ', '███'],
+  N: ['█   █', '██  █', '█ █ █', '█  ██', '█   █'], P: ['████ ', '█   █', '████ ', '█    ', '█    '],
+  O: [' ███ ', '█   █', '█   █', '█   █', ' ███ '], K: ['█   █', '█  █ ', '███  ', '█  █ ', '█   █'],
+  E: ['█████', '█    ', '████ ', '█    ', '█████'], R: ['████ ', '█   █', '████ ', '█  █ ', '█   █'], ' ': ['  ', '  ', '  ', '  ', '  '],
+};
+const ROWCOL = ['#ffdc6e', '#fbc35e', '#f4a650', '#ed8a46', '#e6783c']; // gold to amber, top to bottom, like the game
+function bigTitle(word) {
+  const rows = [0, 1, 2, 3, 4].map(r => [...word].map(ch => BLOCK[ch][r]).join(' '));
+  return `<pre class="bigtitle" aria-hidden="true">${rows.map((r, i) => `<span style="color:${ROWCOL[i]}">${r}</span>`).join('')}</pre>`;
+}
+
 function home(ctx) {
   const suit = (s, red) => `<span class="suit${red ? ' red' : ''}" aria-hidden="true">${s}\uFE0E</span>`;
   const G = [
@@ -177,13 +190,16 @@ function home(ctx) {
     ['♠', 0, '/games#friends', 'Play with friends', 'Open a private table and send a six-letter room code. Bots fill the empty seats.'],
     ['♥', 1, '/academy', 'Poker Academy', 'Five-minute daily lessons. The coach watches your real hands and tells you what to fix.'],
   ];
+  const M = [['/play', 'Play in your browser', 'no install'], ['#start', 'Install it', '1 minute'], ['/games', 'See every game', '18 + poker'], ['/academy', 'Learn poker', 'from zero'], ['/leaderboard', 'Leaderboard', 'worldwide']];
   return layout({ active: '/', scripts: ['term.js'], body: `
 <section class="hero"><div class="wrap">
-  <h1>Free Texas Hold'em that runs in your terminal.</h1>
-  <p class="lede">Play poker against bots with real personalities, or against your friends with a room code. There are 18 casino games on the side. It's all play money, so there's nothing to lose.</p>
-  <div class="row"><a class="btn big" href="/play">Play in your browser</a><a class="btn big ghost" href="#install">Install it</a></div>
+  <h1 class="sr">Mini Poker: free Texas Hold'em in your terminal</h1>
+  ${bigTitle('MINI POKER')}
+  <p class="tagline"><b>Free Texas Hold'em that runs in your terminal.</b> Play bots with real personalities, or your friends with a room code. 18 casino games on the side. Play money only, so there's nothing to lose.</p>
+  <nav class="tmenu box" aria-label="Start"><span class="boxt">main menu</span><ul>${M.map(([h, l, r], i) => `<li><a href="${h}"${i === 0 ? ' class="sel"' : ''}><span>▶</span><span>${l}</span><small>${r}</small></a></li>`).join('')}</ul></nav>
+  <p class="keys"><span class="desk"><b>↑↓</b> choose · <b>Enter</b> select · </span>everything below is the real game</p>
 </div>
-<div class="wrap stage">${terminal('heroterm')}<p class="stagenote">This is a real recording of the game, not a mockup.</p></div></section>
+<div class="wrap stage">${terminal('heroterm')}</div></section>
 
 <section class="band" id="start"><div class="wrap split">
   <div>

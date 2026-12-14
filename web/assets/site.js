@@ -17,6 +17,20 @@
   const copy = $('#copy');
   if (copy) copy.addEventListener('click', () => { navigator.clipboard.writeText(cmd.textContent).then(() => { copy.textContent = 'Copied ✓'; toast('Copied. Paste it into your terminal'); setTimeout(() => (copy.textContent = 'Copy'), 1800); }); });
 
+  // the home page's main menu works like the game's: ↑↓ choose, Enter select
+  const tm = $$('.tmenu a');
+  if (tm.length) {
+    let sel = 0;
+    const mark = i => { sel = (i + tm.length) % tm.length; tm.forEach((a, k) => a.classList.toggle('sel', k === sel)); };
+    tm.forEach((a, i) => { a.addEventListener('mouseenter', () => mark(i)); a.addEventListener('focus', () => mark(i)); });
+    document.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) return;
+      if (document.activeElement.tagName === 'A' && !document.activeElement.closest('.tmenu')) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (window.scrollY > 400) return; e.preventDefault(); mark(sel + (e.key === 'ArrowDown' ? 1 : -1)); tm[sel].focus({ preventScroll: true }); }
+      else if (e.key === 'Enter' && document.activeElement === document.body) { e.preventDefault(); tm[sel].click(); }
+    });
+  }
+
   // soon-buttons (store not configured yet)
   $$('[data-soon]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); toast('The Supporter Pack opens on itch.io very soon!'); }));
 
