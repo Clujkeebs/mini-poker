@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY } = require('./profile');
 const { Tracker } = require('./tracker');
 const { TRAITS, applyTrait } = require('./game/traits');
 const { OnlineConnection, SoloConnection } = require('./net/client');
@@ -775,12 +775,16 @@ function checkNewUnlocks() {
   toast('NEW UNLOCKABLE!', `${label} ${kind === 'felt' ? 'felt' : 'card back'}${fresh.length > 1 ? ` +${fresh.length - 1} more` : ''} · Profile → Unlockables`, T.purple);
 }
 
-// ───────────────────────────── daily lucky wheel ─────────────────────────────
+// ───────────────────────────── lucky wheel & super wheel ─────────────────────────────
+// kind 'super' is the super wheel: same odds, ten times the prizes, spun with super spins.
 class LuckyWheelScreen {
-  constructor(back) { this.back = back; this.live = true; this.spin = null; this.result = null; }
+  constructor(back, kind) { this.back = back; this.kind = kind === 'super' ? 'super' : 'lucky'; this.live = true; this.spin = null; this.result = null; }
+  get prizes() { return this.kind === 'super' ? SUPER_PRIZES : LUCKY_PRIZES; }
+  ready() { return profile.spinReady(this.kind); }
   start() {
-    if (this.spin || this.result != null) return;
-    const i = profile.takeSpin();
+    if (this.spin) return;
+    if (this.result != null) this.result = null; // spin again with a banked spin
+    const i = profile.takeSpin(this.kind);
     if (i == null) { sound.play('error'); return; }
     const N = LUCKY_PRIZES.length;
     this.spin = { t0: Date.now(), dur: 4200, from: this.pos || 0, to: Math.floor((this.pos || 0) / N) * N + N * 4 + i, i };
@@ -794,9 +798,10 @@ class LuckyWheelScreen {
     this.lastP = p;
     if (f >= 1) {
       this.pos = this.spin.to; const i = this.spin.i; this.spin = null;
-      this.result = profile.awardSpin(i); this.doneAt = Date.now();
-      sound.play(this.result >= 50000 ? 'jackpot' : this.result >= 5000 ? 'bigwin' : 'cashout', { minGap: 0 });
-      toast(i === LUCKY_PRIZES.length - 1 ? 'JACKPOT!' : 'LUCKY WHEEL', `+$${fmt(this.result)} added to your bankroll`, i === LUCKY_PRIZES.length - 1 ? T.purple : T.green);
+      const top = i === LUCKY_PRIZES.length - 1;
+      this.result = profile.awardSpin(i, this.kind); this.doneAt = Date.now();
+      sound.play(top ? 'jackpot' : i === 5 || i === 8 ? 'bigwin' : 'cashout', { minGap: 0 });
+      toast(top ? 'JACKPOT!' : this.kind === 'super' ? 'SUPER WHEEL' : 'LUCKY WHEEL', `+$${fmt(this.result)} added to your bankroll`, top ? T.purple : T.green);
       return this.pos;
     }
     return p;
@@ -804,16 +809,17 @@ class LuckyWheelScreen {
   draw(cv) {
     backdrop(cv);
     const w = Math.min(cv.w - 2, 72), h = Math.min(cv.h - 2, 17);
-    const { x, y } = centerBox(cv, w, h, 'Daily Lucky Wheel');
-    const N = LUCKY_PRIZES.length, tw = 11, p = this.posNow(), cx = x + Math.floor(w / 2), ry = y + 5;
+    const sup = this.kind === 'super', PR = this.prizes;
+    const { x, y } = centerBox(cv, w, h, sup ? '★ Super Wheel ★' : 'Lucky Wheel');
+    const N = PR.length, tw = 11, p = this.posNow(), cx = x + Math.floor(w / 2), ry = y + 5;
     const n = Math.ceil(w / tw / 2) + 1, now = Date.now();
     for (let k = -n; k <= n; k++) {
       const idx = Math.floor(p) + k, off = (idx - p) * tw, tx = Math.round(cx + off - tw / 2 + tw / 2);
-      const prize = LUCKY_PRIZES[((idx % N) + N) % N], top = prize === LUCKY_PRIZES[N - 1];
-      const base = top ? [120, 40, 170] : prize >= 5000 ? [170, 120, 20] : (((idx % 2) + 2) % 2 ? [24, 90, 60] : [20, 60, 110]);
+      const slot = ((idx % N) + N) % N, prize = PR[slot], top = slot === N - 1;
+      const base = top ? [120, 40, 170] : prize >= PR[5] ? [170, 120, 20] : (((idx % 2) + 2) % 2 ? (sup ? [110, 30, 60] : [24, 90, 60]) : (sup ? [70, 30, 120] : [20, 60, 110]));
       const dist = Math.abs(off) / (w / 2), bg = shade(base, 1 - Math.min(0.7, dist * 0.8));
       for (let j = 0; j < 5; j++) for (let i = 1; i < tw; i++) { const X = tx - Math.floor(tw / 2) + i; if (X > x + 1 && X < x + w - 1) cv.set(X, ry + j, ' ', null, j === 0 || j === 4 ? shade(bg, 0.7) : bg); }
-      const label = top ? '★50K★' : '$' + (prize >= 1000 ? prize / 1000 + 'K' : prize);
+      const label = top ? `★${prize / 1000}K★` : '$' + (prize >= 1000 ? prize / 1000 + 'K' : prize);
       const lx = tx - Math.floor(label.length / 2);
       if (lx > x + 1 && lx + label.length < x + w - 1) cv.text(lx, ry + 2, label, top ? [255, 225, 120] : T.white, bg, true);
     }
@@ -823,19 +829,24 @@ class LuckyWheelScreen {
     if (this.result != null) {
       cv.center(ry + 7, ` YOU WON $${fmt(this.result)}! `, [10, 10, 10], T.gold, true, cx);
       for (let k = 0; k < 14 && T.animations && now - this.doneAt < 3000; k++) cv.set(x + 2 + ((k * 23 + Math.floor(now / 90)) % (w - 4)), y + 2 + ((k * 7 + Math.floor(now / 140)) % (h - 4)), '✦✧*·'[k % 4], [[255, 220, 100], [120, 220, 255], [255, 120, 200]][k % 3], null);
+      if (this.ready()) cv.center(ry + 9, ' SPACE to spin again ', [10, 10, 10], T.green, true, cx);
     } else if (this.spin) cv.center(ry + 7, 'Spinning…', T.gray, BOX_BG, false, cx);
-    else if (profile.spinReady()) {
+    else if (this.ready()) {
       cv.center(ry + 7, ' Press SPACE to spin! ', [10, 10, 10], T.green, true, cx);
       screen.addHot(x, ry, w, null, () => this.start());
+    } else if (sup) {
+      cv.center(ry + 7, `No super spins yet · you get one every ${SUPER_EVERY} levels`, T.gray, BOX_BG, false, cx);
     } else {
       const ms = profile.msToMidnight();
-      cv.center(ry + 7, `Come back in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m for your next spin`, T.gray, BOX_BG, false, cx);
+      cv.center(ry + 7, `Come back in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m for your free daily spin, or level up for another`, T.gray, BOX_BG, false, cx);
     }
-    cv.center(y + 2, 'A free spin every day · up to $10K · 2% shot at the ★$50K★ jackpot', T.dim, BOX_BG, false, cx);
+    const left = profile.spinsLeft(this.kind);
+    cv.center(y + 2, sup ? `Super spins: ${left} · up to $${fmt(PR[8])} · 2% shot at the ★$${fmt(PR[N - 1])}★ jackpot`
+      : `Spins: ${left} · a free one every day, +1 per level up · up to $${fmt(PR[8])} · 2% shot at ★$${fmt(PR[N - 1])}★`, T.dim, BOX_BG, false, cx);
     cv.center(cv.h - 1, 'Space spin · Esc back', T.dim);
   }
   key(k) {
-    if (k === 'space' || k === 'enter') { if (this.result != null || (!this.spin && !profile.spinReady())) { if (!this.spin) { this.live = false; this.back(); } } else this.start(); }
+    if (k === 'space' || k === 'enter') { if (this.spin) return; if (this.ready()) this.start(); else { this.live = false; this.back(); } }
     else if ((k === 'escape' || k === 'q') && !this.spin) { this.live = false; this.back(); }
   }
 }
@@ -2602,7 +2613,8 @@ function profileMenu() {
     { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
-    { label: 'Daily lucky wheel', right: () => (profile.spinReady() ? '★ SPIN READY' : 'spun today'), hint: 'A free spin every day: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
+    { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, plus one each time you level up: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
+    { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Ten times the lucky wheel's prizes: up to $100,000, or the ★$500,000★ jackpot. One super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(profileMenu, 'super')) },
     { label: 'Card Studio', right: () => 'web', hint: () => 'Design your leaderboard card & tag at mini-poker.up.railway.app/studio', action: cardStudio },
     { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · mini-poker.up.railway.app/store'), action: supporterScreen },
     { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
@@ -2691,8 +2703,11 @@ function run(argv) {
   sound.init(cfg);
   profile.onUnlock(e => {
     if (e.type === 'achievement') { toast(e.ach.hidden ? 'SECRET ACHIEVEMENT FOUND!' : 'ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`, e.ach.hidden ? T.purple : T.gold); sound.play('achievement', { minGap: 0 }); }
-    else if (e.type === 'gift') { toast('GIFT FROM THE HOUSE', `+$${fmt(e.amount)} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
-    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} reward`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
+    else if (e.type === 'gift') {
+      const parts = [e.amount ? `+$${fmt(e.amount)}` : '', e.spins ? `+${e.spins} wheel spin${e.spins === 1 ? '' : 's'}` : '', e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
+      toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 });
+    }
+    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
     if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }

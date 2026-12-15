@@ -71,13 +71,19 @@ class Leaderboard {
   }
   giftsFor(id) { return (this.gifts[id] || []).slice(-50); }
   // Send chips to a player, found by leaderboard id or exact display name.
-  addGift(target, amount, note) {
+  // extra.spins / extra.superSpins send lucky-wheel and super-wheel spins (chips can then be 0).
+  addGift(target, amount, note, extra = {}) {
     amount = Math.floor(Number(amount) || 0);
-    if (!(amount > 0 && amount <= 1e6)) return { ok: false, error: 'amount must be 1 to 1,000,000' };
+    const spins = Math.floor(Number(extra.spins) || 0), superSpins = Math.floor(Number(extra.superSpins) || 0);
+    if (amount < 0 || amount > 1e6) return { ok: false, error: 'amount must be 0 to 1,000,000' };
+    if (spins < 0 || spins > 1000 || superSpins < 0 || superSpins > 1000) return { ok: false, error: 'spins must be 0 to 1,000' };
+    if (!amount && !spins && !superSpins) return { ok: false, error: 'send some chips or spins' };
     const want = String(target || '').trim().toLowerCase();
     const rows = this.all().filter(r => r.id === target || r.name.toLowerCase() === want);
     if (rows.length !== 1) return { ok: false, error: rows.length ? `${rows.length} players are called that: use their id` : 'no such player', matches: rows.map(r => ({ id: r.id, name: r.name, bankroll: r.bankroll })) };
     const r = rows[0], gift = { id: 'srv-' + Date.now().toString(36) + require('crypto').randomBytes(3).toString('hex'), amount, note: cleanNote(note) };
+    if (spins) gift.spins = spins;
+    if (superSpins) gift.superSpins = superSpins;
     if (r.src === 'ssh') { // SSH players' games read gifts.json from their own save folder
       const f = path.join(this.dir, 'players', r.id.replace(/^ssh-/, ''), '.mini-poker', 'gifts.json');
       let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
@@ -87,7 +93,7 @@ class Leaderboard {
       (this.gifts[r.id] = this.gifts[r.id] || []).push(gift);
       try { fs.mkdirSync(this.dir, { recursive: true }); const t = this.giftFile + '.tmp'; fs.writeFileSync(t, JSON.stringify(this.gifts)); fs.renameSync(t, this.giftFile); } catch (e) { return { ok: false, error: 'could not save' }; }
     }
-    return { ok: true, name: r.name, id: r.id, amount, gift: gift.id };
+    return { ok: true, name: r.name, id: r.id, amount, spins, superSpins, gift: gift.id };
   }
   // SSH players' saves on this server
   sshRows() {

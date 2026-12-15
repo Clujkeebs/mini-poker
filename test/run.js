@@ -1099,6 +1099,75 @@ test('support: Ko-fi link in npm funding, README and the start screen', () => {
   assert(app.includes('Support mini poker · ko-fi.com/clujkeebs'), 'start screen line');
 });
 
+test('wheel spins: one per level (backfilled once), super spins every 10 levels, spin gifts', () => {
+  // runs in a child process with a throwaway HOME so the real save is never touched
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-spins-'));
+  fs.mkdirSync(path.join(home, '.mini-poker'), { recursive: true });
+  // an old save at level 12 (xp 3025) from before spins existed
+  fs.writeFileSync(path.join(home, '.mini-poker', 'profile.json'), JSON.stringify({ bankroll: 5000, xp: 3025, savedAt: 1 }));
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const r = {};
+    let p = new P.Profile(); p.unlock = () => {}; p.checkBankroll = () => {};
+    r.level = p.level; r.back = [p.spins, p.superSpins];
+    p = new P.Profile(); r.reload = [p.spins, p.superSpins];           // backfill happens once
+    p.unlock = () => {}; p.checkBankroll = () => {}; p.checkNear = () => {};
+    p.spins = 0; p.superSpins = 0; p.xp = 25 * 8 * 8;                 // level 9
+    p.addXp(25 * 9 * 9 - p.xp);                                         // → level 10
+    r.lv10 = [p.level, p.spins, p.superSpins];
+    p.addXp(25 * 12 * 12 - p.xp);                                       // 10 → 13: three spins, no super
+    r.lv13 = [p.level, p.spins, p.superSpins];
+    p.spins = 1; p.superSpins = 1; p.lastSpin = null;
+    p.takeSpin(); r.daily = [p.spins, p.dailyReady()];                  // the free daily spin goes first
+    p.takeSpin(); r.banked = p.spins;
+    r.none = p.takeSpin();
+    const b0 = p.bankroll, i = p.takeSpin('super'); r.superI = i; r.superWon = p.awardSpin(i, 'super') - P.LUCKY_PRIZES[i] * 10; r.superPaid = p.bankroll - b0 === P.SUPER_PRIZES[i];
+    r.superLeft = p.superSpins; r.superNone = p.takeSpin('super');
+    p.spins = 0; p.superSpins = 0;
+    p.claimGifts([{ id: 'srv-a', amount: 0, spins: 30, superSpins: 2 }], { trusted: true });
+    p.claimGifts([{ id: 'srv-a', amount: 0, spins: 30 }], { trusted: true });          // same id: once
+    p.claimGifts([{ id: 'x', amount: 0, spins: 99, to: 'me' }]);                         // unsigned: refused
+    p.claimGifts([{ id: 'srv-b', amount: 0, spins: -5 }], { trusted: true });           // nothing to give
+    r.gifted = [p.spins, p.superSpins];
+    r.saved = JSON.parse(require('fs').readFileSync(${JSON.stringify(path.join(home, '.mini-poker', 'profile.json'))}, 'utf8')).spins;
+    // the signature covers spins: a signed chip gift can't be edited into spins
+    r.msg = [P.giftMessage({ id: 'g', amount: 5, to: 't' }), P.giftMessage({ id: 'g', amount: 0, to: 't', spins: 3 })];
+    console.log(JSON.stringify(r)); process.exit(0);
+  `], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, HOLDEM_REMOTE: '' }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.strictEqual(r.level, 12);
+  assert.deepStrictEqual(r.back, [12, 1], 'one spin per level reached, one super per 10 levels');
+  assert.deepStrictEqual(r.reload, [12, 1], 'backfill is not given twice');
+  assert.deepStrictEqual(r.lv10, [10, 1, 1], 'level 10 gives a spin and a super spin');
+  assert.deepStrictEqual(r.lv13, [13, 4, 1], 'three more levels, three more spins');
+  assert.deepStrictEqual(r.daily, [1, false], 'daily spin used before banked ones');
+  assert.strictEqual(r.banked, 0);
+  assert.strictEqual(r.none, null, 'no spins left');
+  assert.ok(r.superI != null && r.superWon === 0 && r.superPaid, 'super wheel pays ten times the lucky prize');
+  assert.strictEqual(r.superLeft, 0); assert.strictEqual(r.superNone, null);
+  assert.deepStrictEqual(r.gifted, [30, 2], 'spin gifts land once; unsigned and empty gifts are ignored');
+  assert.strictEqual(r.saved, 30, 'spins are saved');
+  assert.strictEqual(r.msg[0], 'mini-poker-gift|g|5|t', 'chip gifts sign the same as before');
+  assert.notStrictEqual(r.msg[1], 'mini-poker-gift|g|0|t');
+});
+
+test('admin gifts can send wheel spins', () => {
+  const old = process.env.DATA_DIR; process.env.DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-lb-'));
+  const { Leaderboard } = require('../src/net/leaderboard');
+  const b = new Leaderboard();
+  b.scores.p1 = { id: 'p1', name: 'The Jug', bankroll: 1000 };
+  b.sshRows = () => [];
+  const ok = b.addGift('the jug', 0, 'hi', { spins: 1 });
+  assert.ok(ok.ok && ok.spins === 1 && ok.amount === 0, JSON.stringify(ok));
+  assert.strictEqual(b.giftsFor('p1')[0].spins, 1);
+  assert.ok(b.addGift('The Jug', 0, '', { superSpins: 2 }).ok);
+  assert.ok(!b.addGift('The Jug', 0, '').ok, 'nothing to send');
+  assert.ok(!b.addGift('The Jug', -300000, '').ok, 'no negative chips');
+  assert.ok(!b.addGift('The Jug', 0, '', { spins: -1 }).ok, 'no negative spins');
+  assert.ok(b.addGift('The Jug', 5000, '').ok, 'chip gifts still work');
+  if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); } catch (e) { console.log('  ✗', name); console.error(e); process.exit(1); }
