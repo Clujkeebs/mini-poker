@@ -191,6 +191,7 @@ const UNLOCKS = [
   { kind: 'back', key: 'billionaire', ach: 'bank_1b' }, { kind: 'back', key: 'shark', ach: 'acad_shark' },
   { kind: 'felt', key: 'mint', level: 30 }, { kind: 'felt', key: 'plum', level: 34 }, { kind: 'felt', key: 'copper', level: 38 }, { kind: 'felt', key: 'slate', level: 42 },
   { kind: 'felt', key: 'emeraldvip', ach: 'bank_10b' }, { kind: 'felt', key: 'ocean2', ach: 'tour_island' },
+  { kind: 'back', key: 'luckystar', wheel: 'lucky' }, { kind: 'felt', key: 'jackpot', wheel: 'super' }, // only from the wheels
   { kind: 'back', key: 'platinum', ach: 'hands_1000' }, { kind: 'back', key: 'galaxy', ach: 'ach_25' }, { kind: 'back', key: 'royalgold', ach: 'royal' },
 ];
 const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000, 3000, 50000];
@@ -198,6 +199,12 @@ const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000,
 const SUPER_PRIZES = LUCKY_PRIZES.map(x => x * 10);
 // Every 10th level also gives a super spin.
 const SUPER_EVERY = 10;
+// Some slots give something other than chips. A cosmetic you already own pays DUPE_CHIPS instead.
+const WHEEL_ITEMS = {
+  lucky: { 2: { spins: 1, label: '+1 SPIN' }, 6: { xp: 250, label: '+250 XP' }, 9: { unlock: 'back:luckystar', label: '★ BACK' } },
+  super: { 2: { superSpins: 1, label: '+1 SUPER' }, 6: { xp: 2500, label: '+2.5K XP' }, 9: { unlock: 'felt:jackpot', label: '★ FELT' } },
+};
+const DUPE_CHIPS = { lucky: 5000, super: 50000 };
 
 const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Poker God']];
 
@@ -240,6 +247,7 @@ class Profile {
     this.spins = d.spins || 0;           // banked lucky-wheel spins (from levels and gifts)
     this.superSpins = d.superSpins || 0; // banked super-wheel spins
     this.spinBackfill = !!d.spinBackfill;
+    this.wheelItems = Array.isArray(d.wheelItems) ? d.wheelItems : []; // cosmetics won on the wheels
     this.savedTourney = d.savedTourney || null; // one saved Sit & Go, used up when resumed
     // Level-up spins are new: players who already had levels get one spin per level they've reached
     // (and a super spin per 10 levels), once.
@@ -250,8 +258,8 @@ class Profile {
     }
   }
   // ── unlockables ──
-  hasUnlock(u) { return u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
-  unlockReq(u) { if (u.supporter) return 'Supporter Pack: mini-poker.up.railway.app'; if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
+  hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
+  unlockReq(u) { if (u.wheel) return u.wheel === 'super' ? 'Win it on the Super Wheel' : 'Win it on the Lucky Wheel'; if (u.supporter) return 'Supporter Pack: mini-poker.up.railway.app'; if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
   ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
   // ── daily lucky wheel ──
   dailyReady() { return this.lastSpin !== new Date().toLocaleDateString('en-CA'); }
@@ -267,13 +275,24 @@ class Profile {
     this.save();
     return i;
   }
+  // What landing on slot i of that wheel gives: { chips, spins, superSpins, xp, unlock, label }
+  spinPrize(i, kind) {
+    const k = kind === 'super' ? 'super' : 'lucky', item = WHEEL_ITEMS[k][i];
+    if (!item) return { chips: (k === 'super' ? SUPER_PRIZES : LUCKY_PRIZES)[i] };
+    if (item.unlock && this.wheelItems.includes(item.unlock)) return { chips: DUPE_CHIPS[k], dupe: item.unlock };
+    return Object.assign({}, item);
+  }
   awardSpin(i, kind) {
-    const prize = (kind === 'super' ? SUPER_PRIZES : LUCKY_PRIZES)[i];
-    this.bankroll += prize;
+    const p = this.spinPrize(i, kind);
+    if (p.chips) this.bankroll += p.chips;
+    if (p.spins) this.spins += p.spins;
+    if (p.superSpins) this.superSpins += p.superSpins;
+    if (p.unlock) this.wheelItems.push(p.unlock);
     this.unlock('lucky_spin');
     if (i === LUCKY_PRIZES.length - 1) this.unlock('h_jackpot_spin');
+    if (p.xp) this.addXp(p.xp);
     this.checkBankroll(); this.save();
-    return prize;
+    return p;
   }
   // Chips granted from outside the game, applied once each, by id.
   // Gifts in gifts.json must be signed with the owner's private key (kept only on the owner's computer)
@@ -315,7 +334,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, savedTourney: this.savedTourney, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -472,9 +491,10 @@ class Profile {
   }
   reset() {
     this.resetId = require('crypto').randomBytes(6).toString('hex');
-    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.savedTourney = null; // lastRefill/lastSpin survive a reset: no fresh wheel spin per reset
+    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.savedTourney = null; // wheel cosmetics are kept, like spins
+    // lastRefill/lastSpin survive a reset: no fresh wheel spin per reset
     this._write();
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS };

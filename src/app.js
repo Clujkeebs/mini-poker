@@ -12,7 +12,9 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, titleFor } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, titleFor } = require('./profile');
+// what a wheel prize was, in words
+const prizeText = p => p.unlock ? `the ${p.unlock.startsWith('felt') ? 'Jackpot felt' : 'Lucky Star card back'}! Equip it in Profile → Unlockables` : p.spins ? `+${p.spins} lucky-wheel spin` : p.superSpins ? `+${p.superSpins} super spin` : p.xp ? `+${fmt(p.xp)} XP` : `$${fmt(p.chips || 0)}${p.dupe ? ' (you already own that cosmetic)' : ''}`;
 const { Tracker } = require('./tracker');
 const { TRAITS, applyTrait } = require('./game/traits');
 const { OnlineConnection, SoloConnection } = require('./net/client');
@@ -802,7 +804,8 @@ class LuckyWheelScreen {
       const top = i === LUCKY_PRIZES.length - 1;
       this.result = profile.awardSpin(i, this.kind); this.doneAt = Date.now();
       sound.play(top ? 'jackpot' : i === 5 || i === 8 ? 'bigwin' : 'cashout', { minGap: 0 });
-      toast(top ? 'JACKPOT!' : this.kind === 'super' ? 'SUPER WHEEL' : 'LUCKY WHEEL', `+$${fmt(this.result)} added to your bankroll`, top ? T.purple : T.green);
+      toast(top ? 'JACKPOT!' : this.result.unlock ? 'NEW COSMETIC!' : this.kind === 'super' ? 'SUPER WHEEL' : 'LUCKY WHEEL', `You won ${prizeText(this.result)}`, top || this.result.unlock ? T.purple : T.green);
+      if (this.result.unlock) sound.play('achievement', { minGap: 0 });
       return this.pos;
     }
     return p;
@@ -817,10 +820,11 @@ class LuckyWheelScreen {
     for (let k = -n; k <= n; k++) {
       const idx = Math.floor(p) + k, off = (idx - p) * tw, tx = Math.round(cx + off - tw / 2 + tw / 2);
       const slot = ((idx % N) + N) % N, prize = PR[slot], top = slot === N - 1;
-      const base = top ? [120, 40, 170] : prize >= PR[5] ? [170, 120, 20] : (((idx % 2) + 2) % 2 ? (sup ? [110, 30, 60] : [24, 90, 60]) : (sup ? [70, 30, 120] : [20, 60, 110]));
+      const item = WHEEL_ITEMS[this.kind][slot];
+      const base = top ? [120, 40, 170] : item ? [20, 130, 150] : prize >= PR[5] ? [170, 120, 20] : (((idx % 2) + 2) % 2 ? (sup ? [110, 30, 60] : [24, 90, 60]) : (sup ? [70, 30, 120] : [20, 60, 110]));
       const dist = Math.abs(off) / (w / 2), bg = shade(base, 1 - Math.min(0.7, dist * 0.8));
       for (let j = 0; j < 5; j++) for (let i = 1; i < tw; i++) { const X = tx - Math.floor(tw / 2) + i; if (X > x + 1 && X < x + w - 1) cv.set(X, ry + j, ' ', null, j === 0 || j === 4 ? shade(bg, 0.7) : bg); }
-      const label = top ? `★${prize / 1000}K★` : '$' + (prize >= 1000 ? prize / 1000 + 'K' : prize);
+      const label = top ? `★${prize / 1000}K★` : item ? item.label : '$' + (prize >= 1000 ? prize / 1000 + 'K' : prize);
       const lx = tx - Math.floor(label.length / 2);
       if (lx > x + 1 && lx + label.length < x + w - 1) cv.text(lx, ry + 2, label, top ? [255, 225, 120] : T.white, bg, true);
     }
@@ -828,7 +832,7 @@ class LuckyWheelScreen {
     const glow = this.result != null ? mix(T.gold, [255, 255, 255], (T.still ? 0.5 : (Math.sin(now / 120) + 1) / 2)) : T.gold;
     cv.text(cx, ry - 1, '▼', glow, BOX_BG, true); cv.text(cx, ry + 5, '▲', glow, BOX_BG, true);
     if (this.result != null) {
-      cv.center(ry + 7, ` YOU WON $${fmt(this.result)}! `, [10, 10, 10], T.gold, true, cx);
+      cv.center(ry + 7, ` YOU WON ${this.result.chips && !this.result.dupe ? '$' + fmt(this.result.chips) : prizeText(this.result).split('!')[0].toUpperCase()}! `, [10, 10, 10], T.gold, true, cx);
       for (let k = 0; k < 14 && T.animations && now - this.doneAt < 3000; k++) cv.set(x + 2 + ((k * 23 + Math.floor(now / 90)) % (w - 4)), y + 2 + ((k * 7 + Math.floor(now / 140)) % (h - 4)), '✦✧*·'[k % 4], [[255, 220, 100], [120, 220, 255], [255, 120, 200]][k % 3], null);
       if (this.ready()) cv.center(ry + 9, ' SPACE to spin again ', [10, 10, 10], T.green, true, cx);
     } else if (this.spin) cv.center(ry + 7, 'Spinning…', T.gray, BOX_BG, false, cx);
@@ -842,8 +846,8 @@ class LuckyWheelScreen {
       cv.center(ry + 7, `Come back in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m for your free daily spin, or level up for another`, T.gray, BOX_BG, false, cx);
     }
     const left = profile.spinsLeft(this.kind);
-    cv.center(y + 2, sup ? `Super spins: ${left} · up to $${fmt(PR[8])} · 2% shot at the ★$${fmt(PR[N - 1])}★ jackpot`
-      : `Spins: ${left} · a free one every day, +1 per level up · up to $${fmt(PR[8])} · 2% shot at ★$${fmt(PR[N - 1])}★`, T.dim, BOX_BG, false, cx);
+    cv.center(y + 2, sup ? `Super spins: ${left} · chips, spins, XP, a ★ felt · 2% ★$${fmt(PR[N - 1])}★`
+      : `Spins: ${left} · chips, spins, XP, a ✦ card back · 2% ★$${fmt(PR[N - 1])}★`, T.dim, BOX_BG, false, cx);
     cv.center(cv.h - 1, 'Space spin · Esc back', T.dim);
   }
   key(k) {
@@ -2723,12 +2727,22 @@ function mainMenu() {
     { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
     { label: '✎  Academy', right: () => `${academy.liveStreak() ? '✦' + academy.liveStreak() + ' · ' : ''}${academy.s.day.hit ? 'goal ✓' : academy.s.day.axp + '/' + academy.s.goal + ' XP'}`, hint: () => `Daily poker lessons, drills and streaks · your skill rating: ${academy.rating}${academy.provisional ? '? (provisional)' : ` (${academy.title})`}`, action: academyMenu },
     { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
+    { label: profile.spinReady() || profile.superSpins > 0 ? '✦  Wheel spins  ← spin now!' : '✦  Wheel spins', right: () => `${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}${profile.superSpins ? ` · ${profile.superSpins} super` : ''}`, hint: 'Spin for chips, extra spins, XP and cosmetics you can only win on the wheel', action: wheelMenu },
     { label: '♣  Play online', right: 'public · friends', hint: 'Public tables with players from everywhere, or a private table with friends', action: onlineMenu },
     { label: '★  Leaderboards & profile', right: () => (profile.spinReady() ? '★ free spin!' : myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
   );
   setScreen(new Menu(null, items, { back: quit, footer: () => (sponsorInfo ? `Presented by ${sponsorInfo.name}${sponsorInfo.tagline ? ' · ' + sponsorInfo.tagline : ''}` : 'Support mini poker · ko-fi.com/clujkeebs') }));
+}
+
+// Both wheels in one place, straight from the main menu
+function wheelMenu() {
+  setScreen(new Menu('WHEEL SPINS', [
+    { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, +1 each level up · chips, +1 spin, +250 XP, the ✦ Lucky Star card back, or ★$50K★', action: () => setScreen(new LuckyWheelScreen(wheelMenu)) },
+    { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `10x prizes · +1 super spin, +2,500 XP, the ★ Jackpot felt, or ★$500K★ · one super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(wheelMenu, 'super')) },
+    { label: 'Back', action: mainMenu },
+  ], { back: mainMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)}` }));
 }
 
 function askName(next) {

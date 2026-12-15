@@ -1135,7 +1135,16 @@ test('wheel spins: one per level (backfilled once), super spins every 10 levels,
     p.takeSpin(); r.daily = [p.spins, p.dailyReady()];                  // the free daily spin goes first
     p.takeSpin(); r.banked = p.spins;
     r.none = p.takeSpin();
-    const b0 = p.bankroll, i = p.takeSpin('super'); r.superI = i; r.superWon = p.awardSpin(i, 'super') - P.LUCKY_PRIZES[i] * 10; r.superPaid = p.bankroll - b0 === P.SUPER_PRIZES[i];
+    const i = p.takeSpin('super'); r.superI = i; const b0 = p.bankroll; r.superWon = p.awardSpin(0, 'super').chips - P.LUCKY_PRIZES[0] * 10; r.superPaid = p.bankroll - b0 === P.SUPER_PRIZES[0];
+    // item slots: extra spins, XP, and a cosmetic only the wheel gives (chips if you already own it)
+    const s0 = p.spins, ss0 = p.superSpins, xp0 = p.xp;
+    p.awardSpin(2, 'lucky'); p.awardSpin(2, 'super'); p.awardSpin(6, 'lucky');
+    r.items = [p.spins - s0, p.superSpins - ss0, p.xp - xp0];
+    const back = P.UNLOCKS.find(u => u.key === 'luckystar');
+    r.ownedBefore = p.hasUnlock(back); const first = p.awardSpin(9, 'lucky'); r.ownedAfter = p.hasUnlock(back) && first.unlock === 'back:luckystar';
+    const b1 = p.bankroll, dupe = p.awardSpin(9, 'lucky'); r.dupe = [dupe.chips, p.bankroll - b1, p.wheelItems.length];
+    r.req = p.unlockReq(P.UNLOCKS.find(u => u.key === 'jackpot'));
+    p.superSpins = 0;
     r.superLeft = p.superSpins; r.superNone = p.takeSpin('super');
     p.spins = 0; p.superSpins = 0;
     p.claimGifts([{ id: 'srv-a', amount: 0, spins: 30, superSpins: 2 }], { trusted: true });
@@ -1158,6 +1167,10 @@ test('wheel spins: one per level (backfilled once), super spins every 10 levels,
   assert.strictEqual(r.banked, 0);
   assert.strictEqual(r.none, null, 'no spins left');
   assert.ok(r.superI != null && r.superWon === 0 && r.superPaid, 'super wheel pays ten times the lucky prize');
+  assert.deepStrictEqual(r.items, [1, 1, 250], '+1 spin, +1 super spin, +250 XP');
+  assert.ok(!r.ownedBefore && r.ownedAfter, 'the wheel gives the Lucky Star back');
+  assert.deepStrictEqual(r.dupe, [5000, 5000, 1], 'a second copy pays chips instead');
+  assert.ok(/Super Wheel/.test(r.req));
   assert.strictEqual(r.superLeft, 0); assert.strictEqual(r.superNone, null);
   assert.deepStrictEqual(r.gifted, [30, 2], 'spin gifts land once; unsigned and empty gifts are ignored');
   assert.strictEqual(r.saved, 30, 'spins are saved');

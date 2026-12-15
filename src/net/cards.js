@@ -66,7 +66,7 @@ class Cards {
   // game's report (only from a verified purchase), and level unlocks must match the level.
   noteUnlocks(id, list, level = 0) {
     if (!Array.isArray(list)) return;
-    const valid = new Set(UNLOCKS.filter(u => !u.supporter && (u.ach || u.level <= level)).map(u => u.kind + ':' + u.key));
+    const valid = new Set(UNLOCKS.filter(u => !u.supporter && (u.ach || u.wheel || u.level <= level)).map(u => u.kind + ':' + u.key));
     const clean = list.filter(x => typeof x === 'string' && valid.has(x)).slice(0, 200);
     const prev = this.unlocks[id] || [];
     if (clean.length !== prev.length || clean.some((x, i) => x !== prev[i])) { this.unlocks[id] = clean; this.save(); }

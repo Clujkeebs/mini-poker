@@ -64,6 +64,7 @@ const FELTS = {
   lava:     { label: 'Lava', venue: true, center: [168, 48, 18], edge: [58, 10, 6], text: [255, 200, 150], rail: [[30, 24, 22], [8, 6, 6]] },
   cosmos:   { label: 'Cosmos', venue: true, center: [34, 24, 78], edge: [4, 4, 20], text: [200, 190, 255], rail: [[90, 96, 120], [24, 26, 40]] },
   vault:    { label: 'Vault', venue: true, center: [96, 100, 108], edge: [34, 36, 42], text: [230, 220, 180], rail: [[196, 160, 70], [100, 74, 24]] },
+  jackpot:  { label: '★ Jackpot', center: [120, 30, 150], edge: [40, 8, 60], text: [255, 220, 120], rail: [[255, 205, 90], [140, 90, 20]] },
   northern: { label: 'Northern Lights', venue: true, center: [22, 92, 84], edge: [8, 24, 44], text: [190, 255, 225], rail: [[170, 225, 255], [60, 90, 130]] },
   skyline:  { label: 'Sky Lounge', venue: true, center: [20, 70, 90], edge: [6, 22, 34], text: [170, 230, 240], rail: [[210, 180, 110], [110, 84, 40]] },
   lagoon:   { label: 'Lagoon', venue: true, center: [30, 160, 160], edge: [8, 70, 90], text: [200, 250, 240], rail: [[230, 210, 160], [150, 120, 70]] },
@@ -102,6 +103,7 @@ const BACKS = {
   baroque:   { label: 'Baroque', a: [70, 14, 30], b: [30, 4, 12], line: [230, 190, 100], emblem: [255, 220, 130], pattern: 'damask', mark: '❦' },
   mint:      { label: 'Mint Waves', a: [110, 210, 180], b: [40, 120, 110], line: [240, 255, 250], emblem: [255, 255, 255], pattern: 'waves' },
   cobalt:    { label: 'Cobalt Rays', a: [30, 60, 200], b: [10, 20, 90], line: [170, 200, 255], emblem: [255, 255, 255], pattern: 'rays', mark: '♠' },
+  luckystar: { label: '✦ Lucky Star', a: [90, 30, 150], b: [30, 8, 60], line: [255, 210, 90], emblem: [255, 235, 150], pattern: 'rays', mark: '✦' },
   billionaire: { label: '★ Billionaire', a: [20, 20, 22], b: [4, 4, 6], line: [255, 215, 110], emblem: [255, 230, 150], pattern: 'damask', mark: '$' },
   shark:     { label: '★ Shark Skin', a: [40, 70, 100], b: [14, 26, 40], line: [180, 220, 255], emblem: [230, 245, 255], pattern: 'scales', mark: '▲' },
   // venue-only backs, each with the casino's own emblem (not sold or unlockable)
