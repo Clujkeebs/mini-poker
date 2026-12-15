@@ -55,6 +55,7 @@ const ACHIEVEMENTS = [
   { id: 'bank_250k', name: 'High Roller', desc: 'Grow your bankroll to 250,000', xp: 150 },
   { id: 'bank_1m', name: 'Millionaire', desc: 'Grow your bankroll to 1,000,000', xp: 500 },
   { id: 'yacht', name: 'Yacht Party', desc: "Sit down on the Billionaire's Yacht", xp: 100 },
+  { id: 'tour_aurora', name: 'Northern Lights', desc: 'Sit down in The Aurora Room ($1M buy-in)', xp: 120 },
   { id: 'tour_dubai', name: 'Sky High', desc: 'Sit down in the Dubai Sky Lounge ($2M buy-in)', xp: 150 },
   { id: 'tour_island', name: 'Island Life', desc: 'Sit down on the Private Island ($10M buy-in)', xp: 200 },
   { id: 'tour_gala', name: 'Royalty', desc: 'Sit down at the Royal Gala ($40M buy-in)', xp: 250 },

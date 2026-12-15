@@ -136,7 +136,7 @@ const ROOM_OF = {
   basement: ['brick'], riverside: ['water'], goldcoast: ['beach'], montecarlo: ['deco'], yacht: ['water', { moon: true, dark: [2, 6, 16], lit: [10, 24, 52] }],
   neonalley: ['neon'], oasis: ['desert'], riverboat: ['water', { dark: [8, 10, 8], lit: [24, 34, 28], foam: [160, 200, 160] }], tokyo: ['sakura'], alpine: ['snow'],
   palace: ['deco'], highlimit: ['steel'], thevault: ['steel'], orbital: ['space', { ring: true }], legends: ['lava'],
-  dubai: ['skyline'], island: ['beach'], gala: ['deco'], lunar: ['space', { planet: [220, 220, 235], lit: [14, 14, 26] }], billion: ['deco'], crown: ['space', { ring: true, planet: [255, 200, 90], lit: [24, 8, 44] }],
+  aurora: ['snow'], dubai: ['skyline'], island: ['beach'], gala: ['deco'], lunar: ['space', { planet: [220, 220, 235], lit: [14, 14, 26] }], billion: ['deco'], crown: ['space', { ring: true, planet: [255, 200, 90], lit: [24, 8, 44] }],
   spin: ['neon'], spin25k: ['skyline'], spin1m: ['space', { ring: true, planet: [255, 200, 90], lit: [24, 8, 44] }], bounty: ['desert'], crash: ['space'], 'sng-4': ['deco'], 'sng-3': ['deco'], freeroll: ['lounge'],
 };
 

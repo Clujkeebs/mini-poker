@@ -60,6 +60,7 @@ const CAREER_TABLES = [
   { id: 'montecarlo', name: 'Monte Carlo', sb: 500, buyIn: 100000, need: 100000, styles: ['pro', 'shark', 'shark', 'rock', 'nit', 'whale'], blurb: 'Tuxedos, sharks, silence' },
   { id: 'yacht', name: "Billionaire's Yacht", sb: 2500, buyIn: 500000, need: 500000, styles: ['shark', 'pro', 'maniac', 'whale', 'whale', 'bluffer'], blurb: 'The biggest game on the water' },
   // the high-roller tour: where the yacht crowd goes next
+  { id: 'aurora', tour: true, name: 'The Aurora Room', sb: 5000, buyIn: 1000000, need: 1000000, styles: ['shark', 'whale', 'pro', 'rock', 'maniac', 'whale'], blurb: 'A glass casino under the northern lights' },
   { id: 'dubai', tour: true, name: 'Dubai Sky Lounge', sb: 10000, buyIn: 2000000, need: 2000000, styles: ['shark', 'whale', 'pro', 'maniac', 'whale', 'rock'], blurb: '120 floors up, glass floor, glass nerves' },
   { id: 'island', tour: true, name: 'Private Island', sb: 50000, buyIn: 10000000, need: 10000000, styles: ['whale', 'shark', 'pro', 'bluffer', 'whale', 'maniac'], blurb: 'Fly in by seaplane. Nobody leaves early' },
   { id: 'gala', tour: true, name: 'The Royal Gala', sb: 200000, buyIn: 40000000, need: 40000000, styles: ['pro', 'shark', 'rock', 'whale', 'shark', 'nit'], blurb: 'Ballroom, chandeliers, crowns at the table' },
