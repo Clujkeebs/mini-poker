@@ -102,7 +102,9 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
       const me = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
       // the game shows tags from player cards; it never needs other players' ids
-      res.end(JSON.stringify(board.top(50, me, r => { const c = cards.publicCard(r.id); return c ? { vip: !!c.vip, tag: c.tag || undefined, tagColor: c.tag ? c.tagColor : undefined } : null; })));
+      const tagOf = r => { const c = cards.publicCard(r.id); return c && c.tag ? { tag: c.tag, tagColor: c.tagColor } : null; };
+      const data = board.top(50, me, r => { const c = cards.publicCard(r.id); return c ? { vip: !!c.vip, tag: c.tag || undefined, tagColor: c.tag ? c.tagColor : undefined } : null; });
+      res.end(JSON.stringify(Object.assign(data, board.crews(tagOf, me))));
       return;
     }
     if (url === '/gifts' && req.method === 'GET') {

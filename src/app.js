@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, titleFor } = require('./profile');
 const { Tracker } = require('./tracker');
 const { TRAITS, applyTrait } = require('./game/traits');
 const { OnlineConnection, SoloConnection } = require('./net/client');
@@ -923,7 +923,9 @@ function fetchGifts() {
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`], ['crews', 'Crews', g => '$' + fmt(g.bankroll)]];
+const tagRgb = hex => (/^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#ffcc5c').match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16));
+const CREW_HINT = 'Get a crew tag on your player card at mini-poker.up.railway.app';
 class LeaderboardScreen {
   constructor(back) {
     this.back = back; this.tab = 0; this.data = null; this.err = null; this.scroll = 0;
@@ -934,13 +936,15 @@ class LeaderboardScreen {
   }
   draw(cv) {
     backdrop(cv);
-    const w = Math.min(cv.w - 2, 72), h = Math.min(cv.h - 2, 24);
-    const { x, y } = centerBox(cv, w, h, 'Leaderboards');
+    const w = Math.min(cv.w - 2, 78), h = Math.min(cv.h - 2, 24);
+    const { x, y } = centerBox(cv, w, h, this.crewOnly && this.data && this.data.myTag && LB_TABS[this.tab][0] !== 'crews' ? `Leaderboards · ${this.data.myTag} only` : 'Leaderboards');
     let tx = x + 2;
     LB_TABS.forEach(([, label], i) => { const tw = cv.text(tx, y + 1, ` ${label} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true); screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.scroll = 0; click(); }); tx += tw + 1; });
     if (!this.data) { cv.center(y + h / 2, this.err || 'Loading…', this.err ? T.red : T.gray, BOX_BG, false, x + w / 2); return; }
     const [key, , val] = LB_TABS[this.tab];
-    const rows = this.data[key] || [];
+    if (key === 'crews') return this.drawCrews(cv, x, y, w, h, val);
+    const myTag = this.data.myTag;
+    const rows = (this.data[key] || []).filter(r => !this.crewOnly || !myTag || r.tag === myTag);
     const vis = h - 7;
     if (Date.now() - (this.at || 0) > 15000 && !this.loading) { this.loading = true; this.load().finally(() => { this.loading = false; }); }
     this.scroll = clamp(this.scroll, 0, Math.max(0, rows.length - vis));
@@ -953,11 +957,15 @@ class LeaderboardScreen {
       let nx = x + 9;
       if (r.tag) { const hex = /^#[0-9a-f]{6}$/i.test(r.tagColor || '') ? r.tagColor : '#ffcc5c'; nx += cv.text(nx, yy, String(r.tag).slice(0, 5), [1, 3, 5].map(k => parseInt(hex.substr(k, 2), 16)), bg, true) + 1; }
       const nm = cv.text(nx, yy, r.name.slice(0, Math.max(6, 14 - (nx - x - 9))), mine ? T.cyan : T.white, bg, mine);
-      if (r.vip) cv.text(nx + nm, yy, '★', T.gold, bg, true);
-      cv.text(x + 25, yy, `Lv ${r.level}`, T.gray, bg);
+      let bx = nx + nm;
+      if (r.king) bx += cv.text(bx, yy, '♛', T.gold, bg, true);       // the richest player, on every board
+      if (r.vip) bx += cv.text(bx, yy, '★', T.gold, bg, true);
+      if (r.streak >= 3) cv.text(bx + 1, yy, `${r.streak}d`, [255, 140, 60], bg, true); // daily play streak
+      cv.text(x + 29, yy, key === 'rating' ? `Lv ${r.level}` : `Lv ${r.level} ${titleFor(r.level || 1)}`, T.gray, bg); // skill values are long: no room for titles
       const v = val(r); cv.text(x + w - 4 - v.length, yy, v, key === 'net' && r.net < 0 ? T.red : T.gold, bg, true);
     });
-    if (!rows.length) cv.center(y + 5, 'No one here yet: go make history!', T.gray, BOX_BG, false, x + w / 2);
+    if (!rows.length) cv.center(y + 5, this.crewOnly ? 'Nobody from your crew is on this board yet' : 'No one here yet: go make history!', T.gray, BOX_BG, false, x + w / 2);
+    if (this.flash && Date.now() - this.flash.at < 3000) cv.center(y + h - 4, this.flash.text, T.orange || T.gold, BOX_BG, false, x + w / 2);
     const mine = this.data.me && this.data.me[key];
     if (mine) {
       const yy = y + h - 3;
@@ -967,9 +975,37 @@ class LeaderboardScreen {
       const v = val(mine.row); cv.text(x + w - 4 - v.length, yy, v, T.gold, [34, 40, 70], true);
     } else if (rows.length) cv.text(x + 3, y + h - 3, 'Play a hand to get on the board', T.dim, BOX_BG);
     cv.text(x + 3, y + h - 2, `${fmt(this.data.players || rows.length)} players worldwide this season · live`, T.dim, BOX_BG);
+    cv.center(cv.h - 1, `←→ boards · ↑↓ scroll · T ${this.crewOnly ? 'everyone' : 'my crew'} · Esc · ♛ richest ★ supporter 5d streak`, T.dim);
+  }
+  // Crews: everyone wearing the same tag, ranked by their chips together
+  drawCrews(cv, x, y, w, h, val) {
+    const rows = this.data.crews || [], vis = h - 8;
+    cv.text(x + 3, y + 3, 'Players with the same tag form a crew. Their chips add up here.', T.dim, BOX_BG);
+    this.scroll = clamp(this.scroll, 0, Math.max(0, rows.length - vis));
+    rows.slice(this.scroll, this.scroll + vis).forEach((g, k) => {
+      const i = k + this.scroll, yy = y + 4 + k, mine = !!g.you, bg = mine ? [34, 40, 70] : BOX_BG;
+      cv.fill(x + 2, yy, w - 4, 1, bg);
+      cv.text(x + 3, yy, i < 3 ? ['1st', '2nd', '3rd'][i] : String(i + 1).padStart(3), i < 3 ? [T.gold, [210, 215, 225], [215, 150, 90]][i] : T.gray, bg, i < 3);
+      cv.text(x + 9, yy, `[${g.tag}]`, tagRgb(g.tagColor), bg, true);
+      cv.text(x + 18, yy, `${g.members} member${g.members === 1 ? '' : 's'} · avg Lv ${g.avgLevel} · captain ${String(g.captain).slice(0, 14)}`, mine ? T.cyan : T.white, bg, mine);
+      const v = val(g); cv.text(x + w - 4 - v.length, yy, v, T.gold, bg, true);
+    });
+    if (!rows.length) cv.center(y + 6, 'No crews yet: be the first to wear a tag!', T.gray, BOX_BG, false, x + w / 2);
+    const yy = y + h - 3, mc = this.data.myCrew;
+    if (mc) {
+      cv.fill(x + 2, yy, w - 4, 1, [34, 40, 70]);
+      cv.text(x + 3, yy, `#${mc.rank}`.padStart(4), T.cyan, [34, 40, 70], true);
+      cv.text(x + 9, yy, `[${mc.crew.tag}] your crew · ${mc.crew.members} member${mc.crew.members === 1 ? '' : 's'}`, T.cyan, [34, 40, 70], true);
+      const v = val(mc.crew); cv.text(x + w - 4 - v.length, yy, v, T.gold, [34, 40, 70], true);
+    } else cv.text(x + 3, yy, CREW_HINT, T.dim, BOX_BG);
+    cv.text(x + 3, y + h - 2, `${fmt(rows.length)} crew${rows.length === 1 ? '' : 's'} this season · live`, T.dim, BOX_BG);
     cv.center(cv.h - 1, '←→ switch board · ↑↓ scroll · Esc back', T.dim);
   }
   key(k) {
+    if (k === 't' || k === 'T') {
+      if (!this.data || !this.data.myTag) { this.flash = { text: CREW_HINT, at: Date.now() }; sound.play('error'); return; }
+      this.crewOnly = !this.crewOnly; this.scroll = 0; click(); return;
+    }
     if (k === 'right' || k === 'tab') { this.tab = (this.tab + 1) % LB_TABS.length; this.scroll = 0; click(); }
     else if (k === 'left') { this.tab = (this.tab + LB_TABS.length - 1) % LB_TABS.length; this.scroll = 0; click(); }
     else if (k === 'up') this.scroll--;

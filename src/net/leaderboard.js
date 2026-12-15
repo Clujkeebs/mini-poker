@@ -131,10 +131,29 @@ class Leaderboard {
   top(limit = 50, me = '', decorate = () => null) {
     const rows = this.all(), sorted = this.cache.sorted, data = { players: rows.length, me: {} };
     for (const c of CATS) {
-      data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}, decorate(r) || {}));
+      data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}, r === sorted.bankroll[0] ? { king: true } : {}, decorate(r) || {}));
       if (me) { const i = sorted[c].findIndex(r => r.id === me); if (i >= 0) data.me[c] = { rank: i + 1, row: PUBLIC(sorted[c][i]) }; }
     }
     return data;
+  }
+  // Crews: players who share a tag (from their player card) ranked by their chips together.
+  // tagOf(row) → { tag, tagColor } or null. Returns { crews, myTag, myCrew: { rank, crew } }.
+  crews(tagOf, me = '', limit = 50) {
+    const groups = new Map();
+    let myTag = '';
+    for (const r of this.all()) {
+      const t = tagOf(r), tag = t && t.tag;
+      if (!tag) continue;
+      if (me && r.id === me) myTag = tag;
+      let g = groups.get(tag);
+      if (!g) groups.set(tag, g = { tag, tagColor: t.tagColor, members: 0, bankroll: 0, levels: 0, sngWins: 0, captain: null });
+      g.members++; g.bankroll += r.bankroll || 0; g.levels += r.level || 0; g.sngWins += r.sngWins || 0;
+      if (!g.captain || (r.bankroll || 0) > g.captain.bankroll) g.captain = { name: r.name, bankroll: r.bankroll || 0 };
+    }
+    const list = [...groups.values()].sort((a, b) => b.bankroll - a.bankroll || b.members - a.members)
+      .map(g => ({ tag: g.tag, tagColor: g.tagColor, members: g.members, bankroll: g.bankroll, avgLevel: Math.round(g.levels / g.members), sngWins: g.sngWins, captain: g.captain.name, you: !!myTag && g.tag === myTag || undefined }));
+    const i = myTag ? list.findIndex(g => g.tag === myTag) : -1;
+    return { crews: list.slice(0, limit), myTag, myCrew: i >= 0 ? { rank: i + 1, crew: list[i] } : null };
   }
 }
 

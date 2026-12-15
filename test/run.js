@@ -1168,6 +1168,28 @@ test('admin gifts can send wheel spins', () => {
   if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
 });
 
+test('leaderboard crews: tags group players, ranked by chips together; the richest wears the crown', () => {
+  const old = process.env.DATA_DIR; process.env.DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crew-'));
+  const { Leaderboard } = require('../src/net/leaderboard');
+  const b = new Leaderboard();
+  b.sshRows = () => [];
+  const add = (id, name, bankroll, level) => { b.scores[id] = { id, name, bankroll, level, net: 0, hands: 1 }; };
+  add('a', 'King', 9e6, 20); add('b', 'The Jug', 5e6, 14); add('c', 'Sammy', 4e6, 10); add('d', 'Bob', 1e6, 3); add('e', 'Loner', 2e6, 5);
+  const tags = { b: 'JUG', c: 'JUG', d: 'ACE' };
+  const tagOf = r => (tags[r.id] ? { tag: tags[r.id], tagColor: '#66ccff' } : null);
+  const r = b.crews(tagOf, 'c');
+  assert.deepStrictEqual(r.crews.map(g => [g.tag, g.members, g.bankroll, g.captain]), [['JUG', 2, 9e6, 'The Jug'], ['ACE', 1, 1e6, 'Bob']]);
+  assert.strictEqual(r.myTag, 'JUG');
+  assert.ok(r.crews[0].you && !r.crews[1].you);
+  assert.strictEqual(r.myCrew.rank, 1);
+  const none = b.crews(tagOf, 'e');
+  assert.strictEqual(none.myTag, ''); assert.strictEqual(none.myCrew, null, 'no tag, no crew');
+  assert.deepStrictEqual(b.crews(() => null).crews, [], 'no tags, no crews');
+  const top = b.top(50, 'c');
+  assert.ok(top.bankroll[0].king && top.level[0].king && !top.bankroll[1].king, 'crown follows the richest player to every board');
+  if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); } catch (e) { console.log('  ✗', name); console.error(e); process.exit(1); }
