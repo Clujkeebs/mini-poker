@@ -63,7 +63,9 @@ class SoloConnection extends EventEmitter {
     });
     this.id = this.table.addHuman(o.name, view => this.emit('view', view, null));
     this.table.opts.heroId = this.id;
-    for (let i = 0; i < o.bots; i++) this.table.addBot();
+    // a saved tournament brings its own players back; a save that doesn't add up starts nothing
+    if (o.restore) this.restored = this.table.restore(o.restore, o.restoreChips);
+    else for (let i = 0; i < o.bots; i++) this.table.addBot();
     setImmediate(() => this.table.start());
   }
   setOptions(o) { Object.assign(this.table.opts, o); }

@@ -215,6 +215,41 @@ class Table {
     this._step();
   }
 
+  // ── saving a tournament ──
+  // Only between hands (no cards out), so you can't save to dodge a bad hand.
+  snapshot() {
+    const e = this.engine, T = this.opts.tournament;
+    if (!T || this.finished || (e.status !== 'waiting' && e.status !== 'hand_done')) return null;
+    const seats = [...this.players.values()].filter(p => !p.out && e.seats[p.seat]).map(p => ({
+      seat: p.seat, name: p.name, chips: e.seats[p.seat].chips, isBot: p.isBot, style: p.style || null, guest: p.guest || null, hero: p.id === this.opts.heroId,
+    }));
+    if (!seats.some(s => s.hero)) return null;
+    return { handsPlayed: this.handsPlayed, level: this.level, places: this.places.map(x => ({ name: x.name, place: x.place })), dealer: e.dealer, sb: e.sb, bb: e.bb, seats };
+  }
+  // Put a saved tournament back on the table (before start). Returns false if the save doesn't add up.
+  restore(snap, totalChips) {
+    const e = this.engine, hero = this.players.get(this.opts.heroId);
+    if (!snap || !Array.isArray(snap.seats) || !hero) return false;
+    const seats = snap.seats.filter(s => s && Number.isInteger(s.seat) && s.seat >= 0 && s.seat < MAX_SEATS && Number.isInteger(s.chips) && s.chips >= 0);
+    if (seats.length !== snap.seats.length || seats.filter(s => s.hero).length !== 1 || new Set(seats.map(s => s.seat)).size !== seats.length) return false;
+    // tournament chips never appear or vanish: the stacks must add up to what everyone started with
+    if (totalChips && seats.reduce((a, s) => a + s.chips, 0) !== totalChips) return false;
+    e.seats.fill(null);
+    this.players.clear();
+    for (const s of seats) {
+      if (s.hero) { e.addPlayer({ id: hero.id, name: hero.name, chips: s.chips }, s.seat); hero.seat = s.seat; this.players.set(hero.id, hero); continue; }
+      const id = 'b' + nextId++;
+      e.addPlayer({ id, name: String(s.name).slice(0, 20), chips: s.chips, isBot: true }, s.seat);
+      this.players.set(id, { id, name: String(s.name).slice(0, 20), seat: s.seat, isBot: true, guest: s.guest || null, style: bot.PERSONALITIES[s.style] ? s.style : 'pro' });
+    }
+    this.handsPlayed = Math.max(0, snap.handsPlayed | 0); this.level = Math.max(0, snap.level | 0);
+    this.places = Array.isArray(snap.places) ? snap.places.slice(0, 10) : [];
+    if (Number.isInteger(snap.dealer)) e.dealer = snap.dealer;
+    if (snap.sb > 0 && snap.bb > 0) { e.sb = snap.sb; e.bb = snap.bb; }
+    this.broadcast();
+    return true;
+  }
+
   _finish(place) {
     const T = this.opts.tournament;
     const total = Math.max(this.places.length + 1, (T && T.entrants) || 0);

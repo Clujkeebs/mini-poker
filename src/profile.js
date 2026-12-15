@@ -239,6 +239,7 @@ class Profile {
     this.spins = d.spins || 0;           // banked lucky-wheel spins (from levels and gifts)
     this.superSpins = d.superSpins || 0; // banked super-wheel spins
     this.spinBackfill = !!d.spinBackfill;
+    this.savedTourney = d.savedTourney || null; // one saved Sit & Go, used up when resumed
     // Level-up spins are new: players who already had levels get one spin per level they've reached
     // (and a super spin per 10 levels), once.
     if (!this.spinBackfill) {
@@ -313,7 +314,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -470,7 +471,7 @@ class Profile {
   }
   reset() {
     this.resetId = require('crypto').randomBytes(6).toString('hex');
-    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; // lastRefill/lastSpin survive a reset: no fresh wheel spin per reset
+    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.savedTourney = null; // lastRefill/lastSpin survive a reset: no fresh wheel spin per reset
     this._write();
   }
 }

@@ -1328,6 +1328,7 @@ class GameScreen {
     items.push({ label: 'Replay last hand', hint: 'Step through the last hands, with every action', action: () => { this.closePause(); openReplay(sessionHands.length - 1); } });
     items.push({ label: 'Export hand history', hint: 'Save this session\'s hands to a text file', action: () => { this.closePause(); exportHistory(this); } });
     items.push({ label: 'How to play', action: () => { this.closePause(); tutorial.open('poker'); } });
+    if (this.mode.extraPause) items.push(...this.mode.extraPause(this));
     items.push({ label: this.mode.leaveLabel || 'Leave table', action: () => this.exit(false), danger: true });
     items.push({ label: 'Quit game', action: () => { this.exit(true); quit(); }, danger: true });
     return items;
@@ -1774,14 +1775,16 @@ function startCareer(t) {
 }
 
 function sngMenu() {
-  const items = SNG_TIERS.map((t, i) => ({
+  const sv = profile.savedTourney, svTier = sv && tierFromRef(sv.ref);
+  const resumeItem = svTier ? [{ label: '▶ Resume saved tournament', right: `${svTier.name} · ${savedChips(sv)} chips`, hint: 'Pick up where you left off. The save is used up when you resume it', action: () => resumeSng() }] : [];
+  const items = resumeItem.concat(SNG_TIERS.map((t, i) => ({
     label: t.name,
     right: () => `buy-in $${fmt(t.buyIn)} · 1st $${fmt(t.buyIn * SNG_PAYOUT[0])}`,
     hint: () => (profile.bankroll >= t.buyIn ? `6 players · 1,500 chips · blinds rise every ${i >= 3 ? 6 : 8} hands · top 3 paid` : `Locked: you need $${fmt(t.buyIn)}`),
     locked: () => profile.bankroll < t.buyIn,
     lockText: () => `Need $${fmt(t.buyIn)} (you have $${fmt(profile.bankroll)})`,
-    action: () => startSng(Object.assign({ venue: `sng-${i}` }, t), i >= 3 ? 6 : 8),
-  }));
+    action: () => startSng(Object.assign({ venue: `sng-${i}`, ref: { kind: 'sng', i } }, t), i >= 3 ? 6 : 8),
+  })));
   for (const sp of SPIN_TIERS) items.push({
     label: sp.label, right: () => `buy-in $${fmt(sp.buyIn)} · ${Math.max(0, sp.max - spinsToday(sp))} left today`,
     hint: () => `3 players · hyper-turbo · winner takes 2x to 1000x: up to $${fmt(sp.buyIn * 1000)}!`,
@@ -1793,9 +1796,9 @@ function sngMenu() {
     label: b.name, right: () => `buy-in $${fmt(b.buyIn)} · $${fmt(b.bounty)} per knockout`,
     hint: () => `6 players · every player you knock out pays you $${fmt(b.bounty)} on the spot · top 3 also paid`,
     locked: () => profile.bankroll < b.buyIn, lockText: () => `Need $${fmt(b.buyIn)}`,
-    action: () => startSng(Object.assign({ venue: 'bounty' }, b), 7),
+    action: () => startSng(Object.assign({ venue: 'bounty', ref: { kind: 'bounty', i: BOUNTY_TIERS.indexOf(b) } }, b), 7),
   });
-  items.push({ label: 'Turbo Freeroll', right: 'free · 1st $1,000', hint: 'No buy-in. Blinds rise every 4 hands. Great when you are broke', action: () => startSng({ name: 'Turbo Freeroll', venue: 'freeroll', buyIn: 0, freeroll: 1000 }, 4) });
+  items.push({ label: 'Turbo Freeroll', right: 'free · 1st $1,000', hint: 'No buy-in. Blinds rise every 4 hands. Great when you are broke', action: () => startSng(FREEROLL(), 4) });
   items.push({ label: '♛ Tournament record', right: () => `${profile.stats.sngWins} won · ${tourney().played || profile.stats.sngPlayed} played`, hint: 'Your wins, cashes, profit, biggest Spin and bounties', action: () => setScreen(new TourneyRecord(sngMenu)) });
   items.push({ label: 'Back', action: pokerMenu });
   setScreen(new Menu('TOURNAMENTS', items, { back: pokerMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)} · prizes 1st ×3 · 2nd ×1.8 · 3rd ×1.2` }));
@@ -1821,6 +1824,26 @@ const BOUNTY_TIERS = [
   { name: 'Bounty Hunter Sit & Go', buyIn: 10000, bounty: 2000, bountyGame: true },
   { name: 'Big Bounty Sit & Go', buyIn: 250000, bounty: 50000, bountyGame: true },
 ];
+const FREEROLL = () => ({ name: 'Turbo Freeroll', venue: 'freeroll', buyIn: 0, freeroll: 1000, ref: { kind: 'freeroll' } });
+const spinTier = (sp, mult) => ({ name: `${sp.id === 'spin' ? 'Spin & Go' : sp.id === 'spin1m' ? 'Million Spin' : 'High Roller Spin'} ×${mult}`, venue: sp.venue, buyIn: sp.buyIn, prepaid: true, spin: true, spinTier: sp.id, prize: sp.buyIn * mult, players: 3, ref: { kind: 'spin', id: sp.id, mult } });
+// A saved tournament stores only which tournament it was. Prizes are rebuilt here from the game's
+// own tables, so editing a save can't turn a $1,000 Spin into a jackpot.
+function tierFromRef(ref) {
+  if (!ref || typeof ref !== 'object') return null;
+  if (ref.kind === 'sng' && SNG_TIERS[ref.i]) return Object.assign({ venue: `sng-${ref.i}`, ref: { kind: 'sng', i: ref.i } }, SNG_TIERS[ref.i]);
+  if (ref.kind === 'bounty' && BOUNTY_TIERS[ref.i]) return Object.assign({ venue: 'bounty', ref: { kind: 'bounty', i: ref.i } }, BOUNTY_TIERS[ref.i]);
+  if (ref.kind === 'freeroll') return FREEROLL();
+  const sp = ref.kind === 'spin' && SPIN_TIERS.find(x => x.id === ref.id);
+  if (sp && SPIN_TABLE.some(([m]) => m === ref.mult)) return spinTier(sp, ref.mult);
+  return null;
+}
+const savedChips = sv => { const h = sv && sv.snap && sv.snap.seats && sv.snap.seats.find(x => x.hero); return h ? fmt(h.chips) : '?'; };
+function resumeSng() {
+  const sv = profile.savedTourney, tier = sv && tierFromRef(sv.ref);
+  profile.savedTourney = null; profile.save(); // used up now, whatever happens next
+  if (!tier || ![3, 4, 6, 7, 8].includes(sv.handsPerLevel)) { toast('Saved tournament could not be loaded', 'The save was damaged, so it was removed', T.red); return sngMenu(); }
+  startSng(tier, sv.handsPerLevel, sv);
+}
 // lifetime tournament numbers (older saves start at zero)
 function tourney() {
   const t = profile.stats.tourney || (profile.stats.tourney = {});
@@ -1844,8 +1867,7 @@ function startSpin(sp = SPIN_TIERS[0]) {
   if (sp.id === 'spin') profile.stats.spinsToday++; else { profile.stats.spinTiers = profile.stats.spinTiers || {}; profile.stats.spinTiers[sp.id] = (profile.stats.spinTiers[sp.id] || 0) + 1; }
   const tr = tourney(); tr.spins++; tr.bestMult = Math.max(tr.bestMult, mult); if (sp.id === 'spin1m') { tr.millionPlayed++; profile.unlock('spin_million'); }
   profile.save();
-  const short = sp.id === 'spin' ? 'Spin & Go' : sp.id === 'spin1m' ? 'Million Spin' : 'High Roller Spin';
-  setScreen(new SpinReveal(mult, () => startSng({ name: `${short} ×${mult}`, venue: sp.venue, buyIn: sp.buyIn, prepaid: true, spin: true, spinTier: sp.id, prize: sp.buyIn * mult, players: 3 }, 3), sp));
+  setScreen(new SpinReveal(mult, () => startSng(spinTier(sp, mult), 3), sp));
 }
 class SpinReveal {
   constructor(mult, next, sp = SPIN_TIERS[0]) { this.mult = mult; this.next = next; this.sp = sp; this.at = Date.now(); this.done = false; setTimeout(() => this.finish(), sp.id === 'spin1m' ? 4600 : 3600); sound.play('shuffle'); }
@@ -1907,14 +1929,19 @@ class TourneyRecord {
   key(k) { if (k === 'escape' || k === 'enter' || k === 'q' || k === 'left') { click(); this.back(); } }
 }
 
-function startSng(tier, handsPerLevel) {
-  if (!tier.prepaid) profile.bankroll -= tier.buyIn;
-  { const tr = tourney(); tr.played++; tr.spent += tier.buyIn || 0; }
-  profile.stats.sngPlayed++; profile.event('sngPlayed'); profile.save();
+function startSng(tier, handsPerLevel, resume) {
+  // a resumed tournament was paid for (and counted) when it first started
+  if (!resume) {
+    if (!tier.prepaid) profile.bankroll -= tier.buyIn;
+    { const tr = tourney(); tr.played++; tr.spent += tier.buyIn || 0; }
+    profile.stats.sngPlayed++; profile.event('sngPlayed'); profile.save();
+  }
   sound.setTrack('neon');
-  const nBots = (tier.players || 6) - 1;
-  const conn = new SoloConnection(soloOpts({ bots: nBots, startingChips: tier.spin ? 500 : 1500, smallBlind: 10, tournament: { levels: SNG_LEVELS, handsPerLevel, entrants: nBots + 1 }, botStyles: ['rock', 'shark', 'maniac', 'pro', 'station', 'nit', 'bluffer', 'whale'] }));
-  let settled = null, lowStack = Infinity, lastChips = null, kos = 0, koHand = -1;
+  const nBots = (tier.players || 6) - 1, startChips = tier.spin ? 500 : 1500;
+  const conn = new SoloConnection(soloOpts({ bots: nBots, startingChips: startChips, smallBlind: 10, tournament: { levels: SNG_LEVELS, handsPerLevel, entrants: nBots + 1 }, botStyles: ['rock', 'shark', 'maniac', 'pro', 'station', 'nit', 'bluffer', 'whale'], restore: resume ? resume.snap : null, restoreChips: (nBots + 1) * startChips }));
+  if (resume && !conn.restored) { conn.close(); toast('Saved tournament could not be loaded', "Its chips didn't add up, so it was removed", T.red); return sngMenu(); }
+  let settled = null, lowStack = Infinity, lastChips = null, kos = 0, koHand = -1, savedQuit = false;
+  if (resume) { kos = resume.kos | 0; lowStack = resume.lowStack > 0 ? resume.lowStack : Infinity; lastChips = Array.isArray(resume.lastChips) ? resume.lastChips : null; koHand = resume.koHand != null ? resume.koHand : -1; }
   // bounty games: placements pay less, the rest is paid out as knockouts
   const payMult = tier.bountyGame ? 0.6 : 1;
   const prizeFor = place => tier.bountyGame ? Math.round(tier.buyIn * payMult * (SNG_PAYOUT[place - 1] || 0)) : tier.spin ? (place === 1 ? tier.prize : 0) : (tier.freeroll ? (place === 1 ? tier.freeroll : place === 2 ? Math.round(tier.freeroll * 0.4) : 0) : Math.round(tier.buyIn * (SNG_PAYOUT[place - 1] || 0)));
@@ -1936,6 +1963,16 @@ function startSng(tier, handsPerLevel) {
   };
   const mode = {
     kind: 'sng', venue: tier.venue || 'sng-0', tableName: tier.name, leaveLabel: 'Forfeit tournament',
+    // Save & quit: only between hands, one save slot, used up on resume (so it can't be used to replay hands)
+    extraPause: g => (tier.ref ? [{ label: 'Save & quit tournament', hint: 'Come back later from Tournaments. Works between hands', action: () => {
+      const snap = g.conn.table && g.conn.table.snapshot();
+      if (!snap) { toast('Finish this hand first', 'You can save between hands', T.gold); sound.play('error'); return; }
+      const replaced = !!profile.savedTourney;
+      profile.savedTourney = { ref: tier.ref, handsPerLevel, snap, kos, lowStack: lowStack === Infinity ? 0 : lowStack, lastChips, koHand, savedAt: Date.now() };
+      profile.save(); savedQuit = true;
+      toast('Tournament saved', replaced ? 'Resume it from Tournaments · your older save was forfeited' : 'Resume it any time from Tournaments', T.green);
+      g.closePause(); g.exit(false);
+    } }] : []),
     hud: tier.bountyGame ? `BOUNTY $${fmt(tier.bounty)} per knockout · 1st $${fmt(prizeFor(1))} · 2nd $${fmt(prizeFor(2))} · 3rd $${fmt(prizeFor(3))}` : tier.spin ? `JACKPOT $${fmt(tier.prize)} · winner takes all` : `Prize pool · 1st $${fmt(prizeFor(1))} · 2nd $${fmt(prizeFor(2))}${prizeFor(3) ? ` · 3rd $${fmt(prizeFor(3))}` : ''}`,
     onView(v) {
       const me = v.you >= 0 && v.seats[v.you];
@@ -1973,9 +2010,10 @@ function startSng(tier, handsPerLevel) {
     },
     finishKey(k, g) {
       if (k === 'enter' || k === 'escape') g.exit(true);
-      else if ((k === 'r' || k === 'R') && profile.bankroll >= tier.buyIn) { g.exited = true; g.conn.close(); g.tracker.endSession(); if (tier.spin) startSpin(SPIN_TIERS.find(x => x.id === tier.spinTier) || SPIN_TIERS[0]); else startSng(tier, handsPerLevel); }
+      else if ((k === 'r' || k === 'R') && profile.bankroll >= tier.buyIn) { g.exited = true; g.conn.close(); g.tracker.endSession(); if (tier.spin) startSpin(SPIN_TIERS.find(x => x.id === tier.spinTier) || SPIN_TIERS[0]); else startSng(tierFromRef(tier.ref) || tier, handsPerLevel); }
     },
     onLeave(me, g, forced) {
+      if (savedQuit) return sngMenu();
       if (!settled && !(g.view && g.view.finished)) toast('Tournament forfeited', tier.buyIn ? `Buy-in of $${fmt(tier.buyIn)} lost` : 'Better luck next time', T.red);
       if (!forced || settled) mainMenu(); else mainMenu();
     },
@@ -2812,4 +2850,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

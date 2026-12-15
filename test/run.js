@@ -1036,6 +1036,20 @@ test('coach: right move with reasons, tuned to level and play style', () => {
   assert.ok(c.advise(s2, { level: 'new', fast: true }).terms.some(t => /Pot odds/.test(t)));
   assert.strictEqual(c.advise(s2, { level: 'sharp', fast: true }).terms.length, 0);
   assert.ok(c.draws([card(14, 0), card(5, 0)], [card(12, 0), card(7, 0), card(2, 1)]).outs >= 9);
+  // a made straight is not a draw
+  assert.strictEqual(c.draws([card(9, 0), card(8, 1)], [card(7, 2), card(6, 3), card(5, 0)]).outs, 0);
+  // board dangers: a flush is possible and you don't have one
+  assert.ok(/flush is possible/.test(c.boardDangers([card(14, 1), card(14, 2)], [card(9, 0), card(4, 0), card(13, 0)]).join()));
+  assert.deepStrictEqual(c.boardDangers([card(14, 0), card(2, 0)], [card(9, 0), card(4, 0), card(13, 0)]), [], 'you have the flush: nothing to fear from it');
+  a = c.advise(spot([card(14, 1), card(14, 2)], [card(9, 0), card(4, 0), card(13, 0)], 0, 200), { level: 'new', fast: true });
+  assert.ok(a.why.some(w => /Careful: .*flush/.test(w)), a.why.join(' | '));
+  // small pair, cheap call, deep stack: set mining
+  a = c.advise(spot([card(4, 0), card(4, 1)], [], 60, 90), { level: 'new' });
+  assert.strictEqual(a.concept, 'Set mining'); assert.strictEqual(a.move, 'call');
+  // short of chips: a big raise becomes all-in
+  const short = spot([card(9, 0), card(9, 1)], [card(9, 2), card(4, 3), card(13, 0)], 0, 400); short.legal.chips = 300; short.legal.maxRaiseTo = 300;
+  a = c.advise(short, { level: 'new', fast: true });
+  assert.strictEqual(a.move, 'allin'); assert.strictEqual(a.concept, 'Pot committed');
   // play style shows up in the advice
   a = c.advise(spot([card(7, 0), card(2, 1)], [], 120, 150), { level: 'learning', style: { hands: 50, label: 'Calling Station' } });
   assert.ok(/Calling Station/.test(a.personal));
@@ -1188,6 +1202,41 @@ test('leaderboard crews: tags group players, ranked by chips together; the riche
   const top = b.top(50, 'c');
   assert.ok(top.bankroll[0].king && top.level[0].king && !top.bankroll[1].king, 'crown follows the richest player to every board');
   if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
+});
+
+test('saved tournaments: only between hands, chips must add up, prizes come from the game, one use', () => {
+  const { Table } = require('../src/game/table');
+  const T = { levels: [[10, 20], [15, 30], [25, 50]], handsPerLevel: 6, entrants: 3 };
+  const mk = () => { const t = new Table({ startingChips: 1500, tournament: T, autoRefillBots: false, nextHandDelay: 0 }); const id = t.addHuman('Me', () => {}); t.opts.heroId = id; return t; };
+  const t = mk(); t.addBot('rock'); t.addBot('maniac');
+  const e = t.engine;
+  e.seats[1].chips = 2500; e.seats[2].chips = 500; t.handsPlayed = 9; t.level = 1; e.sb = 15; e.bb = 30;
+  e.status = 'betting';
+  assert.strictEqual(t.snapshot(), null, 'no saving in the middle of a hand');
+  e.status = 'hand_done';
+  const snap = JSON.parse(JSON.stringify(t.snapshot()));
+  assert.ok(snap && snap.seats.length === 3 && snap.handsPlayed === 9 && snap.bb === 30);
+  // resume: same stacks, same blinds, same bots
+  const r = mk();
+  assert.ok(r.restore(snap, 4500));
+  assert.deepStrictEqual(r.engine.seats.filter(Boolean).map(x => x.chips), [1500, 2500, 500]);
+  assert.strictEqual(r.engine.bb, 30); assert.strictEqual(r.handsPlayed, 9);
+  assert.strictEqual(r.engine.seats[snap.seats.find(x => x.hero).seat].id, r.opts.heroId, 'hero is back in their seat');
+  // a save edited to give the hero more chips doesn't load
+  const cheat = JSON.parse(JSON.stringify(snap)); cheat.seats.find(x => x.hero).chips = 1e9;
+  assert.ok(!mk().restore(cheat, 4500), 'chips that do not add up');
+  const two = JSON.parse(JSON.stringify(snap)); two.seats.forEach(x => { x.hero = true; });
+  assert.ok(!mk().restore(two, 4500), 'only one hero');
+  // the save keeps only which tournament it was; prizes are rebuilt
+  const { _test } = require('../src/app');
+  assert.strictEqual(_test.tierFromRef({ kind: 'spin', id: 'spin', mult: 1000 }).prize, 1000 * 1000);
+  assert.strictEqual(_test.tierFromRef({ kind: 'spin', id: 'spin', mult: 999999 }), null, 'made-up multiplier');
+  assert.strictEqual(_test.tierFromRef({ kind: 'sng', i: 99 }), null);
+  assert.strictEqual(_test.tierFromRef({ kind: 'freeroll', prize: 1e12 }).freeroll, 1000, 'extra fields are ignored');
+  // the save slot is used up as soon as you resume, even when the save is broken
+  const app = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+  assert.ok(/function resumeSng\(\) \{\n  const sv = profile\.savedTourney, tier = sv && tierFromRef\(sv\.ref\);\n  profile\.savedTourney = null; profile\.save\(\);/.test(app), 'resume clears the save first');
+  assert.ok(/if \(!resume\) \{\n    if \(!tier\.prepaid\) profile\.bankroll -= tier\.buyIn;/.test(app), 'resuming never charges or counts the buy-in twice');
 });
 
 (async () => {
