@@ -93,7 +93,7 @@ ${head}
 <main>${body}</main>
 <footer class="foot"><div class="wrap footin">
   <div><span class="brand-suit">♠</span> Mini Poker v${esc(v)} · made by Clujkeebs<br><span class="dim">Play money only: chips can't be bought, sold or cashed out.</span></div>
-  <div class="footlinks"><a href="/games">Games</a><a href="/academy">Academy</a><a href="/leaderboard">Leaderboard</a><a href="/studio">Card Studio</a><a href="/store">Store</a><a href="/sponsor">Sponsor</a><a href="/faq">FAQ</a>${ITCH_URL() ? `<a href="${esc(ITCH_URL())}">itch.io</a>` : ''}<a href="${GITHUB}">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <div class="footlinks"><a href="/games">Games</a><a href="/academy">Academy</a><a href="/leaderboard">Leaderboard</a><a href="/studio">Card Studio</a><a href="/store">Store</a><a href="/sponsor">Sponsor</a><a href="/faq">FAQ</a>${ITCH_URL() ? `<a href="${esc(ITCH_URL())}">itch.io</a>` : ''}<a href="${GITHUB}">GitHub</a><a href="${esc(CONTACT())}">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   ${SPONSOR() ? `<div class="presented">Presented by ${SPONSOR().url ? `<a href="${esc(SPONSOR().url)}" rel="sponsored noopener">${esc(SPONSOR().name)}</a>` : esc(SPONSOR().name)}</div>` : ''}
 </div></footer>
 <div class="cookiebar" id="cookiebar" hidden><p>One cookie keeps you logged in. No ads, no tracking. <a href="/privacy">Privacy</a></p><button class="btn sm" id="cookieok">OK</button></div>
@@ -196,6 +196,7 @@ function home(ctx) {
     <h1>Free Texas Hold'em that runs in your terminal.</h1>
     <p class="lede">Play poker against bots with real personalities, or against your friends with a room code. There are 18 casino games on the side. It's all play money, so there's nothing to lose.</p>
     <div class="row"><a class="btn" href="/play">Play in your browser</a><a class="btn ghost" href="#start">Install it</a></div>
+    ${(n => (n > 0 ? `<p class="dim small proof">★ <b>${n.toLocaleString('en-US')} player${n === 1 ? '' : 's'}</b> on this season's <a href="/leaderboard">leaderboard</a> · free, no ads, no tracking · <a href="${GITHUB}">source on GitHub</a></p>` : ''))(ctx && ctx.board ? ctx.board.all().length : 0)}
   </div>
   <div class="heroterm">${terminal('heroterm')}</div>
 </div></section>

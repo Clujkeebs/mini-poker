@@ -1201,6 +1201,9 @@ test('leaderboard crews: tags group players, ranked by chips together; the riche
   assert.deepStrictEqual(b.crews(() => null).crews, [], 'no tags, no crews');
   const top = b.top(50, 'c');
   assert.ok(top.bankroll[0].king && top.level[0].king && !top.bankroll[1].king, 'crown follows the richest player to every board');
+  // your rival is the player one place above you
+  assert.deepStrictEqual(top.me.bankroll.ahead, { name: 'The Jug', value: 5e6 }, 'Sammy (3rd) chases The Jug');
+  assert.strictEqual(b.top(50, 'a').me.bankroll.ahead, undefined, 'nobody is ahead of first place');
   if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
 });
 

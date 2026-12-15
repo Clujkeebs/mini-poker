@@ -910,7 +910,7 @@ function submitScore(force) {
 }
 function fetchBoard() {
   return bgFetch(httpBase() + '/leaderboard?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(d => {
-    if (d && d.me && d.me.bankroll) myRank = { rank: d.me.bankroll.rank, players: d.players };
+    if (d && d.me && d.me.bankroll) myRank = { rank: d.me.bankroll.rank, players: d.players, ahead: d.me.bankroll.ahead || null, mine: d.me.bankroll.row ? d.me.bankroll.row.bankroll : 0 };
     return d;
   });
 }
@@ -2683,7 +2683,7 @@ function pokerMenu() {
 
 function profileMenu() {
   setScreen(new Menu('PROFILE', [
-    { label: 'Leaderboards', right: () => (myRank ? `#${fmt(myRank.rank)} of ${fmt(myRank.players)}` : 'worldwide'), hint: 'Everyone who plays, worldwide: richest, highest level, biggest wins', action: () => setScreen(new LeaderboardScreen(profileMenu)) },
+    { label: 'Leaderboards', right: () => (myRank ? `#${fmt(myRank.rank)} of ${fmt(myRank.players)}` : 'worldwide'), hint: () => (myRank && myRank.ahead ? `Next to catch: ${myRank.ahead.name}, $${fmt(Math.max(1, myRank.ahead.value - myRank.mine))} ahead of you on the Richest board` : myRank && myRank.rank === 1 ? 'You are the richest player in the world. Stay there!' : 'Everyone who plays, worldwide: richest, highest level, biggest wins'), action: () => setScreen(new LeaderboardScreen(profileMenu)) },
     { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },

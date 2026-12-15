@@ -132,7 +132,11 @@ class Leaderboard {
     const rows = this.all(), sorted = this.cache.sorted, data = { players: rows.length, me: {} };
     for (const c of CATS) {
       data[c] = sorted[c].slice(0, limit).map(r => Object.assign(PUBLIC(r), me && r.id === me ? { you: true } : {}, r === sorted.bankroll[0] ? { king: true } : {}, decorate(r) || {}));
-      if (me) { const i = sorted[c].findIndex(r => r.id === me); if (i >= 0) data.me[c] = { rank: i + 1, row: PUBLIC(sorted[c][i]) }; }
+      if (me) {
+        const i = sorted[c].findIndex(r => r.id === me);
+        // your rival: the player one place above you, so you know who to catch
+        if (i >= 0) data.me[c] = Object.assign({ rank: i + 1, row: PUBLIC(sorted[c][i]) }, i > 0 ? { ahead: { name: sorted[c][i - 1].name, value: sorted[c][i - 1][c] || 0 } } : {});
+      }
     }
     return data;
   }
