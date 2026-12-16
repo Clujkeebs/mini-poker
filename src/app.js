@@ -401,6 +401,22 @@ function profileLine(cv, y) {
 }
 
 // ───────────────────────────── menu screen ─────────────────────────────
+// A poker word a day on the main menu: the player is a beginner, so teach one term at a time.
+function drawWordOfDay(cv, top, bottom) {
+  if (bottom - top < 4 || cv.w < 60) return;
+  const G = require('./academy').GLOSSARY, day = Math.floor(Date.now() / 864e5), [word, , meaning] = G[day % G.length];
+  const w = Math.min(cv.w - 6, 76), x = Math.round(cv.w / 2 - w / 2), y = Math.round((top + bottom) / 2) - 2;
+  const lines = wrapWords(meaning, w - 4).slice(0, Math.max(1, bottom - y - 2));
+  cv.text(x + 1, y, `✎ Poker word of the day: ${word}`, T.gold, null, true);
+  lines.forEach((l, i) => cv.text(x + 3, y + 1 + i, l, [185, 190, 205]));
+}
+function wrapWords(text, width) {
+  const out = []; let line = '';
+  for (const word of String(text).split(/\s+/)) { if ((line + ' ' + word).trim().length > width) { out.push(line); line = word; } else line = (line + ' ' + word).trim(); }
+  if (line) out.push(line);
+  return out;
+}
+
 class Menu {
   constructor(title, items, opts = {}) { this.title = title; this.items = items; this.sel = 0; this.opts = opts; }
   draw(cv) {
@@ -445,7 +461,10 @@ class Menu {
     const it = this.items[this.sel];
     const hint = it && (typeof it.hint === 'function' ? it.hint() : it.hint);
     if (hint) cv.center(Math.min(cv.h - 3, y + (step === 2 ? 0 : 1)), hint.slice(0, cv.w - 2), T.gray);
-    cv.center(cv.h - 1, `↑↓ choose · Enter select · Esc back      v${pkg.version}`, T.dim);
+    if (this.opts.wordOfDay) drawWordOfDay(cv, y + (step === 2 ? 2 : 3), cv.h - 3);
+    cv.center(cv.h - 1, `↑↓ or 1-9 choose · Enter select · Esc back      v${pkg.version}`, T.dim);
+    const song = sound.nowPlaying && sound.PLAYLIST && sound.PLAYLIST[sound.nowPlaying()];
+    if (song && cfg.music && cfg.musicVolume && cv.w >= 90) cv.text(2, cv.h - 1, `♪ ${song}`.slice(0, 26), [120, 200, 150]); // what's playing, bottom-left
     if (this.opts.footer) cv.center(cv.h - 2, typeof this.opts.footer === 'function' ? this.opts.footer() : this.opts.footer, T.dim);
   }
   key(k) {
@@ -2867,11 +2886,11 @@ function mainMenu() {
     { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
     { label: profile.spinReady() || profile.superSpins > 0 || profile.megaSpins > 0 ? '✦  Wheel spins  ← spin now!' : '✦  Wheel spins', right: () => `${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}${profile.superSpins ? ` · ${profile.superSpins} super` : ''}${profile.megaSpins ? ` · ${profile.megaSpins} mega` : ''}`, hint: 'Spin for chips, extra spins, XP and cosmetics you can only win on the wheel', action: wheelMenu },
     { label: '♣  Play online', right: 'public · friends', hint: 'Public tables with players from everywhere, or a private table with friends', action: onlineMenu },
-    { label: '★  Leaderboards & profile', right: () => (profile.spinReady() ? '★ free spin!' : myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
+    { label: '★  Leaderboards & profile', right: () => (myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
     { label: '   Quit', action: quit },
   );
-  setScreen(new Menu(null, items, { back: quit, footer: () => (sponsorInfo ? `Presented by ${sponsorInfo.name}${sponsorInfo.tagline ? ' · ' + sponsorInfo.tagline : ''}` : 'Support mini poker · ko-fi.com/clujkeebs') }));
+  setScreen(new Menu(null, items, { back: quit, wordOfDay: true, footer: () => (sponsorInfo ? `Presented by ${sponsorInfo.name}${sponsorInfo.tagline ? ' · ' + sponsorInfo.tagline : ''}` : 'Support mini poker · ko-fi.com/clujkeebs') }));
 }
 
 // Both wheels in one place, straight from the main menu

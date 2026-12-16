@@ -501,7 +501,8 @@ function renderMusic(name) {
   }[name] || null;
   const cfgT = T || { bpm: 92, prog: [[50, [65, 69, 72, 76]]], per: 2 };
   const beat = 60 / cfgT.bpm, bars = MUSIC_BARS, bar = beat * 4, len = bar * bars;
-  const s = stereo(len + 0.01);
+  const D = stereo(len + 0.01), B = stereo(len + 0.01), M = stereo(len + 0.01), kicks = [];
+  const putK = (k, at, g, pan) => { put(D, k, at, g, pan); if (g >= 0.4) kicks.push(at); };
   const chordAt = b => cfgT.prog[Math.floor(b / cfgT.per) % cfgT.prog.length];
   const sw = name === 'lofi' ? 0.17 : name === 'lounge' ? 0.16 : 0; // swing
   const at8 = (t0, e) => t0 + e * beat / 2 + (e % 2 ? beat * sw : 0);
@@ -510,43 +511,43 @@ function renderMusic(name) {
     const t0 = b * bar, [root, voicing] = chordAt(b), sec = section(b), next = chordAt(b + 1)[0];
     if (name === 'lounge') {
       const walk = [root, root + (b % 2 ? 4 : 3), root + 7, next + (next > root ? -1 : 1)];
-      if (sec !== 'intro') walk.forEach((n, k) => put(s, bassPluck(midi(n - 12), beat * 0.95), t0 + k * beat, 0.9, -0.05));
-      else put(s, bassPluck(midi(root - 12), bar * 0.9), t0, 0.8, 0);
+      if (sec !== 'intro') walk.forEach((n, k) => put(B, bassPluck(midi(n - 12), beat * 0.95), t0 + k * beat, 0.9, -0.05));
+      else put(B, bassPluck(midi(root - 12), bar * 0.9), t0, 0.8, 0);
       const hits = b % 2 ? [[0, 1.4], [2.5, 1.2]] : [[0.5, 1.0], [2, 1.6]];
-      for (const [pos, d] of hits) voicing.forEach((n, k) => put(s, epiano(midi(n - 12), d * beat + 0.3, 0.55), t0 + pos * beat + (pos % 1 ? beat * sw : 0) + k * 0.006, sec === 'break' ? 0.1 : 0.15, -0.3 + k * 0.2));
-      for (let q = 0; q < 4 && sec !== 'intro'; q++) { put(s, ride(), t0 + q * beat, 0.15, 0.4); if (q % 2) put(s, ride(0.6), t0 + q * beat + beat * 0.66, 0.1, 0.4); }
-      if (sec !== 'intro' && sec !== 'break') { put(s, brush(), t0 + beat, 0.22, -0.2); put(s, brush(), t0 + 3 * beat, 0.22, -0.2); put(s, kick(0.6), t0, 0.33, 0); }
-      if (sec === 'build' && b === bars - 1) [0, 0.66, 1.33, 2, 2.66, 3.33].forEach(p => put(s, brush(), t0 + p * beat, 0.18, 0.1));
+      for (const [pos, d] of hits) voicing.forEach((n, k) => put(M, epiano(midi(n - 12), d * beat + 0.3, 0.55), t0 + pos * beat + (pos % 1 ? beat * sw : 0) + k * 0.006, sec === 'break' ? 0.1 : 0.15, -0.3 + k * 0.2));
+      for (let q = 0; q < 4 && sec !== 'intro'; q++) { put(D, ride(), t0 + q * beat, 0.15, 0.4); if (q % 2) put(D, ride(0.6), t0 + q * beat + beat * 0.66, 0.1, 0.4); }
+      if (sec !== 'intro' && sec !== 'break') { put(D, brush(), t0 + beat, 0.22, -0.2); put(D, brush(), t0 + 3 * beat, 0.22, -0.2); putK(kick(0.6), t0, 0.33, 0); }
+      if (sec === 'build' && b === bars - 1) [0, 0.66, 1.33, 2, 2.66, 3.33].forEach(p => put(D, brush(), t0 + p * beat, 0.18, 0.1));
     } else if (name === 'floor') {
       const kickOn = sec !== 'break';
       for (let q = 0; q < 4; q++) {
-        if (kickOn) put(s, kick(1), t0 + q * beat, 0.55, 0);
-        if (sec !== 'intro') put(s, hat(), t0 + q * beat + beat / 2, 0.14, 0.3);
-        if (q % 2 && sec !== 'intro' && sec !== 'break') put(s, clap(), t0 + q * beat, 0.25, -0.1);
+        if (kickOn) putK(kick(1), t0 + q * beat, 0.55, 0);
+        if (sec !== 'intro') put(D, hat(), t0 + q * beat + beat / 2, 0.14, 0.3);
+        if (q % 2 && sec !== 'intro' && sec !== 'break') put(D, clap(), t0 + q * beat, 0.25, -0.1);
       }
-      if (sec === 'lift') for (let e = 0; e < 16; e += 2) put(s, hat(), t0 + e * beat / 4 + beat / 4, 0.06, -0.3);
-      if (b % cfgT.per === 0) voicing.forEach((n, k) => put(s, pad(midi(n - 12), bar * cfgT.per + 0.2, { attack: sec === 'break' ? 1.5 : 0.6, release: 0.8 }), t0, sec === 'break' ? 0.14 : 0.1, -0.4 + k * 0.27));
-      if (kickOn) for (let e = 0; e < 8; e++) put(s, bassPluck(midi(root - 12 + (e === 7 ? 7 : 0)), beat * 0.45), t0 + e * beat / 2, e % 2 ? 0.6 : 0.75, 0);
+      if (sec === 'lift') for (let e = 0; e < 16; e += 2) put(D, hat(), t0 + e * beat / 4 + beat / 4, 0.06, -0.3);
+      if (b % cfgT.per === 0) voicing.forEach((n, k) => put(M, pad(midi(n - 12), bar * cfgT.per + 0.2, { attack: sec === 'break' ? 1.5 : 0.6, release: 0.8 }), t0, sec === 'break' ? 0.14 : 0.1, -0.4 + k * 0.27));
+      if (kickOn) for (let e = 0; e < 8; e++) put(B, bassPluck(midi(root - 12 + (e === 7 ? 7 : 0)), beat * 0.45), t0 + e * beat / 2, e % 2 ? 0.6 : 0.75, 0);
       const arp = [voicing[0], voicing[1], voicing[2], voicing[3], voicing[2], voicing[1]];
-      for (let e = 0; e < 16; e++) put(s, pluck(midi(arp[e % arp.length] + 12), 0.3), t0 + e * beat / 4, sec === 'break' ? 0.05 : 0.08, Math.sin(e * 0.7) * 0.5);
-      if (sec === 'build') for (let e = 0; e < (b === bars - 1 ? 16 : 8); e++) put(s, snare(0.4 + e / 30), t0 + e * beat / (b === bars - 1 ? 4 : 2), 0.12, 0);
+      for (let e = 0; e < 16; e++) put(M, pluck(midi(arp[e % arp.length] + 12), 0.3), t0 + e * beat / 4, sec === 'break' ? 0.05 : 0.08, Math.sin(e * 0.7) * 0.5);
+      if (sec === 'build') for (let e = 0; e < (b === bars - 1 ? 16 : 8); e++) put(D, snare(0.4 + e / 30), t0 + e * beat / (b === bars - 1 ? 4 : 2), 0.12, 0);
     } else if (name === 'lofi') {
       const pat = [[0, 'k'], [1, 's'], [1.75, 'k'], [2.5, 'k'], [3, 's']];
-      if (sec !== 'intro') for (const [p, w] of pat) w === 'k' ? put(s, kick(0.7), t0 + p * beat, 0.45, 0) : put(s, filt(snare(0.8), 'lp', 4000), t0 + p * beat, 0.22, 0.05);
-      for (let e = 0; e < 8; e++) if (sec !== 'break') put(s, filt(hat(), 'lp', 9000), at8(t0, e), e % 2 ? 0.05 : 0.08, 0.25);
-      voicing.forEach((n, k) => put(s, filt(epiano(midi(n - 12), bar * 0.95, 0.4), 'lp', 2400), t0 + k * 0.018 + (b % 2 ? beat * 0.5 : 0), 0.16, -0.3 + k * 0.2));
-      if (sec !== 'intro') { put(s, bassPluck(midi(root - 12), beat * 1.8), t0, 0.85, 0); put(s, bassPluck(midi(root - 12 + 7), beat * 0.9), t0 + 2.5 * beat, 0.6, 0); }
+      if (sec !== 'intro') for (const [p, w] of pat) w === 'k' ? putK(kick(0.7), t0 + p * beat, 0.45, 0) : put(D, filt(snare(0.8), 'lp', 4000), t0 + p * beat, 0.22, 0.05);
+      for (let e = 0; e < 8; e++) if (sec !== 'break') put(D, filt(hat(), 'lp', 9000), at8(t0, e), e % 2 ? 0.05 : 0.08, 0.25);
+      voicing.forEach((n, k) => put(M, filt(epiano(midi(n - 12), bar * 0.95, 0.4), 'lp', 2400), t0 + k * 0.018 + (b % 2 ? beat * 0.5 : 0), 0.16, -0.3 + k * 0.2));
+      if (sec !== 'intro') { put(B, bassPluck(midi(root - 12), beat * 1.8), t0, 0.85, 0); put(B, bassPluck(midi(root - 12 + 7), beat * 0.9), t0 + 2.5 * beat, 0.6, 0); }
     } else if (name === 'neon') {
       const drums = sec !== 'intro' && sec !== 'break';
       for (let q = 0; q < 4; q++) {
-        if (drums && q % 2 === 0) put(s, kick(1.1), t0 + q * beat, 0.55, 0);
-        if (drums && q % 2) put(s, snare(1), t0 + q * beat, 0.3, 0);
+        if (drums && q % 2 === 0) putK(kick(1.1), t0 + q * beat, 0.55, 0);
+        if (drums && q % 2) put(D, snare(1), t0 + q * beat, 0.3, 0);
       }
-      if (drums && b % 2) put(s, kick(1.1), t0 + 2.5 * beat, 0.4, 0);
-      for (let e = 0; e < 8; e++) { if (sec !== 'intro') put(s, hat(), t0 + e * beat / 2, e % 2 ? 0.1 : 0.05, 0.3); put(s, bassPluck(midi(root - 12 + (e % 2 ? 12 : 0)), beat * 0.42), t0 + e * beat / 2, sec === 'break' ? 0.4 : 0.7, 0); }
+      if (drums && b % 2) putK(kick(1.1), t0 + 2.5 * beat, 0.4, 0);
+      for (let e = 0; e < 8; e++) { if (sec !== 'intro') put(D, hat(), t0 + e * beat / 2, e % 2 ? 0.1 : 0.05, 0.3); put(B, bassPluck(midi(root - 12 + (e % 2 ? 12 : 0)), beat * 0.42), t0 + e * beat / 2, sec === 'break' ? 0.4 : 0.7, 0); }
       // gated pad: chord retriggered every 8th
-      for (let e = 0; e < 8; e++) voicing.forEach((n, k) => put(s, pad(midi(n), beat * 0.42, { attack: 0.01, release: 0.08 }), t0 + e * beat / 2, 0.05, -0.5 + k * 0.33));
-      if (sec === 'build' && b === bars - 1) for (let e = 0; e < 16; e++) put(s, snare(0.3 + e / 20), t0 + e * beat / 4, 0.12, 0);
+      for (let e = 0; e < 8; e++) voicing.forEach((n, k) => put(M, pad(midi(n), beat * 0.42, { attack: 0.01, release: 0.08 }), t0 + e * beat / 2, 0.05, -0.5 + k * 0.33));
+      if (sec === 'build' && b === bars - 1) for (let e = 0; e < 16; e++) put(D, snare(0.3 + e / 20), t0 + e * beat / 4, 0.12, 0);
     }
   }
   // melody on top: enters after the intro, rests in the break
@@ -557,14 +558,11 @@ function renderMusic(name) {
     for (const e of melody(chordAt, bars, 4, { density: name === 'lofi' ? 0.45 : 0.7, range })) {
       const b = Math.floor(e.at / 4), sec = section(b);
       if (sec === 'intro' || sec === 'break' || (sec === 'groove' && name !== 'lounge' && b < 8)) continue;
-      put(s, melInst(midi(e.n), Math.min(e.d, 2) * beat), e.at * beat + ((e.at % 1) ? beat * sw : 0), melGain, 0.15);
+      put(M, melInst(midi(e.n), Math.min(e.d, 2) * beat), e.at * beat + ((e.at % 1) ? beat * sw : 0), melGain, 0.15);
     }
   }
-  if (name === 'lofi') put(s, vinyl(len), 0, 1, 0);
-  const out = reverb(s, name === 'neon' ? 0.2 : name === 'lofi' ? 0.15 : 0.17, 1.2, 0.01, 0.5);
-  const n = N(len);
-  for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
-  return master(out, 0.7, { fadeIn: 0.04, fadeOut: 0.06 });
+  if (name === 'lofi') put(D, vinyl(len), 0, 1, 0);
+  return mixBuses({ D, B, M, kicks, len, soft: name === 'lounge' || name === 'lofi' });
 }
 // ── the big playlist: data-driven songs (src/songs.js) ─────────
 const { SONGS: SONG_DEFS, PLAYLIST } = require('./songs');
@@ -614,9 +612,12 @@ function renderSong(d, name) {
   const sc = SCALES[d.mode] || SCALES.major;
   const note = deg => d.key + 12 * Math.floor(deg / 7) + sc[((deg % 7) + 7) % 7];
   const beat = 60 / d.bpm, step = beat / 4, bars = MUSIC_BARS, bar = beat * 4, len = bar * bars;
-  const s = stereo(len + 0.01), sw = d.swing || 0;
+  // three buses mixed separately: drums (small room), bass (dry), music (reverb, ducked by the kick)
+  const D = stereo(len + 0.01), B = stereo(len + 0.01), M = stereo(len + 0.01), sw = d.swing || 0, kicks = [];
   const at16 = (t0, e) => t0 + e * step + (e % 2 ? step * sw * 2 : 0);
-  const chordAt = b => { const [deg, sev] = d.prog[b % d.prog.length]; const ns = [0, 2, 4].concat(sev ? [6] : []).map(k => note(deg + k)); return { root: note(deg), ns }; };
+  // the final chorus goes up a whole step (the classic key-change lift)
+  const lift = b => (b >= 24 ? 2 : 0);
+  const chordAt = b => { const [deg, sev] = d.prog[b % d.prog.length]; const ns = [0, 2, 4].concat(sev ? [6] : []).map(k => note(deg + k) + lift(b)); return { root: note(deg) + lift(b), ns }; };
   // form: intro 4 · verse 8 · chorus 8 · break 4 · final chorus 8
   const section = b => b < 4 ? 'intro' : b < 12 ? 'verse' : b < 20 ? 'chorus' : b < 24 ? 'break' : 'final';
   const hit = (ch, i) => ch && ch[i] !== '.' && ch[i] !== undefined ? (ch[i] === 'x' ? 1 : 0.55) : 0;
@@ -626,32 +627,32 @@ function renderSong(d, name) {
     // drums
     for (let e = 0; e < 16; e++) {
       const at = at16(t0, e);
-      if (drumsOn && sec !== 'intro' && hit(dr.k, e)) put(s, d.bassTone === '808' ? kick(1.15) : kick(1), at, 0.5 * hit(dr.k, e), 0);
-      if (drumsOn && sec !== 'intro' && hit(dr.s, e)) put(s, d.chip ? filt(noiseBurst(0.12, 0.001, 25), 'bp', 2500, 0.7) : snare(1), at, 0.28 * hit(dr.s, e), 0.05);
-      if (drumsOn && sec !== 'intro' && hit(dr.c, e)) put(s, clap(), at, 0.24 * hit(dr.c, e), -0.1);
-      if (drumsOn && hit(dr.h, e)) put(s, hat(), at, (big ? 0.11 : 0.08) * hit(dr.h, e), 0.3);
-      if (drumsOn && hit(dr.o, e)) put(s, filt(noiseBurst(0.25, 0.001, 12), 'hp', 6000), at, 0.06 * hit(dr.o, e), -0.3);
-      if (drumsOn && hit(dr.r, e)) put(s, filt(sweep(900, 700, 0.05, { attack: 0.001, decay: 60 }), 'hp', 400), at, 0.18 * hit(dr.r, e), 0.2);
-      if (drumsOn && hit(dr.ride, e)) put(s, ride(), at, 0.13 * hit(dr.ride, e), 0.35);
+      if (drumsOn && sec !== 'intro' && hit(dr.k, e)) { put(D, d.bassTone === '808' ? kick(1.15) : kick(1), at, 0.5 * hit(dr.k, e), 0); if (hit(dr.k, e) === 1) kicks.push(at); }
+      if (drumsOn && sec !== 'intro' && hit(dr.s, e)) put(D, d.chip ? filt(noiseBurst(0.12, 0.001, 25), 'bp', 2500, 0.7) : snare(1), at, 0.28 * hit(dr.s, e), 0.05);
+      if (drumsOn && sec !== 'intro' && hit(dr.c, e)) put(D, clap(), at, 0.24 * hit(dr.c, e), -0.1);
+      if (drumsOn && hit(dr.h, e)) put(D, hat(), at, (big ? 0.11 : 0.08) * hit(dr.h, e), 0.3);
+      if (drumsOn && hit(dr.o, e)) put(D, filt(noiseBurst(0.25, 0.001, 12), 'hp', 6000), at, 0.06 * hit(dr.o, e), -0.3);
+      if (drumsOn && hit(dr.r, e)) put(D, filt(sweep(900, 700, 0.05, { attack: 0.001, decay: 60 }), 'hp', 400), at, 0.18 * hit(dr.r, e), 0.2);
+      if (drumsOn && hit(dr.ride, e)) put(D, ride(), at, 0.13 * hit(dr.ride, e), 0.35);
     }
     // a roll into each big section
-    if (b === 11 || b === 23 || b === bars - 1) for (let e = 8; e < 16; e++) put(s, d.chip ? filt(noiseBurst(0.1, 0.001, 30), 'bp', 2500, 0.7) : snare(0.4 + e / 30), at16(t0, e), 0.09 + e * 0.004, 0);
+    if (b === 11 || b === 23 || b === bars - 1) for (let e = 8; e < 16; e++) put(D, d.chip ? filt(noiseBurst(0.1, 0.001, 30), 'bp', 2500, 0.7) : snare(0.4 + e / 30), at16(t0, e), 0.09 + e * 0.004, 0);
     // bass
     if (sec !== 'intro' && sec !== 'break') for (const [st, iv, l] of d.bass) {
       const f = midi(root - 24 + iv), dur = l * step * 0.95;
       const v = d.bassTone === '808' ? sub808(midi(root - 24 + iv), dur + step * 2) : d.bassTone === 'square' ? square(f * 2, dur, { decay: 4, bright: 0.2 }) : d.bassTone === 'synth' ? filt(saw(f, dur, { cut: 700, voices: 1, decay: 3 }), 'lp', 600) : bassPluck(f, dur);
-      put(s, v, at16(t0, st), d.bassTone === '808' ? 0.7 : 0.75, 0);
+      put(B, v, at16(t0, st), d.bassTone === '808' ? 0.7 : 0.75, 0);
     }
     // chords
     const cg = sec === 'break' ? 0.07 : big ? 0.09 : 0.075;
-    if (d.chords === 'pad' || d.pad) ns.forEach((n, k) => put(s, pad(midi(n - 12), bar + 0.3, { attack: sec === 'intro' ? 1.2 : 0.4, release: 0.6 }), t0, cg * (d.chords === 'pad' ? 1 : 0.6), -0.45 + k * 0.3));
-    if (d.chords === 'epiano') for (const [pos, l] of b % 2 ? [[0, 1.5], [2.5, 1.2]] : [[0.5, 1], [2, 1.8]]) ns.forEach((n, k) => put(s, epiano(midi(n - 12), l * beat + 0.3, 0.55), t0 + pos * beat + k * 0.006, 0.13, -0.3 + k * 0.2));
-    if (d.chords === 'arp') for (let e = 0; e < 16; e++) put(s, square(midi(ns[[0, 1, 2, 1][e % 4]] + (e >= 8 ? 12 : 0)), step * 0.9, { decay: 8, bright: 0.5 }), t0 + e * step, sec === 'break' ? 0.05 : 0.07, Math.sin(e) * 0.4);
-    if (d.stabSteps && sec !== 'intro') for (const st of d.stabSteps) ns.forEach((n, k) => put(s, voice(d.stabTone || 'clav', midi(n), step * 1.6), at16(t0, st) + k * 0.004, (d.stabTone === 'saw' ? 0.035 : 0.06) * (sec === 'break' ? 0.5 : 1), -0.35 + k * 0.25));
-    if (d.chords === 'stab' && sec === 'intro') ns.forEach((n, k) => put(s, voice(d.stabTone || 'clav', midi(n), beat), t0 + k * 0.01, 0.05, -0.3 + k * 0.2));
+    if (d.chords === 'pad' || d.pad) ns.forEach((n, k) => put(M, pad(midi(n - 12), bar + 0.3, { attack: sec === 'intro' ? 1.2 : 0.4, release: 0.6 }), t0, cg * (d.chords === 'pad' ? 1 : 0.6), -0.45 + k * 0.3));
+    if (d.chords === 'epiano') for (const [pos, l] of b % 2 ? [[0, 1.5], [2.5, 1.2]] : [[0.5, 1], [2, 1.8]]) ns.forEach((n, k) => put(M, epiano(midi(n - 12), l * beat + 0.3, 0.55), t0 + pos * beat + k * 0.006, 0.13, -0.3 + k * 0.2));
+    if (d.chords === 'arp') for (let e = 0; e < 16; e++) put(M, square(midi(ns[[0, 1, 2, 1][e % 4]] + (e >= 8 ? 12 : 0)), step * 0.9, { decay: 8, bright: 0.5 }), t0 + e * step, sec === 'break' ? 0.05 : 0.07, Math.sin(e) * 0.4);
+    if (d.stabSteps && sec !== 'intro') for (const st of d.stabSteps) ns.forEach((n, k) => put(M, voice(d.stabTone || 'clav', midi(n), step * 1.6), at16(t0, st) + k * 0.004, (d.stabTone === 'saw' ? 0.035 : 0.06) * (sec === 'break' ? 0.5 : 1), -0.35 + k * 0.25));
+    if (d.chords === 'stab' && sec === 'intro') ns.forEach((n, k) => put(M, voice(d.stabTone || 'clav', midi(n), beat), t0 + k * 0.01, 0.05, -0.3 + k * 0.2));
     // riser into the choruses
-    if (b === 11 || b === 23) put(s, whoosh(bar, 300, 6000, 1.5, { attack: bar * 0.9, release: 0.05 }), t0, 0.08, 0);
-    if (b === 12 || b === 24) put(s, filt(noiseBurst(1.6, 0.001, 2.2), 'hp', 3000), t0, 0.08, 0.2); // crash
+    if (b === 11 || b === 23) put(D, whoosh(bar, 300, 6000, 1.5, { attack: bar * 0.9, release: 0.05 }), t0, 0.08, 0);
+    if (b === 12 || b === 24) put(D, filt(noiseBurst(1.6, 0.001, 2.2), 'hp', 3000), t0, 0.08, 0.2); // crash
   }
   // the hook: verse = hook, answer, hook, answer; chorus = same an octave up, doubled by a bell
   const gain = d.soft ? 0.07 : d.lead === 'saw' || d.lead === 'brass' ? 0.07 : 0.1;
@@ -660,14 +661,35 @@ function renderSong(d, name) {
     if (sec === 'intro') continue;
     const t0 = b * bar, up = sec === 'chorus' || sec === 'final' ? 12 : 0;
     for (const [at, deg, l] of phrase) {
-      const t = t0 + at * beat + ((at * 2) % 2 ? beat * sw : 0), n = note(deg) + 12 + up - (d.key > 62 ? 12 : 0);
-      if (sec === 'break') { put(s, bell(midi(n), l * beat + 0.8), t, 0.07, 0.1); continue; }
-      put(s, voice(d.lead, midi(n), Math.min(l, 2) * beat * 0.95), t, gain, 0.12);
-      if (up) put(s, bell(midi(n + 12), l * beat + 0.5), t, 0.025, -0.25);
+      // a player, not a sequencer: a few ms of timing and a little level drift on every note
+      const t = t0 + at * beat + ((at * 2) % 2 ? beat * sw : 0) + (rnd() - 0.5) * 0.012, n = note(deg) + 12 + up - (d.key > 62 ? 12 : 0) + lift(b), hv = 0.88 + rnd() * 0.24;
+      if (sec === 'break') { put(M, bell(midi(n), l * beat + 0.8), t, 0.07, 0.1); continue; }
+      put(M, voice(d.lead, midi(n), Math.min(l, 2) * beat * 0.95), t, gain * hv, 0.12);
+      if (up) put(M, bell(midi(n + 12), l * beat + 0.5), t, 0.025, -0.25);
     }
   }
-  const out = reverb(s, d.soft ? 0.24 : 0.17, 1.2, 0.01, 0.5);
-  const n = N(len);
+  return mixBuses({ D, B, M, kicks, len, soft: !!d.soft || sw > 0.1 });
+}
+// Mix the three buses: the kick ducks the bass and music a touch (the "pump" that makes a
+// groove breathe), the music loses its low rumble so the bass is clear, the drums get a
+// small room and the music a bigger hall. The reverb tail wraps to the start so loops are seamless.
+function mixBuses({ D, B, M, kicks, len, soft }) {
+  const n = N(len), depth = soft ? 0.12 : 0.3, bassDepth = soft ? 0.08 : 0.22;
+  const duck = new Float32Array(D.L.length).fill(1);
+  for (const at of kicks) {
+    const i0 = Math.floor(at * FS), rel = N(soft ? 0.16 : 0.2), att = N(0.004);
+    for (let i = 0; i < att + rel && i0 + i < duck.length; i++) {
+      const env = i < att ? i / att : Math.exp(-(i - att) / (rel / 3.2));
+      duck[i0 + i] = Math.min(duck[i0 + i], 1 - env);
+    }
+  }
+  for (const ch of ['L', 'R']) {
+    filt(M[ch], 'hp', 150, 0.7);
+    for (let i = 0; i < M[ch].length; i++) { const k = duck[i]; M[ch][i] *= 1 - depth * (1 - k); B[ch][i] *= 1 - bassDepth * (1 - k); }
+  }
+  const mv = reverb(M, soft ? 0.26 : 0.21, 1.25, 0.01, 0.45), dv = reverb(D, 0.08, 0.7, 0.01, 0.55);
+  const out = { L: new Float32Array(mv.L.length), R: new Float32Array(mv.R.length) };
+  for (const ch of ['L', 'R']) { add(out[ch], mv[ch], 0, 1); add(out[ch], dv[ch], 0, 1); add(out[ch], B[ch], 0, 1); }
   for (const ch of ['L', 'R']) { const a = out[ch]; for (let i = n; i < a.length; i++) a[i - n] += a[i]; out[ch] = a.subarray(0, n); }
   return master(out, 0.7, { fadeIn: 0.04, fadeOut: 0.06 });
 }
@@ -700,7 +722,7 @@ function wav({ L, R }) {
 const fileName = (name, v) => (v ? `${name}_${v}` : name) + '.wav';
 const CORE = ['lounge', 'floor', 'lofi', 'neon'];
 const MUSIC = Object.keys(PLAYLIST); // the four originals, then the big playlist
-const musicFile = m => `music2_${m}.wav`; // bump the name when the songs change so old caches re-render
+const musicFile = m => `music3_${m}.wav`; // bump the name when the songs change so old caches re-render
 function missing() {
   const list = [];
   for (const name of Object.keys(SOUNDS)) for (let v = 0; v < (VARIANTS[name] || 1); v++) if (!fs.existsSync(path.join(SDIR, fileName(name, v)))) list.push([name, v]);
