@@ -254,6 +254,44 @@ function drawToasts(cv) {
   }
 }
 
+// A gift the house marks "big" takes over the screen for a few seconds (any key closes it).
+let bigGift = null;
+const BIG = {
+  '$': [' ▄█▄ ', '█▄▄  ', ' ▀▀█▄', '▀▄▄█▀', '  ▀  '], ',': ['   ', '   ', '   ', ' ▄ ', '▄▀ '],
+  0: ['▄███▄', '█   █', '█   █', '█   █', '▀███▀'], 1: [' ▄█ ', '▀ █ ', '  █ ', '  █ ', '▄███'],
+  2: ['▄███▄', '▀   █', ' ▄▄█▀', '█▀   ', '█████'], 3: ['████▄', '    █', ' ███ ', '    █', '████▀'],
+  4: ['█   █', '█   █', '█████', '    █', '    █'], 5: ['█████', '█    ', '████▄', '    █', '████▀'],
+  6: ['▄███ ', '█    ', '████▄', '█   █', '▀███▀'], 7: ['█████', '   █▀', '  █▀ ', ' █▀  ', ' █   '],
+  8: ['▄███▄', '█   █', '▄███▄', '█   █', '▀███▀'], 9: ['▄███▄', '█   █', '▀████', '    █', ' ███▀'],
+};
+function drawBigGift(cv) {
+  if (!bigGift) return;
+  const age = Date.now() - bigGift.at;
+  if (age > 7000) { bigGift = null; return; }
+  const flash = Math.floor(age / 180) % 4, colors = [T.gold, T.green, T.magenta || T.red, T.cyan];
+  const col = colors[flash], bg = [18, 14, 4];
+  const w = Math.min(cv.w - 2, 64), h = Math.min(cv.h - 2, 17), x = Math.round((cv.w - w) / 2), y = Math.round((cv.h - h) / 2);
+  cv.fill(x, y, w, h, ' ', T.white, bg);
+  cv.box(x, y, w, h, col, bg, 'double');
+  const center = (row, str, c, bold) => cv.text(x + Math.max(1, Math.round((w - [...str].length) / 2)), y + row, str.slice(0, w - 2), c, bg, bold);
+  const stars = '✦ ✧ '.repeat(20).slice(flash % 2 ? 2 : 0);
+  center(1, stars.slice(0, w - 4), col);
+  center(2, '!!! MASSIVE GIFT ALERT !!!', col, true);
+  const glyphs = [...('$' + fmt(bigGift.amount))].map(ch => BIG[ch]).filter(Boolean);
+  const gw = glyphs.reduce((a, g) => a + g[0].length + 1, -1);
+  if (gw <= w - 4) {
+    const gx = x + Math.round((w - gw) / 2), bounce = age < 600 ? Math.round((1 - age / 600) * 2) : 0;
+    for (let r = 0; r < 5; r++) {
+      let cx = gx;
+      for (const g of glyphs) { cv.text(cx, y + 4 + r - bounce, g[r], colors[(flash + 1) % 4], bg, true); cx += g[0].length + 1; }
+    }
+  } else center(6, `$${fmt(bigGift.amount)}`, colors[(flash + 1) % 4], true);
+  center(10, bigGift.note, T.white, true);
+  center(12, 'The house has spoken. Your life is changed forever.', T.dim || T.white);
+  center(13, stars.slice(0, w - 4), col);
+  center(h - 2, 'press any key', T.dim || T.white);
+}
+
 // ───────────────────────────── shared drawing ─────────────────────────────
 const FONT = {
   H: ['█   █', '█   █', '█████', '█   █', '█   █'],
@@ -2895,7 +2933,8 @@ function run(argv) {
     if (e.type === 'achievement') { toast(e.ach.hidden ? 'SECRET ACHIEVEMENT FOUND!' : 'ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`, e.ach.hidden ? T.purple : T.gold); sound.play('achievement', { minGap: 0 }); }
     else if (e.type === 'gift') {
       const parts = [e.amount ? `+$${fmt(e.amount)}` : '', e.spins ? `+${e.spins} wheel spin${e.spins === 1 ? '' : 's'}` : '', e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : '', e.megaSpins ? `+${e.megaSpins} MEGA spin${e.megaSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
-      toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 });
+      if (e.big) { bigGift = { amount: e.amount, note: e.note, at: Date.now() }; sound.play('bigwin', { minGap: 0 }); }
+      else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
     else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
@@ -2922,6 +2961,7 @@ function run(argv) {
         if (h.action) h.action(); else if (h.key && current) current.key(h.key);
         continue;
       }
+      if (bigGift && Date.now() - bigGift.at > 800) { bigGift = null; continue; }
       if (tutorial.active()) { tutorial.key(k); continue; }
       if (current) current.key(k);
     }
@@ -2931,7 +2971,7 @@ function run(argv) {
   setInterval(() => {
     if (!current) return;
     const now = Date.now();
-    const busy = current.live || toasts.length || now - lastInput < 2500;
+    const busy = current.live || toasts.length || bigGift || now - lastInput < 2500;
     if (!busy && now - lastDraw < (process.env.HOLDEM_REMOTE ? 500 : 200)) return;
     lastDraw = now;
     const { w, h } = screen.size();
@@ -2941,11 +2981,13 @@ function run(argv) {
     tutorial.draw(cv);
     screen.endFrame();
     drawToasts(cv);
+    drawBigGift(cv);
     screen.draw(cv);
   }, 50);
 
   profile.giftOwner = myId();
   setTimeout(() => { profile.claimGifts(); fetchGifts(); syncSupporter(); }, 1200);
+  setInterval(fetchGifts, 60000).unref(); // gifts sent while you sit in a menu still arrive
   if (profile.restored) setTimeout(() => toast('Welcome back', `$${fmt(profile.restored)} from your last table was returned to your bankroll`, T.green), 500);
 
   const go = () => {
@@ -2966,4 +3008,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

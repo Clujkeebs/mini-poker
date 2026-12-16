@@ -1255,6 +1255,7 @@ test('admin gifts can send wheel spins', () => {
   assert.strictEqual(b.giftsFor('p1')[0].spins, 1);
   assert.ok(b.addGift('The Jug', 0, '', { superSpins: 2 }).ok);
   { const m = b.addGift('The Jug', 0, '', { megaSpins: 1 }); assert.ok(m.ok && m.megaSpins === 1, 'mega spins can be sent'); }
+  { const m = b.addGift('The Jug', 1, 'big', { big: true }); assert.ok(m.ok && b.giftsFor(m.id).some(g => g.big === true && g.amount === 1), 'big gifts are flagged'); }
   assert.ok(!b.addGift('The Jug', 0, '').ok, 'nothing to send');
   assert.ok(!b.addGift('The Jug', -300000, '').ok, 'no negative chips');
   assert.ok(!b.addGift('The Jug', 0, '', { spins: -1 }).ok, 'no negative spins');

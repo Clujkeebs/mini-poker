@@ -85,6 +85,7 @@ class Leaderboard {
     if (spins) gift.spins = spins;
     if (superSpins) gift.superSpins = superSpins;
     if (megaSpins) gift.megaSpins = megaSpins;
+    if (extra.big) gift.big = true; // shown as a full-screen splash instead of a small toast
     if (r.src === 'ssh') { // SSH players' games read gifts.json from their own save folder
       const f = path.join(this.dir, 'players', r.id.replace(/^ssh-/, ''), '.mini-poker', 'gifts.json');
       let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}

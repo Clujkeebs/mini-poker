@@ -379,7 +379,7 @@ class Profile {
       this.gifts.push(g.id);
       const amount = g.amount > 0 ? Math.floor(g.amount) : 0;
       this.bankroll += amount; total += amount; this.spins += spins; this.superSpins += superSpins; this.megaSpins += megaSpins; any = true;
-      for (const fn of this.listeners) fn({ type: 'gift', amount, spins, superSpins, megaSpins, note: g.note || 'From the house' });
+      for (const fn of this.listeners) fn({ type: 'gift', amount, spins, superSpins, megaSpins, big: !!g.big, note: g.note || 'From the house' });
     }
     if (any) this._write();
     return total;
