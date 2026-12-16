@@ -7,7 +7,7 @@
     const R = p.ranks || {}, lab = { richest: 'Richest', net: 'Net won', level: 'Level', pots: 'Biggest pot', tourneys: 'Tourney wins', casino: 'Casino win', skill: 'Skill rating' };
     const c = p.card || {};
     el.innerHTML = `<div>${MPCard.render(p, C)}</div>
-      <div><span class="kicker">${c.vip ? '★ Supporter · ' : ''}Level ${p.level}${p.src === 'ssh' ? ' · plays over SSH' : ''}</span>
+      <div><span class="kicker">${c.owner ? '<span class="housebadge">♛ THE HOUSE</span> Owner & developer · ' : ''}${c.vip ? '★ Supporter · ' : ''}Level ${p.level}${p.src === 'ssh' ? ' · plays over SSH' : ''}</span>
       <h1>${c.tag ? `<span class="ptagchip" style="color:${MPCard.esc(c.tagColor)};font-size:.4em;vertical-align:.5em">${MPCard.esc(c.tag)}</span>` : ''}${MPCard.esc(p.name)}</h1>
       ${c.motto ? `<p class="lede"><em style="font-family:var(--serif)">“${MPCard.esc(c.motto)}”</em></p>` : ''}
       <p class="dim">${MPCard.fmt(p.hands)} hands played · bankroll $${MPCard.fmt(p.bankroll)}</p>

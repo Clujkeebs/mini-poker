@@ -11,7 +11,7 @@
       const c = r.card || {};
       return `<a class="lbrow${r.you ? ' you' : ''}" href="/player/${r.pid}">
         <span class="lbrank">${i + 1}</span>${MPCard.swatch(r, C)}
-        <span class="lbname">${c.tag ? `<span class="ptagchip" style="color:${e(c.tagColor)}">${e(c.tag)}</span>` : ''}${e(r.name)}${c.vip ? '<span class="vipstar" title="Supporter">★</span>' : ''}${r.you ? '<small>you</small>' : ''}<small>Lv ${r.level}${r.src === 'ssh' ? ' · ssh' : ''}</small>${c.motto ? `<span class="motto">${e(c.motto)}</span>` : ''}</span>
+        <span class="lbname">${c.tag ? `<span class="ptagchip" style="color:${e(c.tagColor)}">${e(c.tag)}</span>` : ''}${e(r.name)}${c.vip ? '<span class="vipstar" title="Supporter">★</span>' : ''}${c.owner ? '<span class="housebadge" title="The House: owner and developer of Mini Poker">♛ THE HOUSE</span>' : ''}${r.you ? '<small>you</small>' : ''}<small>Lv ${r.level}${r.src === 'ssh' ? ' · ssh' : ''}</small>${c.motto ? `<span class="motto">${e(c.motto)}</span>` : ''}</span>
         <span class="lbval${cat === 'net' && r.net < 0 ? ' neg' : ''}">${val[cat](r)}</span></a>`;
     }).join('') + `<p class="dim small" style="margin-top:14px">${MPCard.fmt(d.players)} players ranked · updates live as people play</p>`;
   }).catch(() => { el.innerHTML = '<div class="skeleton">Couldn\'t load the leaderboard. Try refreshing.</div>'; });

@@ -69,6 +69,13 @@ class Leaderboard {
     if (!this._saveTimer) this._saveTimer = setTimeout(() => { this._saveTimer = null; this.save(); }, 2000);
     return true;
   }
+  // Take one leaderboard entry off by its exact id (installs only: SSH players are their save folders)
+  remove(id) {
+    const r = this.scores[String(id || '')];
+    if (!r) return { ok: false, error: 'no such id' };
+    delete this.scores[r.id || id]; delete this.gifts[r.id || id]; this.cache = null; this.save();
+    return { ok: true, name: r.name, id };
+  }
   giftsFor(id) { return (this.gifts[id] || []).slice(-50); }
   // Send chips to a player, found by leaderboard id or exact display name.
   // extra.spins / extra.superSpins send lucky-wheel and super-wheel spins (chips can then be 0).

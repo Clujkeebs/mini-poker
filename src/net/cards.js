@@ -141,10 +141,16 @@ class Cards {
   // what the public sees on a leaderboard row
   publicCard(id) {
     const c = this.cards[id];
-    const vip = this.supporters && this.supporters.isSupporter(id);
-    if (!c) return vip ? { vip: true } : null;
-    return Object.assign({}, c, vip ? { vip: true } : {});
+    const vip = this.supporters && this.supporters.isSupporter(id), owner = isOwner(id);
+    const extra = Object.assign({}, vip ? { vip: true } : {}, owner ? { owner: true } : {});
+    if (!c) return vip || owner ? extra : null;
+    return Object.assign({}, c, extra);
   }
+}
+// The House badge: the game's owner. Their player ids live in the server's OWNER_IDS
+// setting (comma separated), never in the code, so nobody can copy the badge.
+function isOwner(id) {
+  return !!id && String(process.env.OWNER_IDS || '').split(',').map(s => s.trim()).filter(Boolean).includes(String(id));
 }
 function hash(t) { return crypto.createHash('sha256').update(String(t)).digest('hex'); }
 

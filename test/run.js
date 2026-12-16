@@ -1255,6 +1255,10 @@ test('admin gifts can send wheel spins', () => {
   assert.strictEqual(b.giftsFor('p1')[0].spins, 1);
   assert.ok(b.addGift('The Jug', 0, '', { superSpins: 2 }).ok);
   { const m = b.addGift('The Jug', 0, '', { megaSpins: 1 }); assert.ok(m.ok && m.megaSpins === 1, 'mega spins can be sent'); }
+  { const t = new Leaderboard(); t.save = () => {}; t.sshRows = () => []; t.scores.x1 = { id: 'x1', name: 'Test', bankroll: 1 }; t.gifts.x1 = [{ id: 'g' }];
+    const r = t.remove('x1'); assert.ok(r.ok && !t.scores.x1 && !t.gifts.x1 && !t.remove('x1').ok, 'admin can remove a leaderboard entry'); }
+  { const { Cards } = require('../src/net/cards'), c = new Cards(null), was = process.env.OWNER_IDS; process.env.OWNER_IDS = 'own1, own2';
+    try { assert.ok(c.publicCard('own2').owner && !c.publicCard('nobody'), 'owner ids get the House badge, others do not'); } finally { if (was == null) delete process.env.OWNER_IDS; else process.env.OWNER_IDS = was; } }
   { const m = b.addGift('The Jug', 1, 'big', { big: true }); assert.ok(m.ok && b.giftsFor(m.id).some(g => g.big === true && g.amount === 1), 'big gifts are flagged'); }
   assert.ok(!b.addGift('The Jug', 0, '').ok, 'nothing to send');
   assert.ok(!b.addGift('The Jug', -300000, '').ok, 'no negative chips');

@@ -103,7 +103,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       const me = (/[?&]id=([\w-]{8,40})/.exec(req.url || '') || [])[1] || '';
       // the game shows tags from player cards; it never needs other players' ids
       const tagOf = r => { const c = cards.publicCard(r.id); return c && c.tag ? { tag: c.tag, tagColor: c.tagColor } : null; };
-      const data = board.top(50, me, r => { const c = cards.publicCard(r.id); return c ? { vip: !!c.vip, tag: c.tag || undefined, tagColor: c.tag ? c.tagColor : undefined } : null; });
+      const data = board.top(50, me, r => { const c = cards.publicCard(r.id); return c ? { vip: !!c.vip, owner: c.owner || undefined, tag: c.tag || undefined, tagColor: c.tag ? c.tagColor : undefined } : null; });
       res.end(JSON.stringify(Object.assign(data, board.crews(tagOf, me))));
       return;
     }
@@ -133,6 +133,11 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
     }
     if (url === '/redeem' && req.method === 'POST') {
       return readBody(req, 1000, b => { const r = b ? supporters.redeem(b.id, b.code, clientIp(req)) : { ok: false, error: 'bad json' }; log('redeem', r.ok ? 'ok' : r.error); json(res, r.ok ? 200 : 400, r); });
+    }
+    // Admin: take a player off the leaderboard (test entries, duplicates)
+    if (url === '/admin/remove' && req.method === 'POST') {
+      if (!isAdmin(req)) return json(res, 403, { ok: false, error: 'forbidden' });
+      return readBody(req, 1000, b => { const r = board.remove(b && b.id); log('admin remove', JSON.stringify(r)); json(res, r.ok ? 200 : 400, r); });
     }
     if (url === '/admin/codes' && req.method === 'POST') {
       if (!isAdmin(req)) return json(res, 403, { ok: false, error: 'forbidden' });

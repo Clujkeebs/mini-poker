@@ -1101,6 +1101,7 @@ class LeaderboardScreen {
       let bx = nx + nm;
       if (r.king) bx += cv.text(bx, yy, '♛', T.gold, bg, true);       // the richest player, on every board
       if (r.vip) bx += cv.text(bx, yy, '★', T.gold, bg, true);
+      if (r.owner) bx += cv.text(bx, yy, '♦HOUSE', [255, 70, 90], bg, true); // the House: the game's owner
       if (r.streak >= 3) cv.text(bx + 1, yy, `${r.streak}d`, [255, 140, 60], bg, true); // daily play streak
       cv.text(x + 29, yy, key === 'rating' ? `Lv ${r.level}` : `Lv ${r.level} ${titleFor(r.level || 1)}`, T.gray, bg); // skill values are long: no room for titles
       const v = val(r); cv.text(x + w - 4 - v.length, yy, v, key === 'net' && r.net < 0 ? T.red : T.gold, bg, true);

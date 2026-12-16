@@ -337,3 +337,4 @@ h3 { font-size: 15px; color: var(--white); }
   .cookiebar { padding: 4px 10px; gap: 1ch; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.housebadge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; font-size: .72em; font-weight: 800; letter-spacing: .06em; color: #fff; background: linear-gradient(135deg, #c8102e, #7a0019); box-shadow: 0 0 0 1px #f2c14e inset; vertical-align: .12em; }
