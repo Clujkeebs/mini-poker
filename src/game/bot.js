@@ -92,8 +92,9 @@ const isGuest = name => typeof name === 'string' && name.startsWith('★ ');
 
 
 // guests: when true, a special guest may sit in (at most one at a table)
-function pickBots(n, exclude = [], { guests = false } = {}) {
-  const pool = BOT_NAMES.filter(([nm]) => !exclude.includes(nm));
+// names: a casino's own 100 regulars (see venuenames.js); otherwise the general bot names
+function pickBots(n, exclude = [], { guests = false, names = null } = {}) {
+  const pool = (names ? names.map(nm => [nm, 'pro']) : BOT_NAMES).filter(([nm]) => !exclude.includes(nm));
   const out = [];
   let guestHere = exclude.some(isGuest);
   while (out.length < n) {

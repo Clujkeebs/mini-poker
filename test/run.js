@@ -750,7 +750,7 @@ test('hidden casino house rules keep chips conserved', () => {
   const { Engine } = require('../src/game/engine');
   const { TRAITS, applyTrait } = require('../src/game/traits');
   const assert = require('assert');
-  assert.strictEqual(Object.keys(TRAITS).length, 10);
+  assert.strictEqual(Object.keys(TRAITS).length, 15);
   let seed = 3; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   for (const id of Object.keys(TRAITS)) {
     const o = applyTrait(id, { bots: 5, smallBlind: 100, startingChips: 20000 });
@@ -1139,6 +1139,43 @@ test('mega wheel: 3 reels, each pays $50K+, triples double, one per 25 levels, s
   assert.strictEqual(r.levelMegas[0], r.levelMegas[1], 'one mega spin per 25 levels gained');
   assert.deepStrictEqual(r.gift, [2, 5000, 0], 'mega spins can be gifted; gifts never count as net won');
   assert.ok(r.sig.endsWith('|0|0|2'));
+});
+
+test('spin all, 5 daily challenges, 100 regulars per casino, more casinos', () => {
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-spinall-'));
+  fs.mkdirSync(path.join(home, '.mini-poker'), { recursive: true });
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'profile.js'))});
+    const p = new P.Profile(); p.spins = 4; p.superSpins = 2; p.megaSpins = 1;
+    const b0 = p.bankroll, r = p.spinAll();
+    const res = { r, left: [p.spinsLeft(), p.superSpins, p.megaSpins], gained: p.bankroll - b0 };
+    const ch = p.ensureChallenges(); res.daily = ch.list.length; res.uniq = new Set(ch.list.map(c => c.id)).size;
+    p.challenges.list = p.challenges.list.slice(0, 3); res.topped = p.ensureChallenges().list.length;
+    res.events = P.CHALLENGES.map(c => c.event);
+    process.stdout.write(JSON.stringify(res));`], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home }) }).toString();
+  const r = JSON.parse(out);
+  assert.deepStrictEqual(r.left, [0, 0, 0], 'spin all uses every spin');
+  assert.ok(r.r.lucky >= 5 && r.r.super >= 2 && r.r.mega === 1, 'counted every wheel: ' + JSON.stringify(r.r));
+  assert.ok(r.gained >= r.r.chips, 'chips added cover the summary (wheel XP can also level you up)');
+  assert.ok(r.daily === 5 && r.uniq === 5, 'five different daily challenges');
+  assert.strictEqual(r.topped, 5, 'old saves with 3 get topped up to 5');
+  for (const e of ['wheelSpin', 'guestKO', 'bountyKO']) assert.ok(r.events.includes(e), e);
+  const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  for (const e of ['wheelSpin', 'guestKO', 'bountyKO']) assert.ok(app.includes(`event('${e}'`) || fs.readFileSync(path.join(__dirname, '..', 'src', 'profile.js'), 'utf8').includes(`event('${e}'`), e + ' is fired');
+  // every casino (open, tour and hidden) has its own 100 regulars and its own look
+  const { namesFor } = require('../src/game/venuenames'), T = require('../src/ui/theme');
+  const ids = [...app.matchAll(/\{ id: '([a-z0-9]+)',(?: tour: true,| secret: \{[^}]*\},)? name:/g)].map(m => m[1]);
+  assert.ok(ids.length >= 36, 'lots of casinos: ' + ids.length);
+  const seen = new Set();
+  for (const id of ids) {
+    const n = namesFor(id); assert.strictEqual(new Set(n).size, 100, id + ' has 100 names');
+    assert.ok(n.every(x => x.length <= 14), id + ' names fit');
+    assert.ok(T.VENUES[id], id + ' has a look');
+    const look = T.VENUES[id].felt + '/' + T.VENUES[id].back; assert.ok(!seen.has(look), id + ' look is its own'); seen.add(look);
+  }
+  const { pickBots } = require('../src/game/bot');
+  const crew = pickBots(5, [], { names: namesFor('piratecove') });
+  assert.ok(crew.length === 5 && crew.every(b => namesFor('piratecove').includes(b.name)), 'tables seat that casino\'s regulars');
 });
 
 test('wheel spins: one per level (backfilled once), super spins every 10 levels, spin gifts', () => {

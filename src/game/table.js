@@ -43,7 +43,7 @@ class Table {
 
   addBot(style) {
     const taken = [...this.players.values()].map(p => p.name);
-    const [b] = bot.pickBots(1, taken, { guests: !!this.opts.guests });
+    const [b] = bot.pickBots(1, taken, { guests: !!this.opts.guests, names: this.opts.venue ? require('./venuenames').namesFor(this.opts.venue) : null });
     if (!b) return null;
     const id = 'b' + nextId++;
     const seat = this.engine.addPlayer({ id, name: b.name, chips: this.opts.startingChips, isBot: true });

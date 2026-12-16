@@ -136,7 +136,8 @@ const ROOM_OF = {
   basement: ['brick'], riverside: ['water'], goldcoast: ['beach'], montecarlo: ['deco'], yacht: ['water', { moon: true, dark: [2, 6, 16], lit: [10, 24, 52] }],
   neonalley: ['neon'], oasis: ['desert'], riverboat: ['water', { dark: [8, 10, 8], lit: [24, 34, 28], foam: [160, 200, 160] }], tokyo: ['sakura'], alpine: ['snow'],
   palace: ['deco'], highlimit: ['steel'], thevault: ['steel'], orbital: ['space', { ring: true }], legends: ['lava'],
-  aurora: ['snow'], dubai: ['skyline'], island: ['beach'], gala: ['deco'], lunar: ['space', { planet: [220, 220, 235], lit: [14, 14, 26] }], billion: ['deco'], crown: ['space', { ring: true, planet: [255, 200, 90], lit: [24, 8, 44] }],
+  truckstop: ['brick'], boardwalk: ['beach'], cityclub: ['skyline'], grandhotel: ['deco'], safari: ['desert'], castle: ['brick'], zeppelin: ['skyline'], deepsea: ['water', { dark: [0, 8, 20], lit: [4, 30, 60] }], mars: ['space', { planet: [220, 90, 50], lit: [30, 8, 4] }],
+  aurora: ['snow'], speakeasy: ['brick'], luckysevens: ['deco'], piratecove: ['water', { dark: [4, 14, 18], lit: [12, 40, 48] }], moongarden: ['space', { planet: [235, 235, 250], lit: [10, 12, 30] }], volcano: ['lava'], dubai: ['skyline'], island: ['beach'], gala: ['deco'], lunar: ['space', { planet: [220, 220, 235], lit: [14, 14, 26] }], billion: ['deco'], crown: ['space', { ring: true, planet: [255, 200, 90], lit: [24, 8, 44] }],
   spin: ['neon'], spin25k: ['skyline'], spin1m: ['space', { ring: true, planet: [255, 200, 90], lit: [24, 8, 44] }], bounty: ['desert'], crash: ['space'], 'sng-4': ['deco'], 'sng-3': ['deco'], freeroll: ['lounge'],
 };
 

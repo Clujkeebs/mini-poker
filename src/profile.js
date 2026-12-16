@@ -56,6 +56,10 @@ const ACHIEVEMENTS = [
   { id: 'bank_1m', name: 'Millionaire', desc: 'Grow your bankroll to 1,000,000', xp: 500 },
   { id: 'yacht', name: 'Yacht Party', desc: "Sit down on the Billionaire's Yacht", xp: 100 },
   { id: 'tour_aurora', name: 'Northern Lights', desc: 'Sit down in The Aurora Room ($1M buy-in)', xp: 120 },
+  { id: 'tour_castle', name: 'Lord of the Castle', desc: 'Sit down in Highland Castle ($5M buy-in)', xp: 175 },
+  { id: 'tour_zeppelin', name: 'Cloud Nine', desc: 'Sit down in The Sky Zeppelin ($20M buy-in)', xp: 225 },
+  { id: 'tour_deepsea', name: 'Deep Pockets', desc: 'Sit down in Deep Sea Dome ($100M buy-in)', xp: 275 },
+  { id: 'tour_mars', name: 'Red Planet Roller', desc: 'Sit down in Mars Colony Casino ($500M buy-in)', xp: 325 },
   { id: 'tour_dubai', name: 'Sky High', desc: 'Sit down in the Dubai Sky Lounge ($2M buy-in)', xp: 150 },
   { id: 'tour_island', name: 'Island Life', desc: 'Sit down on the Private Island ($10M buy-in)', xp: 200 },
   { id: 'tour_gala', name: 'Royalty', desc: 'Sit down at the Royal Gala ($40M buy-in)', xp: 250 },
@@ -170,7 +174,22 @@ const CHALLENGES = [
   { id: 'wheel10', desc: 'Spin the Big Wheel 10 times', event: 'wheelRound', goal: 10, reward: 1000 },
   { id: 'sicbo10', desc: 'Play 10 Sic Bo rolls', event: 'sicboRound', goal: 10, reward: 1000 },
   { id: 'games4', desc: 'Play 4 different casino games', event: 'newGameToday', goal: 4, reward: 2500 },
+  // bigger ones
+  { id: 'pots25', desc: 'Win 25 poker pots', event: 'potWon', goal: 25, reward: 10000 },
+  { id: 'hands60', desc: 'Play 60 poker hands', event: 'pokerHand', goal: 60, reward: 5000 },
+  { id: 'sd8', desc: 'Win 8 showdowns', event: 'showdownWon', goal: 8, reward: 7500 },
+  { id: 'bjwin12', desc: 'Win 12 blackjack hands', event: 'bjWin', goal: 12, reward: 6000 },
+  { id: 'casino25', desc: 'Win 25 rounds of any casino game', event: 'casinoWin', goal: 25, reward: 9000 },
+  { id: 'sng3', desc: 'Play 3 tournaments', event: 'sngPlayed', goal: 3, reward: 6000 },
+  { id: 'itm2', desc: 'Finish in the money in 2 tournaments', event: 'sngCash', goal: 2, reward: 9000 },
+  { id: 'games7', desc: 'Play 7 different casino games', event: 'newGameToday', goal: 7, reward: 7500 },
+  // new kinds
+  { id: 'wheel3', desc: 'Spin any prize wheel 3 times', event: 'wheelSpin', goal: 3, reward: 3000 },
+  { id: 'guest1', desc: 'Knock out a special guest (★)', event: 'guestKO', goal: 1, reward: 15000 },
+  { id: 'bounty3', desc: 'Knock out 3 players in Bounty Sit & Gos', event: 'bountyKO', goal: 3, reward: 8000 },
+  { id: 'crash3x6', desc: 'Cash out of Crash at 3× or more, 6 times', event: 'crash3x', goal: 6, reward: 6000 },
 ];
+const DAILY_COUNT = 5;
 
 // Cosmetics: felts and card backs earned by levelling up or by achievements.
 // Equip them in Profile → Unlockables; they then replace each venue's own look.
@@ -287,6 +306,18 @@ class Profile {
   // Money won outside cash-game hands (tournaments, bounties, wheels, rewards) counts toward Net won.
   // The leaderboard adds up every stat ending in 'Net', so it lands in stats.otherNet. Gifts don't count.
   earned(amount) { amount = Math.round(Number(amount) || 0); if (amount) this.stats.otherNet = (this.stats.otherNet || 0) + amount; }
+  // Spin all: use every spin on every wheel at once (prizes that give spins get used too)
+  spinAll() {
+    const r = { lucky: 0, super: 0, mega: 0, chips: 0, xp: 0, triples: 0, items: [] };
+    for (let guard = 0; guard < 20000; guard++) {
+      let kind = this.spinReady('lucky') ? 'lucky' : this.superSpins > 0 ? 'super' : this.megaSpins > 0 ? 'mega' : null;
+      if (!kind) break;
+      if (kind === 'mega') { const p = this.awardMega(this.takeMega()); r.mega++; r.chips += p.chips; if (p.triple) r.triples++; continue; }
+      const i = this.takeSpin(kind), p = this.awardSpin(i, kind); r[kind]++;
+      r.chips += p.chips || 0; r.xp += p.xp || 0; if (p.unlock) r.items.push(p.unlock);
+    }
+    return r;
+  }
   // Mega wheel: spends a mega spin and returns the three reel stops (indexes into MEGA_REEL)
   takeMega() {
     if (this.megaSpins <= 0) return null;
@@ -300,6 +331,7 @@ class Profile {
   awardMega(reels) {
     const p = this.megaPrize(reels);
     this.bankroll += p.chips; this.earned(p.chips); this.unlock('lucky_spin');
+    this.event('wheelSpin');
     this.checkBankroll(); this.save();
     return p;
   }
@@ -328,6 +360,7 @@ class Profile {
     this.unlock('lucky_spin');
     if (i === LUCKY_PRIZES.length - 1) this.unlock('h_jackpot_spin');
     if (p.xp) this.addXp(p.xp);
+    this.event('wheelSpin');
     this.checkBankroll(); this.save();
     return p;
   }
@@ -411,14 +444,23 @@ class Profile {
     return x;
   }
   casinoXpLeft() { const s = this.stats; return s.cxDay === new Date().toLocaleDateString('en-CA') ? Math.max(0, CASINO_XP_DAY - (s.cxToday || 0)) : CASINO_XP_DAY; }
-  // ── daily challenges: 3 per day, picked from the date ──
+  // ── daily challenges: DAILY_COUNT per day, picked from the date ──
   ensureChallenges() {
     const today = new Date().toLocaleDateString('en-CA');
-    if (this.challenges && this.challenges.date === today) return this.challenges;
+    if (this.challenges && this.challenges.date === today) {
+      // saves from before there were 5 a day: top today's list up, keeping progress
+      const ch = this.challenges;
+      if (ch.list.length < DAILY_COUNT) {
+        let h = ch.list.length * 7919; for (const c of today) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+        const pool = CHALLENGES.filter(c => !ch.list.some(x => x.id === c.id));
+        while (ch.list.length < DAILY_COUNT && pool.length) { h = (h * 1103515245 + 12345) >>> 0; const c = pool.splice(h % pool.length, 1)[0]; ch.list.push({ id: c.id, desc: c.desc, event: c.event, goal: c.goal, reward: c.reward, progress: 0, done: false }); }
+      }
+      return ch;
+    }
     let h = 0; for (const c of today) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const pool = CHALLENGES.slice();
     const list = [];
-    while (list.length < 3 && pool.length) { h = (h * 1103515245 + 12345) >>> 0; list.push(pool.splice(h % pool.length, 1)[0]); }
+    while (list.length < DAILY_COUNT && pool.length) { h = (h * 1103515245 + 12345) >>> 0; list.push(pool.splice(h % pool.length, 1)[0]); }
     this.challenges = { date: today, list: list.map(c => ({ id: c.id, desc: c.desc, event: c.event, goal: c.goal, reward: c.reward, progress: 0, done: false })) };
     return this.challenges;
   }
@@ -535,4 +577,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT };

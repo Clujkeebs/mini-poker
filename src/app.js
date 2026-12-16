@@ -57,16 +57,25 @@ const FOLD_LABEL = { watch: 'Watch the hand', fast: 'Fast-forward', skip: 'Skip 
 
 const CAREER_TABLES = [
   { id: 'basement', name: 'The Basement', sb: 5, buyIn: 1000, need: 0, styles: ['station', 'station', 'maniac', 'whale', 'nit', 'bluffer'], blurb: 'Sticky floors, loose players' },
+  { id: 'truckstop', name: 'Truck Stop Poker', sb: 10, buyIn: 2500, need: 2500, styles: ['station', 'maniac', 'whale', 'station', 'nit', 'bluffer'], blurb: 'Coffee, diesel and a card table in the back' },
   { id: 'riverside', name: 'Riverside Casino', sb: 25, buyIn: 5000, need: 5000, styles: ['station', 'rock', 'maniac', 'pro', 'whale', 'bluffer'], blurb: 'Weekend warriors and tourists' },
+  { id: 'boardwalk', name: 'Boardwalk Pier', sb: 50, buyIn: 10000, need: 10000, styles: ['station', 'whale', 'bluffer', 'rock', 'maniac', 'pro'], blurb: 'Salt air, arcade bells and summer money' },
   { id: 'goldcoast', name: 'Gold Coast Club', sb: 100, buyIn: 20000, need: 20000, styles: ['rock', 'pro', 'shark', 'maniac', 'nit', 'bluffer'], blurb: 'Regulars who know the game' },
+  { id: 'cityclub', name: 'Downtown Card Club', sb: 200, buyIn: 40000, need: 40000, styles: ['pro', 'rock', 'bluffer', 'station', 'shark', 'nit'], blurb: 'A members-only room above the city lights' },
   { id: 'montecarlo', name: 'Monte Carlo', sb: 500, buyIn: 100000, need: 100000, styles: ['pro', 'shark', 'shark', 'rock', 'nit', 'whale'], blurb: 'Tuxedos, sharks, silence' },
+  { id: 'grandhotel', name: 'The Grand Hotel', sb: 1000, buyIn: 200000, need: 200000, styles: ['whale', 'pro', 'rock', 'shark', 'bluffer', 'whale'], blurb: 'Chandeliers, room service and high stakes' },
+  { id: 'safari', name: 'Safari Lodge', sb: 1500, buyIn: 300000, need: 300000, styles: ['maniac', 'shark', 'whale', 'pro', 'station', 'rock'], blurb: 'A tent casino on the savanna at sunset' },
   { id: 'yacht', name: "Billionaire's Yacht", sb: 2500, buyIn: 500000, need: 500000, styles: ['shark', 'pro', 'maniac', 'whale', 'whale', 'bluffer'], blurb: 'The biggest game on the water' },
   // the high-roller tour: where the yacht crowd goes next
   { id: 'aurora', tour: true, name: 'The Aurora Room', sb: 5000, buyIn: 1000000, need: 1000000, styles: ['shark', 'whale', 'pro', 'rock', 'maniac', 'whale'], blurb: 'A glass casino under the northern lights' },
   { id: 'dubai', tour: true, name: 'Dubai Sky Lounge', sb: 10000, buyIn: 2000000, need: 2000000, styles: ['shark', 'whale', 'pro', 'maniac', 'whale', 'rock'], blurb: '120 floors up, glass floor, glass nerves' },
+  { id: 'castle', tour: true, name: 'Highland Castle', sb: 25000, buyIn: 5000000, need: 5000000, styles: ['shark', 'whale', 'pro', 'rock', 'shark', 'maniac'], blurb: 'Stone walls, bagpipes and a very old fortune' },
   { id: 'island', tour: true, name: 'Private Island', sb: 50000, buyIn: 10000000, need: 10000000, styles: ['whale', 'shark', 'pro', 'bluffer', 'whale', 'maniac'], blurb: 'Fly in by seaplane. Nobody leaves early' },
+  { id: 'zeppelin', tour: true, name: 'The Sky Zeppelin', sb: 100000, buyIn: 20000000, need: 20000000, styles: ['shark', 'whale', 'pro', 'shark', 'maniac', 'whale'], blurb: 'A card room in an airship above the clouds' },
   { id: 'gala', tour: true, name: 'The Royal Gala', sb: 200000, buyIn: 40000000, need: 40000000, styles: ['pro', 'shark', 'rock', 'whale', 'shark', 'nit'], blurb: 'Ballroom, chandeliers, crowns at the table' },
+  { id: 'deepsea', tour: true, name: 'Deep Sea Dome', sb: 500000, buyIn: 100000000, need: 100000000, styles: ['shark', 'shark', 'whale', 'pro', 'maniac', 'whale'], blurb: 'Under the ocean in a glass dome. Watch for sharks' },
   { id: 'lunar', tour: true, name: 'Lunar Grand Casino', sb: 1000000, buyIn: 200000000, need: 200000000, styles: ['shark', 'maniac', 'whale', 'pro', 'shark', 'bluffer'], blurb: 'The first casino on the Moon. Earthrise view' },
+  { id: 'mars', tour: true, name: 'Mars Colony Casino', sb: 2500000, buyIn: 500000000, need: 500000000, styles: ['shark', 'shark', 'whale', 'pro', 'shark', 'maniac'], blurb: 'Red dust outside, red-hot stakes inside' },
   { id: 'billion', tour: true, name: 'The Billion Club', sb: 5000000, buyIn: 1000000000, need: 1000000000, styles: ['shark', 'shark', 'pro', 'whale', 'rock', 'maniac'], blurb: 'Members only. The buy-in is a billion' },
   { id: 'crown', tour: true, name: 'The Galaxy Crown', sb: 25000000, buyIn: 5000000000, need: 5000000000, styles: ['shark', 'shark', 'shark', 'pro', 'whale', 'maniac'], blurb: 'The richest game in the universe. 10B club' },
   // Hidden casinos: they stay secret until you get better (skill rating from the Academy, or level)
@@ -79,6 +88,11 @@ const CAREER_TABLES = [
   { id: 'highlimit', secret: { rating: 1500 }, name: 'The High Limit Room', sb: 1500, buyIn: 300000, need: 300000, styles: ['shark', 'shark', 'pro', 'nit', 'whale', 'maniac'], blurb: 'Behind the velvet rope. Sharks only' },
   { id: 'thevault', secret: { rating: 1700 }, name: 'The Vault', sb: 5000, buyIn: 1000000, need: 1000000, styles: ['shark', 'pro', 'shark', 'whale', 'rock', 'maniac'], blurb: 'A game inside an old bank vault' },
   { id: 'orbital', secret: { rating: 1900 }, name: 'Orbital Station', sb: 10000, buyIn: 2000000, need: 2000000, styles: ['shark', 'shark', 'pro', 'whale', 'maniac', 'shark'], blurb: 'Zero gravity, infinite stakes' },
+  { id: 'speakeasy', secret: { rating: 1000 }, name: 'The Speakeasy', sb: 150, buyIn: 30000, need: 30000, styles: ['bluffer', 'nit', 'station', 'maniac', 'pro', 'whale'], blurb: 'Knock twice. Password: "fold"' },
+  { id: 'luckysevens', secret: { level: 30 }, name: 'Lucky Sevens Lounge', sb: 2000, buyIn: 400000, need: 400000, styles: ['station', 'whale', 'maniac', 'pro', 'bluffer', 'rock'], blurb: 'Red velvet, gold sevens on every wall' },
+  { id: 'piratecove', secret: { level: 40 }, name: "Pirate's Cove", sb: 3000, buyIn: 600000, need: 600000, styles: ['maniac', 'bluffer', 'whale', 'shark', 'station', 'maniac'], blurb: 'A card game in a sea cave, lanterns and treasure chests' },
+  { id: 'moongarden', secret: { level: 55 }, name: 'Moonlight Garden', sb: 7500, buyIn: 1500000, need: 1500000, styles: ['pro', 'rock', 'shark', 'whale', 'nit', 'pro'], blurb: 'A glass pavilion that only opens on a full moon' },
+  { id: 'volcano', secret: { level: 70 }, name: 'Volcano Lair', sb: 20000, buyIn: 4000000, need: 4000000, styles: ['shark', 'maniac', 'whale', 'shark', 'pro', 'maniac'], blurb: 'Built into a live volcano by someone with too much money' },
   { id: 'legends', secret: { rating: 2200 }, name: 'The Legends Room', sb: 25000, buyIn: 5000000, need: 5000000, styles: ['shark', 'shark', 'shark', 'pro', 'pro', 'whale'], blurb: 'Only Grandmasters get the address' },
 ];
 // a hidden casino opens when you are good enough
@@ -338,7 +352,7 @@ class Menu {
       const ch = profile.ensureChallenges();
       const done = ch.list.filter(c => c.done).length;
       const next = ch.list.find(c => !c.done);
-      const line = next ? `Daily ${done}/3 · ${next.desc} (${next.progress}/${next.goal}) +$${fmt(next.reward)}` : 'Daily challenges complete! New ones tomorrow';
+      const line = next ? `Daily ${done}/${profile.ensureChallenges().list.length} · ${next.desc} (${next.progress}/${next.goal}) +$${fmt(next.reward)}` : 'Daily challenges complete! New ones tomorrow';
       cv.center(ty + 8, line.slice(0, cv.w - 2), next ? [170, 200, 255] : T.green);
     }
     let y = ty + (compact ? 9 : 10);
@@ -1079,10 +1093,11 @@ class ChallengesScreen {
   draw(cv) {
     backdrop(cv);
     const ch = profile.ensureChallenges();
-    const w = Math.min(cv.w - 2, 60), h = 12;
+    const n = ch.list.length, rowH = cv.h >= n * 3 + 6 ? 3 : 2;
+    const w = Math.min(cv.w - 2, 60), h = n * rowH + 5;
     const { x, y } = centerBox(cv, w, h, 'Daily challenges');
     ch.list.forEach((c, i) => {
-      const yy = y + 2 + i * 3;
+      const yy = y + 2 + i * rowH;
       cv.text(x + 3, yy, c.done ? '✓' : '○', c.done ? T.green : T.gray, BOX_BG, true);
       cv.text(x + 5, yy, c.desc, c.done ? T.green : T.white, BOX_BG, true);
       cv.text(x + w - 4 - (`+$${fmt(c.reward)}`).length, yy, `+$${fmt(c.reward)}`, T.gold, BOX_BG, true);
@@ -1505,7 +1520,7 @@ function guestBeaten(g, e) {
   if (first) book.push(g.name);
   const count = book.filter(n => GUESTS.some(x => x.name === n)).length; // ignore guests from older versions
   const bounty = Math.min(1000000, Math.max(1000, e.bb * 25)) * (first ? 2 : 1);
-  profile.bankroll += bounty; profile.earned(bounty);
+  profile.bankroll += bounty; profile.earned(bounty); profile.event('guestKO');
   profile.unlock('guest_1');
   if (count >= 10) profile.unlock('guest_10');
   if (count >= GUESTS.length) profile.unlock('guest_all');
@@ -1793,7 +1808,7 @@ function startCareer(t) {
   profile.bankroll -= buy; profile.inPlay = buy; profile.save();
   if (t.id === 'yacht') profile.unlock('yacht');
   if (t.tour) profile.unlock('tour_' + t.id);
-  const conn = new SoloConnection(soloOpts(applyTrait(t.id, { bots: 5, startingChips: buy, smallBlind: t.sb, botStyles: t.styles })));
+  const conn = new SoloConnection(soloOpts(applyTrait(t.id, { bots: 5, startingChips: buy, smallBlind: t.sb, botStyles: t.styles, venue: t.id })));
   const startBank = profile.bankroll + buy;
   let lastSaved = -1;
   const mode = {
@@ -2046,7 +2061,7 @@ function startSng(tier, handsPerLevel, resume) {
           const pots = (v.result && v.result.pots) || [];
           const out = now.filter((c, i) => i !== v.you && c === 0 && lastChips[i] > 0 && pots.some(p => !p.uncalled && (p.eligible || []).includes(i) && p.winners.includes(v.you))).length;
           if (out) {
-            const pay = tier.bounty * out; kos += out; profile.bankroll += pay; profile.earned(pay);
+            const pay = tier.bounty * out; kos += out; profile.bankroll += pay; profile.earned(pay); profile.event('bountyKO', out);
             const tr = tourney(); tr.bounties += out; tr.bountyCash += pay; profile.save();
             toast(out > 1 ? `DOUBLE KNOCKOUT!` : 'KNOCKOUT!', `+$${fmt(pay)} bounty · ${kos} this tournament`, T.gold); sound.play('cashout', { minGap: 0 });
             if (kos >= 3) profile.unlock('bounty_3');
@@ -2746,7 +2761,7 @@ function profileMenu() {
     { label: 'Leaderboards', right: () => (myRank ? `#${fmt(myRank.rank)} of ${fmt(myRank.players)}` : 'worldwide'), hint: () => (myRank && myRank.ahead ? `Next to catch: ${myRank.ahead.name}, $${fmt(Math.max(1, myRank.ahead.value - myRank.mine))} ahead of you on the Richest board` : myRank && myRank.rank === 1 ? 'You are the richest player in the world. Stay there!' : 'Everyone who plays, worldwide: richest, highest level, biggest wins'), action: () => setScreen(new LeaderboardScreen(profileMenu)) },
     { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
-    { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/3`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
+    { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/${profile.ensureChallenges().list.length}`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
     { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, plus one each time you level up: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
     { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Ten times the lucky wheel's prizes: up to $100,000, or the ★$500,000★ jackpot. One super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(profileMenu, 'super')) },
     { label: 'Card Studio', right: () => 'web', hint: () => 'Design your leaderboard card & tag at mini-poker.up.railway.app/studio', action: cardStudio },
@@ -2792,8 +2807,38 @@ function mainMenu() {
 }
 
 // Both wheels in one place, straight from the main menu
+// Spin all: every spin on every wheel in one go, then a summary
+class SpinAllScreen {
+  constructor(back, r) { this.back = back; this.r = r; this.t0 = Date.now(); }
+  draw(cv) {
+    backdrop(cv);
+    const r = this.r, w = Math.min(cv.w - 2, 56), h = 13;
+    const { x, y } = centerBox(cv, w, h, '✦ Spin all ✦');
+    const cx = x + Math.floor(w / 2), total = r.lucky + r.super + r.mega;
+    if (!total) { cv.center(y + 5, 'No spins to use right now', T.gray, BOX_BG, true, cx); cv.center(y + 7, 'Come back tomorrow for the free daily spin, or level up', T.dim, BOX_BG, false, cx); }
+    else {
+      cv.center(y + 2, `${total} spin${total === 1 ? '' : 's'} used`, T.dim, BOX_BG, false, cx);
+      const rows = [['Lucky wheel', r.lucky, T.green], ['Super wheel', r.super, T.purple], ['Mega wheel', r.mega, T.gold]];
+      rows.forEach(([n, k, c], i) => { cv.text(x + 6, y + 4 + i, n, c, BOX_BG, true); cv.text(x + w - 12, y + 4 + i, `×${k}`, T.white, BOX_BG); });
+      const glow = mix(T.gold, [255, 255, 255], T.still ? 0.5 : (Math.sin(Date.now() / 150) + 1) / 2);
+      cv.center(y + 8, ` YOU WON $${fmt(r.chips)}! `, [10, 10, 10], glow, true, cx);
+      const extra = [r.xp ? `+${fmt(r.xp)} XP` : '', r.triples ? `${r.triples} mega triple${r.triples === 1 ? '' : 's'}!` : '', r.items.length ? `new: ${r.items.map(u => u.startsWith('felt') ? '★ Jackpot felt' : '✦ Lucky Star back').join(', ')}` : ''].filter(Boolean).join(' · ');
+      if (extra) cv.center(y + 10, extra, T.cyan, BOX_BG, false, cx);
+    }
+    cv.center(cv.h - 1, 'any key to go back', T.dim);
+  }
+  key() { if (Date.now() - this.t0 > 400) this.back(); }
+}
+function spinAll() {
+  const r = profile.spinAll();
+  if (r.lucky + r.super + r.mega) { sound.play(r.triples ? 'jackpot' : 'bigwin', { minGap: 0 }); toast('SPIN ALL', `${r.lucky + r.super + r.mega} spins · +$${fmt(r.chips)}`, T.gold); }
+  else sound.play('error');
+  setScreen(new SpinAllScreen(wheelMenu, r));
+}
+
 function wheelMenu() {
   setScreen(new Menu('WHEEL SPINS', [
+    { label: '✦ Spin all', right: () => { const n = profile.spinsLeft() + profile.superSpins + profile.megaSpins; return n ? `${n} spin${n === 1 ? '' : 's'}` : 'none'; }, hint: 'Use every spin on every wheel at once and see what you won', action: spinAll },
     { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, +1 each level up · chips, +1 spin, +250 XP, the ✦ Lucky Star card back, or ★$50K★', action: () => setScreen(new LuckyWheelScreen(wheelMenu)) },
     { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `10x prizes · +1 super spin, +2,500 XP, the ★ Jackpot felt, or ★$500K★ · one super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(wheelMenu, 'super')) },
     { label: 'Mega wheel', right: () => (profile.megaSpins > 0 ? `◆ ${profile.megaSpins} mega spin${profile.megaSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Three reels like a slot machine, each pays $50K to $500K · three of a kind doubles it · one mega spin every ${MEGA_EVERY} levels`, action: () => setScreen(new MegaWheelScreen(wheelMenu)) },
@@ -2921,4 +2966,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

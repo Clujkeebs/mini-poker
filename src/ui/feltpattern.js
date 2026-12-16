@@ -8,7 +8,7 @@ const PATTERN = {
   gilded: 'sunburst', obsidian: 'hex', diamond: 'diamonds', aurora: 'aurora', noir: 'pinstripe', royale: 'suits',
   mint: 'pinstripe', plum: 'damask', copper: 'brushed', slate: 'grid', emeraldvip: 'suits', ocean2: 'caustics',
   dune: 'dunes', sakura: 'petals', glacier: 'hex', lava: 'lava', cosmos: 'stars', vault: 'grid', skyline: 'pinstripe',
-  lagoon: 'caustics', northern: 'aurora', jackpot: 'sunburst', regal: 'damask', lunar: 'craters', brilliant: 'diamonds', crown: 'sunburst', nebula: 'aurora',
+  lagoon: 'caustics', northern: 'aurora', jackpot: 'sunburst', speakeasy: 'herringbone', sevens: 'diamonds', cove: 'caustics', moonlit: 'craters', magma: 'lava', diner: 'honeycomb', pier: 'waves', metro: 'grid', hotel: 'damask', savanna: 'dunes', highland: 'herringbone', clouds: 'waves', abyss: 'caustics', redplanet: 'craters', regal: 'damask', lunar: 'craters', brilliant: 'diamonds', crown: 'sunburst', nebula: 'aurora',
 };
 const LABEL = {
   weave: 'woven', pinstripe: 'pinstripe', damask: 'damask', diamonds: 'diamond lattice', stars: 'starfield', waves: 'waves',
