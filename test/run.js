@@ -1070,7 +1070,8 @@ test('hardening: real client IP, game caps, flood control, sane uploads, no esca
   assert.strictEqual(web.ipOf({ headers: { 'x-forwarded-for': '6.6.6.6, 1.2.3.4' } }), '1.2.3.4');
   assert.strictEqual(web.ipOf({ headers: { 'x-real-ip': '9.9.9.9', 'x-forwarded-for': '6.6.6.6' } }), '9.9.9.9');
   assert.ok(web.plausible({ bankroll: 5000, xp: 10, stats: { hands: 3 } }));
-  assert.ok(!web.plausible({ bankroll: 1e15 }) && !web.plausible({ bankroll: 'lots' }) && !web.plausible({ stats: { biggestPot: Infinity } }));
+  assert.ok(!web.plausible({ bankroll: 1e16 }) && !web.plausible({ bankroll: 'lots' }) && !web.plausible({ stats: { biggestPot: Infinity } }));
+  assert.ok(web.plausible({ bankroll: 1e12 }), "a trillion-chip bankroll is allowed");
   const src = fs.readFileSync(path.join(__dirname, '../src/net/web.js'), 'utf8');
   assert.ok(/MAX_TOTAL/.test(src) && /budget < 1/.test(src));
   assert.ok(/MAX_ROOMS/.test(fs.readFileSync(path.join(__dirname, '../src/net/server.js'), 'utf8')));

@@ -45,13 +45,13 @@ class Leaderboard {
     const prev = this.scores[id];
     if (this.last.size > 10000) for (const [k, t] of this.last) if (now - t >= 10000) this.last.delete(k);
     this.last.set(id, now);
-    const n = v => Math.max(0, Math.min(1e12, Math.floor(Number(v) || 0)));
-    const signed = v => Math.max(-1e12, Math.min(1e12, Math.floor(Number(v) || 0)));
+    const n = v => Math.max(0, Math.min(1e15, Math.floor(Number(v) || 0)));
+    const signed = v => Math.max(-1e15, Math.min(1e15, Math.floor(Number(v) || 0)));
     const { levelFor } = require('../profile');
     // sanity checks: values a real game can't produce are rejected outright, and
     // the level is worked out here from XP instead of trusting the number sent
     const xp = n(body.xp), bankroll = n(body.bankroll);
-    if (n(body.biggestPot) > 1e11 || n(body.casinoBig) > 1e11 || bankroll > 1e11) return false;
+    if (n(body.biggestPot) > 1e15 || n(body.casinoBig) > 1e15 || bankroll > 1e15) return false;
     // a bankroll can't jump from nothing to a fortune between two saves a few seconds apart
     if (prev && bankroll > Math.max(prev.bankroll * 60, prev.bankroll + 5e6) && now - prev.at < 60000) return false;
     if (!prev) { // limit how many brand-new players one address can invent

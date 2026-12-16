@@ -76,9 +76,9 @@ const MAX_FILE = 256 * 1024;
 // uploaded saves feed the leaderboard: refuse numbers no real game can reach
 function plausible(p) {
   const ok = (v, max) => v == null || (typeof v === 'number' && Number.isFinite(v) && v >= -max && v <= max);
-  if (!ok(p.bankroll, 1e12) || !ok(p.inPlay, 1e12) || !ok(p.xp, 1e10)) return false;
+  if (!ok(p.bankroll, 1e15) || !ok(p.inPlay, 1e15) || !ok(p.xp, 1e10)) return false;
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
-  return Object.values(s).every(v => typeof v !== 'number' || (Number.isFinite(v) && Math.abs(v) <= 1e13));
+  return Object.values(s).every(v => typeof v !== 'number' || (Number.isFinite(v) && Math.abs(v) <= 1e15));
 }
 function cloudSaves(host) {
   const { accounts, dataDir } = host;
