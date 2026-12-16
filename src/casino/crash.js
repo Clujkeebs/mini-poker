@@ -20,7 +20,7 @@ class CrashScreen extends CasinoScreen {
     this.winSound = 'cashout';
     this.realtime = true; // the flight keeps going while menus are open
     this.state = 'betting'; this.auto = AUTOS.includes(this.cfg.crashAuto) ? this.cfg.crashAuto : 0; this.past = [];
-    this.bet = Math.min(this.bet, MAX_BET);
+    this.bet = Math.min(this.bet, this.maxBet());
     this.helpHint = 'Space launch / cash out · ↑↓ auto · A autoplay · ? help';
     this.autoplay = false;
   }
@@ -28,7 +28,7 @@ class CrashScreen extends CasinoScreen {
     return ['Crash: the multiplier climbs from 1.00× and can crash at any moment.',
       'Cash out before it crashes to win your bet × the multiplier.',
       `If it crashes first, you lose the bet. ${Math.round((1 - EDGE) * 100)}% of rounds crash instantly at 1.00×.`,
-      `Flights top out at ${MAX}×. Max bet $${MAX_BET.toLocaleString()}. Payback ${Math.round(EDGE * 100)}%.`, '',
+      `Flights top out at ${MAX}×. Max bet: a tenth of your bankroll. Payback ${Math.round(EDGE * 100)}%.`, '',
       '←→ bet · ↑↓ auto cash-out · Space launch · Space / C cash out',
       'After cashing out, Space skips ahead to the crash.',
       'A: autoplay. Relaunches with the same bet each round (needs an auto cash-out).'];
@@ -39,8 +39,8 @@ class CrashScreen extends CasinoScreen {
     const s = this.profile.stats; s.crashStreak = s.crashStreak || 0;
     sound.play('rocket', { gain: 0.8 });
   }
-  get tableMax() { return MAX_BET; }
-  maxBet() { return Math.min(MAX_BET, this.profile.bankroll); }
+  get tableMax() { return require('./base').limitFor(this.profile.bankroll); }
+  maxBet() { return Math.min(require('./base').limitFor(this.profile.bankroll), this.profile.bankroll); }
   cur() { return Math.min(this.crashAt, multAt(Date.now() - this.t0)); }
   cashout(at) {
     if (!at) this.update(); // settle a crash that already happened before honouring a manual click

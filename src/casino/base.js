@@ -9,9 +9,10 @@ const tutorial = require('../ui/tutorial');
 
 // House limit: the most you can have riding on one round in any casino game.
 const TABLE_MAX = 10000;
-const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000];
+const BET_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000, 25000000, 50000000, 100000000];
 // high rollers get a higher table limit: 1% of their bankroll, between $10K and $10M
-const limitFor = bank => Math.max(TABLE_MAX, Math.min(10000000, BET_STEPS.filter(s => s <= bank / 100).pop() || 0));
+// Table limit grows with you: up to a tenth of your bankroll (at least $10,000), capped at $100M.
+const limitFor = bank => Math.max(TABLE_MAX, Math.min(100000000, BET_STEPS.filter(s => s <= bank / 10).pop() || 0));
 // same chip colours as the poker tables (ui/table.js)
 const CHIP_DENOMS = require('../ui/table').CHIPS;
 // bet × multiplier, rounded down to whole chips. The epsilon stops float error from shaving a chip
@@ -254,4 +255,4 @@ class CasinoScreen {
   }
 }
 
-module.exports = { trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, button, fmt, payout };
+module.exports = { trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, limitFor, button, fmt, payout };

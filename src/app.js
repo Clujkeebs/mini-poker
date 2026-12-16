@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, titleFor } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor } = require('./profile');
 // what a wheel prize was, in words
 const prizeText = p => p.unlock ? `the ${p.unlock.startsWith('felt') ? 'Jackpot felt' : 'Lucky Star card back'}! Equip it in Profile → Unlockables` : p.spins ? `+${p.spins} lucky-wheel spin` : p.superSpins ? `+${p.superSpins} super spin` : p.xp ? `+${fmt(p.xp)} XP` : `$${fmt(p.chips || 0)}${p.dupe ? ' (you already own that cosmetic)' : ''}`;
 const { Tracker } = require('./tracker');
@@ -856,6 +856,61 @@ class LuckyWheelScreen {
   }
 }
 
+// Mega wheel: three reels like a slot machine. Every reel pays at least $50,000; three of a kind doubles it.
+const megaLabel = i => '$' + MEGA_REEL[i] / 1000 + 'K';
+class MegaWheelScreen {
+  constructor(back) { this.back = back; this.live = true; this.spin = null; this.result = null; this.shown = [0, 2, 4]; }
+  start() {
+    if (this.spin) return;
+    const reels = profile.takeMega();
+    if (!reels) { sound.play('error'); return; }
+    this.result = null; this.spin = { t0: Date.now(), reels, stops: [1500, 2300, 3100] };
+    sound.play('whoosh');
+  }
+  reelNow(r) { // what reel r shows right now
+    const sp = this.spin; if (!sp) return { i: this.shown[r], moving: false };
+    const t = Date.now() - sp.t0;
+    if (t >= sp.stops[r]) return { i: sp.reels[r], moving: false };
+    return { i: Math.floor(t / 70 + r * 2) % MEGA_REEL.length, moving: true };
+  }
+  tick() {
+    const sp = this.spin; if (!sp) return;
+    const t = Date.now() - sp.t0;
+    sp.stops.forEach((st, r) => { if (t >= st && !(sp.done || [])[r]) { (sp.done = sp.done || [])[r] = true; sound.play('reelstop', { minGap: 0 }); } });
+    if (t >= sp.stops[2] + 300) {
+      this.shown = sp.reels; this.spin = null;
+      this.result = profile.awardMega(this.shown);
+      sound.play(this.result.triple ? 'jackpot' : 'bigwin', { minGap: 0 });
+      toast(this.result.triple ? 'MEGA TRIPLE!' : 'MEGA WHEEL', `+$${fmt(this.result.chips)} added to your bankroll${this.result.triple ? ' (three of a kind: doubled!)' : ''}`, this.result.triple ? T.purple : T.gold);
+    }
+  }
+  draw(cv) {
+    this.tick();
+    backdrop(cv);
+    const w = Math.min(cv.w - 2, 64), h = Math.min(cv.h - 2, 15);
+    const { x, y } = centerBox(cv, w, h, '◆ Mega Wheel ◆');
+    const cx = x + Math.floor(w / 2), now = Date.now(), rw = 14, gap = 3, ry = y + 4;
+    cv.center(y + 2, `Mega spins: ${profile.megaSpins} · each reel $50K–$500K · 3 of a kind x2`, T.dim, BOX_BG, false, cx);
+    for (let r = 0; r < 3; r++) {
+      const { i, moving } = this.reelNow(r), rx = cx - Math.floor((rw * 3 + gap * 2) / 2) + r * (rw + gap);
+      const top = i === MEGA_REEL.length - 1, base = top ? [120, 40, 170] : i >= 3 ? [170, 120, 20] : [30, 70, 140];
+      const bg = moving ? shade(base, 0.55 + 0.25 * Math.sin(now / 60 + r)) : base;
+      cv.box(rx, ry, rw, 5, this.result && this.result.triple ? T.purple : T.gold, bg);
+      for (let j = 1; j < 4; j++) for (let k = 1; k < rw - 1; k++) cv.set(rx + k, ry + j, ' ', null, bg);
+      const label = moving ? megaLabel((i + 1) % MEGA_REEL.length) : megaLabel(i);
+      cv.center(ry + 2, top && !moving ? `★${label}★` : label, top ? [255, 225, 120] : T.white, bg, true, rx + Math.floor(rw / 2));
+    }
+    if (this.result) cv.center(ry + 7, ` YOU WON $${fmt(this.result.chips)}!${this.result.triple ? ' THREE OF A KIND!' : ''} `, [10, 10, 10], T.gold, true, cx);
+    else if (!this.spin) cv.center(ry + 7, profile.megaSpins > 0 ? 'Press SPACE to spin!' : `No mega spins: you get one every ${MEGA_EVERY} levels`, profile.megaSpins > 0 ? T.white : T.gray, BOX_BG, true, cx);
+    if (this.result && profile.megaSpins > 0) cv.center(ry + 9, 'SPACE to spin again', T.dim, BOX_BG, false, cx);
+    cv.center(cv.h - 1, 'Space spin · Esc back', T.dim);
+  }
+  key(k) {
+    if (k === 'space' || k === 'enter') { if (this.spin) return; if (profile.megaSpins > 0) this.start(); else { this.live = false; this.back(); } }
+    else if ((k === 'escape' || k === 'q') && !this.spin) { this.live = false; this.back(); }
+  }
+}
+
 function drawRankings(cv) {
   const C = s => ({ r: { A: 14, K: 13, Q: 12, J: 11, T: 10 }[s[0]] || +s[0], s: 'shdc'.indexOf(s[1]) });
   const rows = [
@@ -1326,7 +1381,7 @@ class GameScreen {
       items.push({ label: 'When I fold', get: () => FOLD_LABEL[cfg.foldMode], adj: d => { cfg.foldMode = cycle(['watch', 'fast', 'skip'], cfg.foldMode, d); } });
       items.push({ label: 'Next hand', get: () => (cfg.nextHand === 'key' ? 'Press Space' : 'Automatic'), adj: () => { cfg.nextHand = cfg.nextHand === 'key' ? 'auto' : 'key'; } });
     }
-    items.push({ label: 'Sound', get: () => (cfg.sound && cfg.volume ? `${cfg.volume}%` : 'Off'), adj: d => { if (!cfg.sound) { cfg.sound = true; cfg.volume = 50; } else cfg.volume = clamp(cfg.volume + d * 10, 0, 100); if (cfg.volume === 0) cfg.sound = false; sound.init(cfg); sound.play('chip', { minGap: 0 }); } });
+    items.push({ label: 'Sound', get: () => (cfg.sound && cfg.volume ? `${cfg.volume}%` : 'Off'), adj: d => { if (!cfg.sound) { cfg.sound = true; cfg.volume = 50; } else cfg.volume = clamp(cfg.volume + d * 10, 0, 100); if (cfg.volume === 0) cfg.sound = false; sound.init(cfg); sound.play('reelstop', { minGap: 0 }); } });
     items.push({ label: 'Win-odds meter', get: () => (cfg.odds ? 'On' : 'Off'), adj: () => { cfg.odds = !cfg.odds; } });
     items.push({ label: 'More settings…', action: () => { const self = this; setScreen(new Settings(() => { self.applyLive(); setScreen(self); }, { inGame: true, underlay: c => { const f = render(self.view, self.ui, c.w, c.h); c.ch = f.ch; c.fg = f.fg; c.bg = f.bg; c.bold = f.bold; } })); } });
     items.push({ label: 'Hand log', action: () => { this.closePause(); this.showLog = true; } });
@@ -1450,7 +1505,7 @@ function guestBeaten(g, e) {
   if (first) book.push(g.name);
   const count = book.filter(n => GUESTS.some(x => x.name === n)).length; // ignore guests from older versions
   const bounty = Math.min(1000000, Math.max(1000, e.bb * 25)) * (first ? 2 : 1);
-  profile.bankroll += bounty;
+  profile.bankroll += bounty; profile.earned(bounty);
   profile.unlock('guest_1');
   if (count >= 10) profile.unlock('guest_10');
   if (count >= GUESTS.length) profile.unlock('guest_all');
@@ -1953,7 +2008,7 @@ function startSng(tier, handsPerLevel, resume) {
   const settle = place => {
     if (settled) return settled;
     const prize = prizeFor(place);
-    profile.bankroll += prize;
+    profile.bankroll += prize; profile.earned(prize - (tier.buyIn || 0)); // the buy-in counts as money spent
     { const tr = tourney(); tr.won += prize; if (prize > 0) tr.cashes++; if (place === 1) tr.wins++; tr.bestPrize = Math.max(tr.bestPrize, prize);
       if (place === 1 && tier.spinTier === 'spin1m') { tr.millionWins++; profile.unlock('spin_million_win'); } }
     if (place <= 3 && prize > 0) { profile.stats.sngCashes++; profile.unlock('sng_itm'); profile.event('sngCash'); }
@@ -1991,7 +2046,7 @@ function startSng(tier, handsPerLevel, resume) {
           const pots = (v.result && v.result.pots) || [];
           const out = now.filter((c, i) => i !== v.you && c === 0 && lastChips[i] > 0 && pots.some(p => !p.uncalled && (p.eligible || []).includes(i) && p.winners.includes(v.you))).length;
           if (out) {
-            const pay = tier.bounty * out; kos += out; profile.bankroll += pay;
+            const pay = tier.bounty * out; kos += out; profile.bankroll += pay; profile.earned(pay);
             const tr = tourney(); tr.bounties += out; tr.bountyCash += pay; profile.save();
             toast(out > 1 ? `DOUBLE KNOCKOUT!` : 'KNOCKOUT!', `+$${fmt(pay)} bounty · ${kos} this tournament`, T.gold); sound.play('cashout', { minGap: 0 });
             if (kos >= 3) profile.unlock('bounty_3');
@@ -2727,7 +2782,7 @@ function mainMenu() {
     { label: '♠  Poker', right: () => `$${fmt(profile.bankroll)}`, hint: 'Cash games, tournaments and a free practice table', action: pokerMenu },
     { label: '✎  Academy', right: () => `${academy.liveStreak() ? '✦' + academy.liveStreak() + ' · ' : ''}${academy.s.day.hit ? 'goal ✓' : academy.s.day.axp + '/' + academy.s.goal + ' XP'}`, hint: () => `Daily poker lessons, drills and streaks · your skill rating: ${academy.rating}${academy.provisional ? '? (provisional)' : ` (${academy.title})`}`, action: academyMenu },
     { label: '♦  Casino', right: () => `${CASINO_GAMES.length} games`, hint: 'Blackjack, roulette, slots, crash, derby, sic bo, tower and more', action: casinoMenu },
-    { label: profile.spinReady() || profile.superSpins > 0 ? '✦  Wheel spins  ← spin now!' : '✦  Wheel spins', right: () => `${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}${profile.superSpins ? ` · ${profile.superSpins} super` : ''}`, hint: 'Spin for chips, extra spins, XP and cosmetics you can only win on the wheel', action: wheelMenu },
+    { label: profile.spinReady() || profile.superSpins > 0 || profile.megaSpins > 0 ? '✦  Wheel spins  ← spin now!' : '✦  Wheel spins', right: () => `${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}${profile.superSpins ? ` · ${profile.superSpins} super` : ''}${profile.megaSpins ? ` · ${profile.megaSpins} mega` : ''}`, hint: 'Spin for chips, extra spins, XP and cosmetics you can only win on the wheel', action: wheelMenu },
     { label: '♣  Play online', right: 'public · friends', hint: 'Public tables with players from everywhere, or a private table with friends', action: onlineMenu },
     { label: '★  Leaderboards & profile', right: () => (profile.spinReady() ? '★ free spin!' : myRank ? `#${fmt(myRank.rank)} · Lv ${profile.level}` : `Lv ${profile.level}`), hint: 'Leaderboards, stats, achievements, daily challenges, lucky wheel, unlockables', action: profileMenu },
     { label: '⚙  Settings', hint: 'Name, speed, sound, animations, mouse', action: () => setScreen(new Settings(mainMenu)) },
@@ -2741,6 +2796,7 @@ function wheelMenu() {
   setScreen(new Menu('WHEEL SPINS', [
     { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, +1 each level up · chips, +1 spin, +250 XP, the ✦ Lucky Star card back, or ★$50K★', action: () => setScreen(new LuckyWheelScreen(wheelMenu)) },
     { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `10x prizes · +1 super spin, +2,500 XP, the ★ Jackpot felt, or ★$500K★ · one super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(wheelMenu, 'super')) },
+    { label: 'Mega wheel', right: () => (profile.megaSpins > 0 ? `◆ ${profile.megaSpins} mega spin${profile.megaSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Three reels like a slot machine, each pays $50K to $500K · three of a kind doubles it · one mega spin every ${MEGA_EVERY} levels`, action: () => setScreen(new MegaWheelScreen(wheelMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)}` }));
 }
@@ -2793,10 +2849,10 @@ function run(argv) {
   profile.onUnlock(e => {
     if (e.type === 'achievement') { toast(e.ach.hidden ? 'SECRET ACHIEVEMENT FOUND!' : 'ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`, e.ach.hidden ? T.purple : T.gold); sound.play('achievement', { minGap: 0 }); }
     else if (e.type === 'gift') {
-      const parts = [e.amount ? `+$${fmt(e.amount)}` : '', e.spins ? `+${e.spins} wheel spin${e.spins === 1 ? '' : 's'}` : '', e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
+      const parts = [e.amount ? `+$${fmt(e.amount)}` : '', e.spins ? `+${e.spins} wheel spin${e.spins === 1 ? '' : 's'}` : '', e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : '', e.megaSpins ? `+${e.megaSpins} MEGA spin${e.megaSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
       toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 });
     }
-    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
+    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
     if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
@@ -2865,4 +2921,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

@@ -26,10 +26,10 @@ class TowerScreen extends CasinoScreen {
     const li = LEVELS.findIndex(l => l.id === this.cfg.towerLevel);
     this.level = LEVELS[li < 0 ? 1 : li];
     this.state = 'betting'; this.floor = 0; this.picks = []; this.layout = []; this.cursor = 0;
-    this.bet = Math.min(this.bet, MAX_BET);
+    this.bet = Math.min(this.bet, this.maxBet());
     this.helpHint = 'Space start · 1-5 door · C cash out · ? help';
   }
-  maxBet() { return Math.min(MAX_BET, this.profile.bankroll); }
+  maxBet() { return Math.min(require('./base').limitFor(this.profile.bankroll), this.profile.bankroll); }
   start() {
     if (this.state === 'playing') return;
     if (!this.take(this.bet)) return this.flash('Not enough chips');

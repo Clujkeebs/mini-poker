@@ -6,7 +6,7 @@ const GIFTS = require('path').join(DIR, 'gifts.json');
 // never leaves the owner's computer (~/.mini-poker-gift-key) and is not in the code or the npm package.
 const GIFT_PUBLIC_KEY = 'MCowBQYDK2VwAyEAVC1hz6/vIquC9UkTCTrFCMLgR4/ktv+6unrs0XL136s=';
 // Spin gifts sign their spin counts too, so a signed chip gift can't be edited into spins (or back).
-const giftMessage = g => `mini-poker-gift|${g.id}|${g.amount}|${g.to}` + (g.spins || g.superSpins ? `|${g.spins || 0}|${g.superSpins || 0}` : '');
+const giftMessage = g => `mini-poker-gift|${g.id}|${g.amount}|${g.to}` + (g.spins || g.superSpins || g.megaSpins ? `|${g.spins || 0}|${g.superSpins || 0}` : '') + (g.megaSpins ? `|${g.megaSpins}` : '');
 function giftValid(g, owner) {
   if (!g.sig || !g.to || !owner || g.to !== owner) return false;
   try {
@@ -199,6 +199,16 @@ const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000,
 const SUPER_PRIZES = LUCKY_PRIZES.map(x => x * 10);
 // Every 10th level also gives a super spin.
 const SUPER_EVERY = 10;
+// Mega wheel: three reels spin like a slot machine and each pays at least $50,000.
+// Three of a kind doubles the total. One mega spin every MEGA_EVERY levels.
+const MEGA_EVERY = 25;
+const MEGA_REEL = [50000, 75000, 100000, 150000, 250000, 500000];
+const MEGA_WEIGHTS = [30, 25, 20, 13, 9, 3];
+function megaReel(rand = Math.random) {
+  let r = rand() * MEGA_WEIGHTS.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < MEGA_REEL.length; i++) { r -= MEGA_WEIGHTS[i]; if (r < 0) return i; }
+  return 0;
+}
 // Some slots give something other than chips. A cosmetic you already own pays DUPE_CHIPS instead.
 const WHEEL_ITEMS = {
   lucky: { 2: { spins: 1, label: '+1 SPIN' }, 6: { xp: 250, label: '+250 XP' }, 9: { unlock: 'back:luckystar', label: '★ BACK' } },
@@ -247,6 +257,8 @@ class Profile {
     this.spins = d.spins || 0;           // banked lucky-wheel spins (from levels and gifts)
     this.superSpins = d.superSpins || 0; // banked super-wheel spins
     this.spinBackfill = !!d.spinBackfill;
+    this.megaSpins = d.megaSpins || 0; // banked mega-wheel spins
+    this.megaBackfill = !!d.megaBackfill;
     this.wheelItems = Array.isArray(d.wheelItems) ? d.wheelItems : []; // cosmetics won on the wheels
     this.savedTourney = d.savedTourney || null; // one saved Sit & Go, used up when resumed
     // Level-up spins are new: players who already had levels get one spin per level they've reached
@@ -256,6 +268,12 @@ class Profile {
       this.spins += this.level; this.superSpins += Math.floor(this.level / SUPER_EVERY);
       if (d.savedAt || d.xp) this._write();
     }
+    // Mega spins are newer still: one per 25 levels already reached, once.
+    if (!this.megaBackfill) {
+      this.megaBackfill = true;
+      this.megaSpins += Math.floor(this.level / MEGA_EVERY);
+      if (d.savedAt || d.xp) this._write();
+    }
   }
   // ── unlockables ──
   hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
@@ -263,9 +281,28 @@ class Profile {
   ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
   // ── daily lucky wheel ──
   dailyReady() { return this.lastSpin !== new Date().toLocaleDateString('en-CA'); }
-  spinReady(kind) { return kind === 'super' ? this.superSpins > 0 : this.dailyReady() || this.spins > 0; }
+  spinReady(kind) { return kind === 'mega' ? this.megaSpins > 0 : kind === 'super' ? this.superSpins > 0 : this.dailyReady() || this.spins > 0; }
   // Spins you can take right now on that wheel (the daily one counts as one)
-  spinsLeft(kind) { return kind === 'super' ? this.superSpins : this.spins + (this.dailyReady() ? 1 : 0); }
+  spinsLeft(kind) { return kind === 'mega' ? this.megaSpins : kind === 'super' ? this.superSpins : this.spins + (this.dailyReady() ? 1 : 0); }
+  // Money won outside cash-game hands (tournaments, bounties, wheels, rewards) counts toward Net won.
+  // The leaderboard adds up every stat ending in 'Net', so it lands in stats.otherNet. Gifts don't count.
+  earned(amount) { amount = Math.round(Number(amount) || 0); if (amount) this.stats.otherNet = (this.stats.otherNet || 0) + amount; }
+  // Mega wheel: spends a mega spin and returns the three reel stops (indexes into MEGA_REEL)
+  takeMega() {
+    if (this.megaSpins <= 0) return null;
+    this.megaSpins--; this.save();
+    return [megaReel(), megaReel(), megaReel()];
+  }
+  megaPrize(reels) {
+    const sum = reels.reduce((a, i) => a + MEGA_REEL[i], 0), triple = reels[0] === reels[1] && reels[1] === reels[2];
+    return { chips: triple ? sum * 2 : sum, triple };
+  }
+  awardMega(reels) {
+    const p = this.megaPrize(reels);
+    this.bankroll += p.chips; this.earned(p.chips); this.unlock('lucky_spin');
+    this.checkBankroll(); this.save();
+    return p;
+  }
   takeSpin(kind) {
     if (!this.spinReady(kind)) return null;
     if (kind === 'super') this.superSpins--;
@@ -284,7 +321,7 @@ class Profile {
   }
   awardSpin(i, kind) {
     const p = this.spinPrize(i, kind);
-    if (p.chips) this.bankroll += p.chips;
+    if (p.chips) { this.bankroll += p.chips; this.earned(p.chips); }
     if (p.spins) this.spins += p.spins;
     if (p.superSpins) this.superSpins += p.superSpins;
     if (p.unlock) this.wheelItems.push(p.unlock);
@@ -302,14 +339,14 @@ class Profile {
     if (!Array.isArray(list)) return 0;
     let total = 0, any = false;
     for (const g of list) {
-      const spins = Math.max(0, Math.floor(Number(g && g.spins) || 0)), superSpins = Math.max(0, Math.floor(Number(g && g.superSpins) || 0));
-      if (!g || !g.id || this.gifts.includes(g.id) || !(g.amount > 0 || spins > 0 || superSpins > 0)) continue;
+      const spins = Math.max(0, Math.floor(Number(g && g.spins) || 0)), superSpins = Math.max(0, Math.floor(Number(g && g.superSpins) || 0)), megaSpins = Math.max(0, Math.floor(Number(g && g.megaSpins) || 0));
+      if (!g || !g.id || this.gifts.includes(g.id) || !(g.amount > 0 || spins > 0 || superSpins > 0 || megaSpins > 0)) continue;
       // SSH players' gifts.json is written by the server and they can't edit it, so it's trusted
       if (!trusted && !process.env.HOLDEM_REMOTE && !giftValid(g, this.giftOwner)) continue;
       this.gifts.push(g.id);
       const amount = g.amount > 0 ? Math.floor(g.amount) : 0;
-      this.bankroll += amount; total += amount; this.spins += spins; this.superSpins += superSpins; any = true;
-      for (const fn of this.listeners) fn({ type: 'gift', amount, spins, superSpins, note: g.note || 'From the house' });
+      this.bankroll += amount; total += amount; this.spins += spins; this.superSpins += superSpins; this.megaSpins += megaSpins; any = true;
+      for (const fn of this.listeners) fn({ type: 'gift', amount, spins, superSpins, megaSpins, note: g.note || 'From the house' });
     }
     if (any) this._write();
     return total;
@@ -334,7 +371,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -344,11 +381,12 @@ class Profile {
     this.xp += n;
     if (this.level > before) {
       const reward = this.level * 500;
-      this.bankroll += reward;
+      this.bankroll += reward; this.earned(reward);
       // one lucky-wheel spin per level gained, and a super spin for every 10th level
       const gained = this.level - before, supers = Math.floor(this.level / SUPER_EVERY) - Math.floor(before / SUPER_EVERY);
-      this.spins += gained; this.superSpins += supers;
-      for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title, reward, spins: gained, superSpins: supers });
+      const megas = Math.floor(this.level / MEGA_EVERY) - Math.floor(before / MEGA_EVERY);
+      this.spins += gained; this.superSpins += supers; this.megaSpins += megas;
+      for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title, reward, spins: gained, superSpins: supers, megaSpins: megas });
       if (this.level >= 10) this.unlock('level_10');
       if (this.level >= 25) this.unlock('level_25');
       if (this.level >= 45) this.unlock('level_45');
@@ -390,7 +428,7 @@ class Profile {
       if (c.done || c.event !== name) continue;
       c.progress = Math.min(c.goal, c.progress + n);
       if (c.progress >= c.goal) {
-        c.done = true; this.bankroll += c.reward; this.addXp(15);
+        c.done = true; this.bankroll += c.reward; this.earned(c.reward); this.addXp(15);
         this.stats.dailiesDone = (this.stats.dailiesDone || 0) + 1;
         for (const fn of this.listeners) fn({ type: 'challenge', c });
         if (ch.list.every(x => x.done)) this.unlock('daily_all');
@@ -443,7 +481,7 @@ class Profile {
       this.lastBonus = today;
       if (!first) {
         const bonus = 1000 * Math.min(7, this.streak);
-        this.bankroll += bonus;
+        this.bankroll += bonus; this.earned(bonus);
         if (this.streak >= 7) this.unlock('streak_7');
         if (this.streak >= 30) this.unlock('streak_30');
         out.push([this.streak > 1 ? `${this.streak}-day streak!` : 'Daily bonus', `+$${bonus.toLocaleString('en-US')} for showing up${this.streak < 7 ? ' · come back tomorrow for more' : ' · max streak bonus!'}`]);
@@ -497,4 +535,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS };

@@ -11,16 +11,16 @@ const fs = require('fs'), os = require('os'), path = require('path');
 
 const SERVER = process.env.MINI_POKER_SERVER || 'https://mini-poker.up.railway.app';
 const [to, ...rest] = process.argv.slice(2);
-const what = { amount: 0, spins: 0, superSpins: 0 }, notes = [];
+const what = { amount: 0, spins: 0, superSpins: 0, megaSpins: 0 }, notes = [];
 for (const a of rest) {
-  const m = /^([\d,_.]+)(k|m)?\s*(spins?|super(?:spins?)?|chips?)?$/i.exec(a.trim());
+  const m = /^([\d,_.]+)(k|m)?\s*(spins?|super(?:spins?)?|mega(?:spins?)?|chips?)?$/i.exec(a.trim());
   if (!m) { notes.push(a); continue; }
   const n = Math.floor(Number(m[1].replace(/[,_]/g, '')) * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1));
   const kind = (m[3] || '').toLowerCase();
-  if (kind.startsWith('super')) what.superSpins += n; else if (kind.startsWith('spin')) what.spins += n; else what.amount += n;
+  if (kind.startsWith('mega')) what.megaSpins += n; else if (kind.startsWith('super')) what.superSpins += n; else if (kind.startsWith('spin')) what.spins += n; else what.amount += n;
 }
-if (!to || !(what.amount || what.spins || what.superSpins)) {
-  console.error('Usage: node scripts/send.js <player> <50k | 3spins | 1super> ["note"]');
+if (!to || !(what.amount || what.spins || what.superSpins || what.megaSpins)) {
+  console.error('Usage: node scripts/send.js <player> <50k | 3spins | 1super | 1mega> ["note"]');
   process.exit(1);
 }
 const keyFile = path.join(os.homedir(), '.mini-poker-admin-token');
@@ -38,6 +38,6 @@ fetch(SERVER + '/admin/gift', {
     for (const m of r.matches || []) console.error(`  ${m.id}  ${m.name}  $${(m.bankroll || 0).toLocaleString('en-US')}`);
     process.exit(1);
   }
-  const parts = [r.amount ? `$${r.amount.toLocaleString('en-US')}` : '', r.spins ? `${r.spins} wheel spin${r.spins === 1 ? '' : 's'}` : '', r.superSpins ? `${r.superSpins} super spin${r.superSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const parts = [r.amount ? `$${r.amount.toLocaleString('en-US')}` : '', r.spins ? `${r.spins} wheel spin${r.spins === 1 ? '' : 's'}` : '', r.superSpins ? `${r.superSpins} super spin${r.superSpins === 1 ? '' : 's'}` : '', r.megaSpins ? `${r.megaSpins} mega spin${r.megaSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
   console.log(`Sent ${parts.join(' + ')} to ${r.name}. It arrives the next time their game checks in.`);
 }).catch(e => { console.error('Could not reach the server: ' + e.message); process.exit(1); });

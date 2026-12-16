@@ -608,8 +608,8 @@ test('high-roller tour: casinos up to a $5B buy-in, each with its own look; limi
   const { CasinoScreen } = require('../src/casino/base');
   const lim = bank => Object.create(CasinoScreen.prototype, { profile: { value: { bankroll: bank, inPlay: 0 } } }).tableMax;
   assert.strictEqual(lim(50000), 10000);
-  assert.strictEqual(lim(5e7), 500000);
-  assert.strictEqual(lim(5e9), 10000000, 'tops out at $10M a round');
+  assert.strictEqual(lim(5e7), 5000000, 'a tenth of your bankroll');
+  assert.strictEqual(lim(5e10), 100000000, 'tops out at $100M a round');
   assert.ok(require('../src/profile').ACHIEVEMENTS.some(a => a.id === 'bank_10b'));
 });
 
@@ -1113,6 +1113,34 @@ test('support: Ko-fi link in npm funding, README and the start screen', () => {
   assert(app.includes('Support mini poker · ko-fi.com/clujkeebs'), 'start screen line');
 });
 
+test('mega wheel: 3 reels, each pays $50K+, triples double, one per 25 levels, sendable; wins count toward net won', () => {
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-mega-'));
+  fs.mkdirSync(path.join(home, '.mini-poker'), { recursive: true });
+  // an old save at level 30 from before mega spins existed: backfills one
+  fs.writeFileSync(path.join(home, '.mini-poker', 'profile.json'), JSON.stringify({ bankroll: 5000, xp: 50000, savedAt: 1, spinBackfill: true }));
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'profile.js'))});
+    const p = new P.Profile(), r = { level: p.level, back: p.megaSpins, reel: P.MEGA_REEL };
+    p.megaSpins = 1; const b0 = p.bankroll, n0 = P.Profile.prototype && (p.stats.otherNet || 0), reels = p.takeMega();
+    r.used = reels.length === 3 && p.megaSpins === 0 && p.takeMega() === null;
+    const won = p.awardMega(reels); r.won = won.chips; r.paid = p.bankroll - b0 === won.chips; r.net = (p.stats.otherNet || 0) - n0 === won.chips;
+    r.triple = p.megaPrize([5, 5, 5]); r.plain = p.megaPrize([0, 1, 2]);
+    const lv = p.level, m0 = p.megaSpins; p.addXp(1e9); r.levelMegas = [p.megaSpins - m0, Math.floor(p.level / P.MEGA_EVERY) - Math.floor(lv / P.MEGA_EVERY)];
+    const g0 = p.megaSpins, gb = p.bankroll, gn = p.stats.otherNet; p.claimGifts([{ id: 'mega-test', amount: 5000, megaSpins: 2 }], { trusted: true });
+    r.gift = [p.megaSpins - g0, p.bankroll - gb, p.stats.otherNet - gn];
+    r.sig = P.giftMessage({ id: 'x', amount: 0, to: 'y', megaSpins: 2 });
+    process.stdout.write(JSON.stringify(r));`], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home }) }).toString();
+  const r = JSON.parse(out);
+  assert.ok(r.level >= 25 && r.back === Math.floor(r.level / 25), 'old saves get one mega spin per 25 levels');
+  assert.ok(r.reel.every(v => v >= 50000), 'every reel pays at least $50K');
+  assert.ok(r.used && r.paid && r.won >= 150000 && r.net, 'spin used, paid, counted toward net won');
+  assert.deepStrictEqual(r.triple, { chips: 3000000, triple: true });
+  assert.deepStrictEqual(r.plain, { chips: 225000, triple: false });
+  assert.strictEqual(r.levelMegas[0], r.levelMegas[1], 'one mega spin per 25 levels gained');
+  assert.deepStrictEqual(r.gift, [2, 5000, 0], 'mega spins can be gifted; gifts never count as net won');
+  assert.ok(r.sig.endsWith('|0|0|2'));
+});
+
 test('wheel spins: one per level (backfilled once), super spins every 10 levels, spin gifts', () => {
   // runs in a child process with a throwaway HOME so the real save is never touched
   const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-spins-'));
@@ -1188,6 +1216,7 @@ test('admin gifts can send wheel spins', () => {
   assert.ok(ok.ok && ok.spins === 1 && ok.amount === 0, JSON.stringify(ok));
   assert.strictEqual(b.giftsFor('p1')[0].spins, 1);
   assert.ok(b.addGift('The Jug', 0, '', { superSpins: 2 }).ok);
+  { const m = b.addGift('The Jug', 0, '', { megaSpins: 1 }); assert.ok(m.ok && m.megaSpins === 1, 'mega spins can be sent'); }
   assert.ok(!b.addGift('The Jug', 0, '').ok, 'nothing to send');
   assert.ok(!b.addGift('The Jug', -300000, '').ok, 'no negative chips');
   assert.ok(!b.addGift('The Jug', 0, '', { spins: -1 }).ok, 'no negative spins');

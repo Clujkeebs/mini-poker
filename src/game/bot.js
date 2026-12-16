@@ -84,7 +84,7 @@ const GUESTS = [
   { name: '★ Ed Sheerluck', style: 'station', title: 'singer-songwriter', line: "I'm in love with the shape of your stack." },
   { name: '★ Dolly Parted', style: 'rock', title: 'country music queen', line: "Workin' nine to five, folding till dawn." },
   { name: '★ Serena Wins', style: 'shark', title: 'tennis champion', line: 'Game, set, pot.' },
-  { name: '★ Theo Johnstack', style: 'shark', title: 'football tight end', line: 'Tight end, tight range. Touchdown.' },
+  { name: '★ Theo Johnson', style: 'whale', title: 'mystery high roller', line: 'Nobody knows where my money comes from. Raise.' },
   { name: "★ Doc Hold'emday", style: 'shark', title: 'Old West gambler', line: "Deal 'em, partner. I've got a stagecoach to catch." },
 ];
 const GUEST_CHANCE = 0.05;

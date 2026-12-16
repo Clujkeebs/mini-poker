@@ -7,7 +7,7 @@ const { MACHINES } = require('./machines');
 const { CasinoScreen, button, fmt } = require('./base');
 const sound = require('../sound');
 
-const BETS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500];
+const BETS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000];
 const JACKPOT_SEED = 25000;
 
 function jackpot(profile) {

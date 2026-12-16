@@ -8,7 +8,7 @@ const { Blackjack, handValue, isBlackjack, basicStrategy, perfectPairs, twentyOn
 const sound = require('./sound');
 const tutorial = require('./ui/tutorial');
 
-const BET_STEPS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000];
+const BET_STEPS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000, 25000000, 50000000, 100000000];
 const CHIP_DENOMS = [[100000, [40, 40, 44], [255, 215, 90]], [25000, [235, 120, 30], [255, 255, 255]], [5000, [150, 60, 200], [255, 230, 120]], [1000, [240, 190, 50], [30, 30, 30]], [500, [130, 70, 200], [255, 255, 255]], [100, [30, 30, 36], [255, 255, 255]], [25, [30, 160, 80], [255, 255, 255]], [5, [205, 35, 50], [255, 255, 255]], [1, [235, 235, 235], [40, 90, 200]]];
 const MOVE = { H: 'Hit', S: 'Stand', D: 'Double down', P: 'Split', R: 'Surrender' };
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -49,7 +49,7 @@ class BlackjackScreen {
   }
   sideAmount() { return Math.max(5, Math.round(this.bet / 5 / 5) * 5); }
   // house limit per hand (doubles and splits can go past it)
-  maxBet() { return Math.min(10000, this.profile.bankroll); }
+  maxBet() { return Math.min(require('./casino/base').limitFor(this.profile.bankroll), this.profile.bankroll); }
   stepBet(d) {
     let i = BET_STEPS.findIndex(s => s >= this.bet);
     if (i < 0) i = BET_STEPS.length - 1;
