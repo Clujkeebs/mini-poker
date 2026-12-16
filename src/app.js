@@ -264,32 +264,61 @@ const BIG = {
   6: ['▄███ ', '█    ', '████▄', '█   █', '▀███▀'], 7: ['█████', '   █▀', '  █▀ ', ' █▀  ', ' █   '],
   8: ['▄███▄', '█   █', '▄███▄', '█   █', '▀███▀'], 9: ['▄███▄', '█   █', '▀████', '    █', ' ███▀'],
 };
+// The show: a fake jackpot rolls through millions, slows down… and lands on the real amount.
+const BIG_ROLL = 2600, BIG_LIFE = 10000;
+function startBigGift(e) {
+  bigGift = { amount: e.amount, note: e.note, at: Date.now(), seed: Math.random() * 1e6 };
+  const me = bigGift;
+  sound.play('bugle', { minGap: 0 });
+  for (let t = 300; t < BIG_ROLL; t += 90 + t / 12) setTimeout(() => { if (bigGift === me) sound.play('tick', { minGap: 0, gain: 0.6 }); }, t);
+  setTimeout(() => { if (bigGift === me) sound.play('reelstop', { minGap: 0 }); }, BIG_ROLL);
+  setTimeout(() => { if (bigGift === me) sound.play(me.amount >= 1e6 ? 'megawin' : 'lose', { minGap: 0 }); }, BIG_ROLL + 450);
+}
+function bigWord(cv, x, y, str, color, bg) {
+  const glyphs = [...str].map(ch => BIG[ch]).filter(Boolean);
+  const gw = glyphs.reduce((a, g) => a + g[0].length + 1, -1);
+  let cx = Math.round(x - gw / 2);
+  for (const g of glyphs) { for (let r = 0; r < 5; r++) cv.text(cx, y + r, g[r], color, bg, true); cx += g[0].length + 1; }
+  return gw;
+}
 function drawBigGift(cv) {
   if (!bigGift) return;
   const age = Date.now() - bigGift.at;
-  if (age > 7000) { bigGift = null; return; }
-  const flash = Math.floor(age / 180) % 4, colors = [T.gold, T.green, T.magenta || T.red, T.cyan];
-  const col = colors[flash], bg = [18, 14, 4];
-  const w = Math.min(cv.w - 2, 64), h = Math.min(cv.h - 2, 17), x = Math.round((cv.w - w) / 2), y = Math.round((cv.h - h) / 2);
-  cv.fill(x, y, w, h, ' ', T.white, bg);
+  if (age > BIG_LIFE) { bigGift = null; return; }
+  const landed = age >= BIG_ROLL, flash = Math.floor(age / 160) % 4;
+  const colors = [T.gold, T.green, T.magenta, T.cyan], col = colors[flash];
+  // the whole screen dims and chips + dollar signs rain down behind the box
+  cv.tint(0, 0, cv.w, cv.h, [0, 0, 0], 0.65);
+  for (let i = 0; i < Math.min(90, cv.w); i++) {
+    const h = Math.sin(bigGift.seed + i * 12.9898) * 43758.5453, r = h - Math.floor(h);
+    const x = Math.floor(r * cv.w), speed = 6 + r * 14, y = Math.floor((age / 1000 * speed + r * cv.h * 3) % (cv.h + 4)) - 2;
+    if (cv.inside(x, y)) cv.text(x, y, i % 3 ? '●' : '$', i % 3 ? [T.gold, T.green, T.red, T.cyan][i % 4] : T.gold, undefined, true);
+  }
+  const shake = landed && age < BIG_ROLL + 350 ? (Math.floor(age / 40) % 2 ? 1 : -1) : 0;
+  const w = Math.min(cv.w - 2, 70), h = Math.min(cv.h - 2, 19), x = Math.round((cv.w - w) / 2) + shake, y = Math.round((cv.h - h) / 2), bg = [18, 14, 4];
   cv.box(x, y, w, h, col, bg, 'double');
-  const center = (row, str, c, bold) => cv.text(x + Math.max(1, Math.round((w - [...str].length) / 2)), y + row, str.slice(0, w - 2), c, bg, bold);
-  const stars = '✦ ✧ '.repeat(20).slice(flash % 2 ? 2 : 0);
-  center(1, stars.slice(0, w - 4), col);
-  center(2, '!!! MASSIVE GIFT ALERT !!!', col, true);
-  const glyphs = [...('$' + fmt(bigGift.amount))].map(ch => BIG[ch]).filter(Boolean);
-  const gw = glyphs.reduce((a, g) => a + g[0].length + 1, -1);
-  if (gw <= w - 4) {
-    const gx = x + Math.round((w - gw) / 2), bounce = age < 600 ? Math.round((1 - age / 600) * 2) : 0;
-    for (let r = 0; r < 5; r++) {
-      let cx = gx;
-      for (const g of glyphs) { cv.text(cx, y + 4 + r - bounce, g[r], colors[(flash + 1) % 4], bg, true); cx += g[0].length + 1; }
-    }
-  } else center(6, `$${fmt(bigGift.amount)}`, colors[(flash + 1) % 4], true);
-  center(10, bigGift.note, T.white, true);
-  center(12, 'The house has spoken. Your life is changed forever.', T.dim || T.white);
-  center(13, stars.slice(0, w - 4), col);
-  center(h - 2, 'press any key', T.dim || T.white);
+  const center = (row, str, c, bold) => { str = String(str).slice(0, w - 4); cv.text(x + Math.round((w - [...str].length) / 2), y + row, str, c, bg, bold); };
+  const stars = '✦ ✧ '.repeat(30).slice(flash % 2 ? 2 : 0, w - 4 + (flash % 2 ? 2 : 0));
+  center(1, stars, col);
+  center(2, landed ? '!!! MASSIVE GIFT ALERT !!!' : 'INCOMING TRANSFER FROM THE HOUSE', col, true);
+  center(3, landed ? 'YOU WON' : ['calculating your fortune', 'calculating your fortune.', 'calculating your fortune..', 'calculating your fortune...'][Math.floor(age / 300) % 4], T.white);
+  // the roll: big random numbers that slow down, then the real amount
+  let shown = bigGift.amount;
+  if (!landed) {
+    const step = Math.floor(Math.pow(age / BIG_ROLL, 2.2) * 40), hh = Math.sin(bigGift.seed + step * 7.13) * 99999.77;
+    shown = 1000000 + Math.floor((hh - Math.floor(hh)) * 8999999);
+  }
+  const txt = '$' + fmt(shown), bounce = landed && age < BIG_ROLL + 500 ? Math.round((1 - (age - BIG_ROLL) / 500) * 2) : 0;
+  const gw = [...txt].reduce((a, ch) => a + (BIG[ch] ? BIG[ch][0].length + 1 : 0), -1);
+  if (gw <= w - 4) bigWord(cv, x + w / 2, y + 5 - bounce, txt, landed ? colors[(flash + 1) % 4] : T.white, bg);
+  else center(7, txt, T.gold, true);
+  if (landed) {
+    center(11, bigGift.note, T.white, true);
+    if (age > BIG_ROLL + 900) center(13, bigGift.amount < 100 ? 'The house has spoken. Your life is changed forever.' : 'The house has spoken.', T.dim);
+    if (age > BIG_ROLL + 1600 && bigGift.amount < 100) center(14, 'Please do not spend it all at once.', T.dim);
+  }
+  center(h - 3, stars, col);
+  if (age > BIG_ROLL + 600) center(h - 2, "press any key", T.dim);
 }
 
 // ───────────────────────────── shared drawing ─────────────────────────────
@@ -2933,7 +2962,7 @@ function run(argv) {
     if (e.type === 'achievement') { toast(e.ach.hidden ? 'SECRET ACHIEVEMENT FOUND!' : 'ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`, e.ach.hidden ? T.purple : T.gold); sound.play('achievement', { minGap: 0 }); }
     else if (e.type === 'gift') {
       const parts = [e.amount ? `+$${fmt(e.amount)}` : '', e.spins ? `+${e.spins} wheel spin${e.spins === 1 ? '' : 's'}` : '', e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : '', e.megaSpins ? `+${e.megaSpins} MEGA spin${e.megaSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
-      if (e.big) { bigGift = { amount: e.amount, note: e.note, at: Date.now() }; sound.play('bigwin', { minGap: 0 }); }
+      if (e.big) startBigGift(e);
       else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
     else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
@@ -2961,7 +2990,7 @@ function run(argv) {
         if (h.action) h.action(); else if (h.key && current) current.key(h.key);
         continue;
       }
-      if (bigGift && Date.now() - bigGift.at > 800) { bigGift = null; continue; }
+      if (bigGift) { if (Date.now() - bigGift.at > BIG_ROLL + 600) bigGift = null; continue; }
       if (tutorial.active()) { tutorial.key(k); continue; }
       if (current) current.key(k);
     }
