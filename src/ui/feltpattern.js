@@ -6,6 +6,7 @@ const PATTERN = {
   emerald: 'weave', royal: 'pinstripe', crimson: 'damask', violet: 'diamonds', midnight: 'stars', teal: 'waves',
   charcoal: 'herringbone', sand: 'dunes', forest: 'scales', burgundy: 'damask', rose: 'hearts', arctic: 'hex',
   gilded: 'sunburst', obsidian: 'hex', diamond: 'diamonds', aurora: 'aurora', noir: 'pinstripe', royale: 'suits',
+  sapphire: 'diamonds', tangerine: 'waves', orchid: 'petals', graphite: 'brushed', solarflare: 'sunburst', immortal: 'aurora', starforged: 'stars', chipstack: 'suits',
   mint: 'pinstripe', plum: 'damask', copper: 'brushed', slate: 'grid', emeraldvip: 'suits', ocean2: 'caustics',
   dune: 'dunes', sakura: 'petals', glacier: 'hex', lava: 'lava', cosmos: 'stars', vault: 'grid', skyline: 'pinstripe',
   lagoon: 'caustics', northern: 'aurora', jackpot: 'sunburst', speakeasy: 'herringbone', sevens: 'diamonds', cove: 'caustics', moonlit: 'craters', magma: 'lava', diner: 'honeycomb', pier: 'waves', metro: 'grid', hotel: 'damask', savanna: 'dunes', highland: 'herringbone', clouds: 'waves', abyss: 'caustics', redplanet: 'craters', regal: 'damask', lunar: 'craters', brilliant: 'diamonds', crown: 'sunburst', nebula: 'aurora',

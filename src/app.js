@@ -337,6 +337,84 @@ function drawBigGift(cv) {
   if (age > BIG_ROLL + 600) center(h - 2, "press any key", T.dim);
 }
 
+// A felt (a little table with three cards on it) or a card back (two cards), drawn in a box.
+function drawCosmetic(cv, kind, key, px, py, pw, ph, bgc = BOX_BG) {
+  if (kind === 'felt') {
+    const f = T.FELTS[key];
+    for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) {
+      const dx = (i + 0.5 - pw / 2) / (pw / 2), dy = (j + 0.5 - ph / 2) / (ph / 2);
+      const d = Math.pow(Math.pow(Math.abs(dx), 2.4) + Math.pow(Math.abs(dy), 2.4), 1 / 2.4);
+      const c = d <= 0.86 ? mix(f.center, f.edge, Math.pow(d / 0.86, 1.8)) : d <= 1 ? mix(f.rail[0], f.rail[1], (d - 0.86) / 0.14) : bgc;
+      cv.set(px + i, py + j, ' ', null, c);
+    }
+    const cx = Math.round(px + pw / 2 - 9), cy = Math.round(py + ph / 2 - 1);
+    [[14, 0], [13, 1], [12, 2]].forEach(([r, su], k) => drawCard(cv, cx + k * 6, cy, { r, s: su }, 'md'));
+  } else {
+    const saved = T.back; T.back = T.BACKS[key];
+    const cx = Math.round(px + pw / 2 - 11);
+    drawBack(cv, cx, py + 1, 'xl'); drawBack(cv, cx + 12, py + 2, 'lg');
+    T.back = saved;
+  }
+}
+
+// ── celebration effects drawn over any screen ──
+// level: a banner with the new level in giant digits (2.4s, never takes your keys)
+// unlock: a new felt or card back revealed behind a burst of sparkles (any key closes it)
+const FX_LIFE = { level: 2400, unlock: 4200 };
+let fx = null;
+const fxQueue = [];
+function showFx(e) { fxQueue.push(Object.assign({ seed: Math.random() * 1e6 }, e)); if (fxQueue.length > 4) fxQueue.shift(); }
+function fxKey() { // true when the key was used to close an effect
+  if (fx && fx.type === 'unlock' && Date.now() - fx.at > 500) { fx = null; return true; }
+  return false;
+}
+function sparkles(cv, cx, cy, age, seed, n, radius, colors) {
+  for (let i = 0; i < n; i++) {
+    const h = Math.sin(seed + i * 78.233) * 43758.5453, r = h - Math.floor(h);
+    const a = r * Math.PI * 2 + i, sp = 0.6 + ((i * 37) % 10) / 10, d = Math.min(1, age / 900) * radius * sp;
+    const x = Math.round(cx + Math.cos(a) * d * 2), y = Math.round(cy + Math.sin(a) * d);
+    if (cv.inside(x, y)) cv.text(x, y, '✦✧·*'[(i + Math.floor(age / 120)) % 4], colors[i % colors.length], undefined, true);
+  }
+}
+function drawFx(cv) {
+  const now = Date.now();
+  if (fx && now - fx.at > FX_LIFE[fx.type]) fx = null;
+  if (!fx && fxQueue.length && !bigGift) { fx = fxQueue.shift(); fx.at = now; if (fx.type === 'unlock') sound.play('unlock', { minGap: 0 }); }
+  if (!fx || bigGift) return;
+  const age = now - fx.at, life = FX_LIFE[fx.type], out = Math.max(0, (age - (life - 300)) / 300);
+  const rainbow = [T.gold, T.cyan, T.magenta || [255, 90, 200], T.green];
+  const col = rainbow[Math.floor(age / 140) % rainbow.length];
+  if (fx.type === 'level') {
+    const w = Math.min(cv.w - 2, 60), h = 9, x = Math.round((cv.w - w) / 2), slide = age < 250 ? Math.round((1 - age / 250) * -h) : Math.round(out * -h);
+    const y = Math.max(1, Math.round(cv.h * 0.18)) + slide, bg = [16, 22, 40];
+    sparkles(cv, cv.w / 2, y + 4, age, fx.seed, 26, 12, rainbow);
+    cv.box(x, y, w, h, col, bg, 'double');
+    const head = fx.prestige ? `✦ PRESTIGE ${fx.prestige} ✦` : '✦ L E V E L   U P ✦';
+    cv.text(x + Math.round((w - [...head].length) / 2), y + 1, head, col, bg, true);
+    const num = String(fx.level), gw = [...num].reduce((a, ch) => a + BIG[ch][0].length + 1, -1);
+    const bounce = age < 600 ? Math.round(Math.abs(Math.sin(age / 90)) * (1 - age / 600) * 1.5) : 0;
+    bigWord(cv, x + w / 2, y + 2 - bounce, num, mix(T.white, col, 0.4), bg);
+    const sub = fx.prestige ? `+${fx.prestige * 10}% XP forever` : fx.title ? `Title: ${fx.title}` : '';
+    if (sub) cv.text(x + Math.round((w - sub.length) / 2), y + 7, sub, T.white, bg, true);
+    return;
+  }
+  // unlock reveal
+  cv.tint(0, 0, cv.w, cv.h, [0, 0, 0], Math.min(0.6, age / 400) * (1 - out));
+  const w = Math.min(cv.w - 2, 52), h = Math.min(cv.h - 2, 18), x = Math.round((cv.w - w) / 2), y = Math.round((cv.h - h) / 2), bg = [24, 14, 36];
+  const grow = Math.min(1, age / 350), ww = Math.max(6, Math.round(w * grow)), hh = Math.max(3, Math.round(h * grow));
+  const bx = Math.round(x + (w - ww) / 2), by = Math.round(y + (h - hh) / 2);
+  sparkles(cv, cv.w / 2, cv.h / 2, age, fx.seed, 40, 18, rainbow);
+  cv.box(bx, by, ww, hh, col, bg, 'double');
+  if (grow < 1) return;
+  const center = (row, str, c, bold) => cv.text(x + Math.round((w - [...str].length) / 2), y + row, str, c, bg, bold);
+  center(1, fx.kind === 'felt' ? '✦  NEW FELT UNLOCKED  ✦' : '✦  NEW CARD BACK UNLOCKED  ✦', col, true);
+  if (age > 450) drawCosmetic(cv, fx.kind, fx.key, x + 3, y + 3, w - 6, h - 8, bg);
+  else center(Math.floor(h / 2), '?', T.white, true);
+  center(h - 4, fx.label, T.gold, true);
+  center(h - 3, fx.more ? `+${fx.more} more · Profile → Unlockables to equip` : 'Profile → Unlockables to equip it', T.gray);
+  if (age > 500) center(h - 2, 'any key', T.dim);
+}
+
 // ───────────────────────────── shared drawing ─────────────────────────────
 const FONT = {
   H: ['█   █', '█   █', '█████', '█   █', '█   █'],
@@ -848,22 +926,7 @@ class LockerScreen {
     // preview
     const it = items[this.sel], px = x + listW + 4, pw = w - listW - 6, py = y + 3, ph = h - 6;
     const key = it.key || (this.kind() === 'felt' ? 'emerald' : 'crimson');
-    if (this.kind() === 'felt') {
-      const f = T.FELTS[key];
-      for (let j = 0; j < ph - 3; j++) for (let i = 0; i < pw; i++) {
-        const dx = (i + 0.5 - pw / 2) / (pw / 2), dy = (j + 0.5 - (ph - 3) / 2) / ((ph - 3) / 2);
-        const d = Math.pow(Math.pow(Math.abs(dx), 2.4) + Math.pow(Math.abs(dy), 2.4), 1 / 2.4);
-        const c = d <= 0.86 ? mix(f.center, f.edge, Math.pow(d / 0.86, 1.8)) : d <= 1 ? mix(f.rail[0], f.rail[1], (d - 0.86) / 0.14) : BOX_BG;
-        cv.set(px + i, py + j, ' ', null, c);
-      }
-      const cx = Math.round(px + pw / 2 - 9), cy = Math.round(py + (ph - 3) / 2 - 1);
-      [[14, 0], [13, 1], [12, 2]].forEach(([r, su], k) => drawCard(cv, cx + k * 6, cy, { r, s: su }, 'md'));
-    } else {
-      const saved = T.back; T.back = T.BACKS[key];
-      const cx = Math.round(px + pw / 2 - 11);
-      drawBack(cv, cx, py + 1, 'xl'); drawBack(cv, cx + 12, py + 2, 'lg');
-      T.back = saved;
-    }
+    drawCosmetic(cv, this.kind(), key, px, py, pw, ph - 3);
     cv.center(py + ph - 2, it.label, it.owned ? T.gold : T.gray, BOX_BG, true, px + pw / 2);
     cv.center(py + ph - 1, it.owned ? (it.key === eq ? 'Equipped' : 'Enter to equip') : `Unlock: ${it.req}`, it.owned ? T.green : [170, 150, 210], BOX_BG, false, px + pw / 2);
     cv.center(cv.h - 1, '←→ felts / card backs · ↑↓ choose · Enter equip · Esc back', T.dim);
@@ -890,8 +953,8 @@ function checkNewUnlocks() {
   cfg.seenUnlocks = now; config.save(cfg);
   const [kind, key] = fresh[0].split(':');
   const label = (kind === 'felt' ? T.FELTS : T.BACKS)[key].label;
-  sound.play('unlock', { minGap: 0 });
-  toast('NEW UNLOCKABLE!', `${label} ${kind === 'felt' ? 'felt' : 'card back'}${fresh.length > 1 ? ` +${fresh.length - 1} more` : ''} · Profile → Unlockables`, T.purple);
+  if (T.animations === false) { sound.play('unlock', { minGap: 0 }); toast('NEW UNLOCKABLE!', `${label} ${kind === 'felt' ? 'felt' : 'card back'}${fresh.length > 1 ? ` +${fresh.length - 1} more` : ''} · Profile → Unlockables`, T.purple); return; }
+  showFx({ type: 'unlock', kind, key, label, more: fresh.length - 1 });
 }
 
 // ───────────────────────────── lucky wheel & super wheel ─────────────────────────────
@@ -2964,31 +3027,60 @@ function mainMenu() {
 
 // Both wheels in one place, straight from the main menu
 // Spin all: every spin on every wheel in one go, then a summary
+// Spin all: the three wheels spin together, each total counts up, then the prize lands.
+const SPINALL_ROLL = 2600;
 class SpinAllScreen {
-  constructor(back, r) { this.back = back; this.r = r; this.t0 = Date.now(); }
+  constructor(back, r) { this.back = back; this.r = r; this.t0 = Date.now(); this.live = true; this.ticked = 0; this.skip = !T.animations; this.seed = Math.random() * 1e6; }
+  age() { return this.skip ? SPINALL_ROLL + 5000 : Date.now() - this.t0; }
   draw(cv) {
     backdrop(cv);
-    const r = this.r, w = Math.min(cv.w - 2, 56), h = 13;
+    const r = this.r, w = Math.min(cv.w - 2, 60), h = 16, age = this.age(), done = age >= SPINALL_ROLL;
+    const total = r.lucky + r.super + r.mega;
     const { x, y } = centerBox(cv, w, h, '✦ Spin all ✦');
-    const cx = x + Math.floor(w / 2), total = r.lucky + r.super + r.mega;
-    if (!total) { cv.center(y + 5, 'No spins to use right now', T.gray, BOX_BG, true, cx); cv.center(y + 7, 'Come back tomorrow for the free daily spin, or level up', T.dim, BOX_BG, false, cx); }
-    else {
-      cv.center(y + 2, `${total} spin${total === 1 ? '' : 's'} used`, T.dim, BOX_BG, false, cx);
-      const rows = [['Lucky wheel', r.lucky, T.green], ['Super wheel', r.super, T.purple], ['Mega wheel', r.mega, T.gold]];
-      rows.forEach(([n, k, c], i) => { cv.text(x + 6, y + 4 + i, n, c, BOX_BG, true); cv.text(x + w - 12, y + 4 + i, `×${k}`, T.white, BOX_BG); });
-      const glow = mix(T.gold, [255, 255, 255], T.still ? 0.5 : (Math.sin(Date.now() / 150) + 1) / 2);
-      cv.center(y + 8, ` YOU WON $${fmt(r.chips)}! `, [10, 10, 10], glow, true, cx);
+    const cx = x + Math.floor(w / 2);
+    if (!total) { this.live = false; cv.center(y + 6, 'No spins to use right now', T.gray, BOX_BG, true, cx); cv.center(y + 8, 'Come back tomorrow for the free daily spin, or level up', T.dim, BOX_BG, false, cx); cv.center(cv.h - 1, 'any key to go back', T.dim); return; }
+    const ease = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+    // a tick sound that slows as the wheels slow down
+    if (!done && !this.skip) { const n = Math.floor(Math.pow(age / SPINALL_ROLL, 0.6) * 18); if (n > this.ticked) { this.ticked = n; sound.play('tick', { minGap: 0, gain: 0.5 }); } }
+    if (done && !this.landed) { this.landed = true; if (!this.skip) sound.play(r.triples ? 'jackpot' : 'bigwin', { minGap: 0 }); }
+    cv.center(y + 2, `${total} spin${total === 1 ? '' : 's'}`, T.dim, BOX_BG, false, cx);
+    // three spinning wheels: each stops a little after the one before
+    const WHEEL = ['◐', '◓', '◑', '◒'], rows = [['Lucky wheel', r.lucky, T.green], ['Super wheel', r.super, T.purple], ['Mega wheel', r.mega, T.gold]];
+    rows.forEach(([n, k, c], i) => {
+      const stopAt = SPINALL_ROLL * (0.55 + i * 0.18), stopped = age >= stopAt || !k;
+      const yy = y + 4 + i;
+      const spin = stopped ? (k ? '●' : '·') : WHEEL[Math.floor(age / (40 + 120 * (age / stopAt))) % 4];
+      cv.text(x + 5, yy, spin, k ? c : T.dim, BOX_BG, true);
+      cv.text(x + 7, yy, n, k ? c : T.dim, BOX_BG, true);
+      const shown = stopped ? k : Math.round(k * ease(age / stopAt));
+      cv.text(x + w - 12, yy, `×${shown}`, k ? T.white : T.dim, BOX_BG);
+      if (stopped && k && age - stopAt < 300) cv.text(x + w - 16, yy, '✦', c, BOX_BG, true);
+    });
+    // the prize counts up, then flashes
+    const chips = done ? r.chips : Math.round(r.chips * ease(age / SPINALL_ROLL));
+    const glow = mix(T.gold, [255, 255, 255], T.still ? 0.5 : (Math.sin(Date.now() / 150) + 1) / 2);
+    const txt = '$' + fmt(chips), gw = [...txt].reduce((a, ch) => a + (BIG[ch] ? BIG[ch][0].length + 1 : 0), -1);
+    const bounce = done && age - SPINALL_ROLL < 400 ? 1 : 0;
+    if (gw <= w - 4) bigWord(cv, cx, y + 8 - bounce, txt, done ? glow : T.white, BOX_BG);
+    else cv.center(y + 9, ` ${txt} `, [10, 10, 10], done ? glow : T.white, true, cx);
+    if (done) {
+      cv.center(y + 13, ' YOU WON! ', [10, 10, 10], glow, true, cx);
       const extra = [r.xp ? `+${fmt(r.xp)} XP` : '', r.triples ? `${r.triples} mega triple${r.triples === 1 ? '' : 's'}!` : '', r.items.length ? `new: ${r.items.map(u => u.startsWith('felt') ? '★ Jackpot felt' : '✦ Lucky Star back').join(', ')}` : ''].filter(Boolean).join(' · ');
-      if (extra) cv.center(y + 10, extra, T.cyan, BOX_BG, false, cx);
+      if (extra) cv.center(y + 14, extra.slice(0, w - 4), T.cyan, BOX_BG, false, cx);
+      // confetti burst around the box for the first 1.5s after landing
+      if (!this.skip && age - SPINALL_ROLL < 1500) sparkles(cv, cx, y + h / 2, age - SPINALL_ROLL, this.seed, 36, 22, [T.gold, T.cyan, T.green, [255, 90, 200]]);
+      else this.live = false;
     }
-    cv.center(cv.h - 1, 'any key to go back', T.dim);
+    cv.center(cv.h - 1, done ? 'any key to go back' : 'any key to skip', T.dim);
   }
-  key() { if (Date.now() - this.t0 > 400) this.back(); }
+  key() {
+    if (this.age() < SPINALL_ROLL) { this.skip = true; this.landed = true; this.live = false; sound.play(this.r.triples ? 'jackpot' : 'bigwin', { minGap: 0 }); return; }
+    if (this.age() > SPINALL_ROLL + 300) this.back();
+  }
 }
 function spinAll() {
   const r = profile.spinAll();
-  if (r.lucky + r.super + r.mega) { sound.play(r.triples ? 'jackpot' : 'bigwin', { minGap: 0 }); toast('SPIN ALL', `${r.lucky + r.super + r.mega} spins · +$${fmt(r.chips)}`, T.gold); }
-  else sound.play('error');
+  if (!(r.lucky + r.super + r.mega)) sound.play('error');
   setScreen(new SpinAllScreen(wheelMenu, r));
 }
 
@@ -3054,8 +3146,8 @@ function run(argv) {
       if (e.big) startBigGift(e);
       else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
-    else if (e.type === 'prestige') { toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · you now earn ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
-    else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
+    else if (e.type === 'prestige') { if (T.animations !== false) showFx({ type: 'level', level: 1, prestige: e.prestige }); toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · you now earn ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
+    else if (e.type === 'level') { if (T.animations !== false) showFx({ type: 'level', level: e.level, title: e.title }); toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
     if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
@@ -3082,6 +3174,7 @@ function run(argv) {
         continue;
       }
       if (bigGift) { if (Date.now() - bigGift.at > BIG_ROLL + 600) bigGift = null; continue; }
+      if (fxKey()) continue;
       if (tutorial.active()) { tutorial.key(k); continue; }
       if (current) current.key(k);
     }
@@ -3091,7 +3184,7 @@ function run(argv) {
   setInterval(() => {
     if (!current) return;
     const now = Date.now();
-    const busy = current.live || toasts.length || bigGift || now - lastInput < 2500;
+    const busy = current.live || toasts.length || bigGift || fx || fxQueue.length || now - lastInput < 2500;
     if (!busy && now - lastDraw < (process.env.HOLDEM_REMOTE ? 500 : 200)) return;
     lastDraw = now;
     const { w, h } = screen.size();
@@ -3101,6 +3194,7 @@ function run(argv) {
     tutorial.draw(cv);
     screen.endFrame();
     drawToasts(cv);
+    drawFx(cv);
     drawBigGift(cv);
     screen.draw(cv);
   }, 50);
@@ -3128,4 +3222,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

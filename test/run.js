@@ -1325,6 +1325,40 @@ test('prestige: level 100 restarts at 1 with a star, keeps chips and unlocks, mo
   } finally { if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old; }
 });
 
+test('animations: spin all rolls then lands, level-up banner, unlock reveal; 17 new unlockables', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const { _test } = require(${JSON.stringify(path.join(__dirname, '../src/app'))});
+    const { Canvas } = require(${JSON.stringify(path.join(__dirname, '../src/ui/screen'))});
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const T = require(${JSON.stringify(path.join(__dirname, '../src/ui/theme'))});
+    _test.setCfg({ server: 'localhost:1', online: false, name: 'Me' }); _test.setProfile(new P.Profile()); T.animations = true;
+    const text = cv => cv.ch.join('');
+    const r = { lucky: 3, super: 1, mega: 0, chips: 25000, xp: 0, triples: 0, items: [] };
+    let backed = 0; const s = new _test.SpinAllScreen(() => backed++, r), o = {};
+    let cv = new Canvas(90, 26); s.draw(cv); o.rolling = text(cv).includes('any key to skip') && !text(cv).includes('YOU WON');
+    s.key(); o.skipNoBack = backed === 0;
+    cv = new Canvas(90, 26); s.draw(cv); o.landed = text(cv).includes('YOU WON');
+    s.t0 -= 99999; s.key(); o.back = backed === 1;
+    _test.showFx({ type: 'level', level: 7, title: 'Regular' }); cv = new Canvas(90, 26); _test.drawFx(cv); _test.fxState().at -= 800;
+    cv = new Canvas(90, 26); _test.drawFx(cv); o.level = text(cv).includes('L E V E L') && text(cv).includes('Regular');
+    o.levelKeepsKeys = _test.fxKey() === false;
+    _test.fxState().at -= 99999; _test.drawFx(new Canvas(90, 26));
+    _test.showFx({ type: 'unlock', kind: 'felt', key: 'sapphire', label: 'Sapphire Hall', more: 0 }); _test.drawFx(new Canvas(90, 26)); _test.fxState().at -= 1200;
+    cv = new Canvas(90, 26); _test.drawFx(cv); o.unlock = text(cv).includes('NEW FELT UNLOCKED') && text(cv).includes('Sapphire Hall');
+    o.unlockCloses = _test.fxKey() === true && _test.fxState() === null;
+    console.log(JSON.stringify(o)); process.exit(0);
+  `], { env: Object.assign({}, process.env, { HOME: require('os').tmpdir(), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
+  const o = JSON.parse(out.trim().split('\n').pop());
+  assert.deepStrictEqual(o, { rolling: true, skipNoBack: true, landed: true, back: true, level: true, levelKeepsKeys: true, unlock: true, unlockCloses: true });
+  const P = require('../src/profile');
+  const fresh = ['sapphire', 'phoenix', 'tangerine', 'tiger', 'orchid', 'frost', 'graphite', 'velvet', 'solarflare', 'matrix', 'immortal', 'starforged', 'prism', 'crownjewel', 'megastar', 'chipstack', 'marathon'];
+  for (const k of fresh) assert.ok(P.UNLOCKS.some(u => u.key === k), 'unlockable ' + k);
+  const keys = P.UNLOCKS.map(u => u.kind + ':' + u.key);
+  assert.strictEqual(new Set(keys).size, keys.length, 'no duplicate unlockables');
+  for (const u of P.UNLOCKS) if (u.ach) assert.ok(P.ACHIEVEMENTS.some(a => a.id === u.ach), 'achievement exists: ' + u.ach);
+});
+
 test('crews: join, start and leave from the game; crews board adds members up', () => {
   const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crew-'));
   const out = require('child_process').execFileSync(process.execPath, ['-e', `

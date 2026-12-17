@@ -226,6 +226,12 @@ const UNLOCKS = [
   { kind: 'felt', key: 'mint', level: 30 }, { kind: 'felt', key: 'plum', level: 34 }, { kind: 'felt', key: 'copper', level: 38 }, { kind: 'felt', key: 'slate', level: 42 },
   { kind: 'felt', key: 'emeraldvip', ach: 'bank_10b' }, { kind: 'felt', key: 'ocean2', ach: 'tour_island' },
   { kind: 'back', key: 'luckystar', wheel: 'lucky' }, { kind: 'felt', key: 'jackpot', wheel: 'super' }, // only from the wheels
+  // levels 50 to 100, prestige and the newer achievements
+  { kind: 'felt', key: 'sapphire', level: 50 }, { kind: 'back', key: 'phoenix', level: 52 }, { kind: 'felt', key: 'tangerine', level: 55 }, { kind: 'back', key: 'tiger', level: 58 },
+  { kind: 'felt', key: 'orchid', level: 60 }, { kind: 'back', key: 'frost', level: 65 }, { kind: 'felt', key: 'graphite', level: 70 }, { kind: 'back', key: 'velvet', level: 75 },
+  { kind: 'felt', key: 'solarflare', level: 80 }, { kind: 'back', key: 'matrix', level: 90 }, { kind: 'felt', key: 'immortal', level: 100 },
+  { kind: 'felt', key: 'starforged', ach: 'prestige_1' }, { kind: 'back', key: 'prism', ach: 'prestige_5' }, { kind: 'back', key: 'crownjewel', ach: 'prestige_10' },
+  { kind: 'back', key: 'megastar', ach: 'mega_spin' }, { kind: 'felt', key: 'chipstack', ach: 'wins_1000' }, { kind: 'back', key: 'marathon', ach: 'hands_25000' },
   { kind: 'back', key: 'platinum', ach: 'hands_1000' }, { kind: 'back', key: 'galaxy', ach: 'ach_25' }, { kind: 'back', key: 'royalgold', ach: 'royal' },
 ];
 const LUCKY_PRIZES = [500, 1000, 1500, 2500, 1000, 5000, 750, 2000, 10000, 1000, 3000, 50000];

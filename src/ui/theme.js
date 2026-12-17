@@ -57,6 +57,15 @@ const FELTS = {
   slate:    { label: 'Slate Blue', center: [60, 80, 110], edge: [20, 28, 44], text: [190, 210, 240], rail: [[180, 150, 100], [90, 70, 40]] },
   emeraldvip: { label: '★ Emerald VIP', center: [10, 110, 70], edge: [2, 36, 24], text: [255, 230, 150], rail: [[30, 30, 32], [8, 8, 9]] },
   ocean2:   { label: '★ Deep Sea', center: [10, 70, 120], edge: [2, 14, 40], text: [170, 230, 255], rail: [[220, 200, 150], [120, 100, 60]] },
+  // late-level, prestige and milestone felts
+  sapphire:   { label: 'Sapphire Hall', center: [28, 70, 190], edge: [8, 20, 80], text: [180, 210, 255], rail: [[210, 215, 230], [100, 105, 125]] },
+  tangerine:  { label: 'Tangerine Lounge', center: [210, 110, 40], edge: [110, 40, 10], text: [255, 225, 190], rail: [[60, 40, 30], [20, 12, 8]] },
+  orchid:     { label: 'Orchid Garden', center: [160, 70, 170], edge: [70, 20, 80], text: [250, 205, 250], rail: [[230, 220, 200], [120, 105, 90]] },
+  graphite:   { label: 'Graphite', center: [70, 74, 82], edge: [24, 26, 30], text: [215, 220, 230], rail: [[180, 40, 50], [80, 14, 20]] },
+  solarflare: { label: '★ Solar Flare', center: [230, 120, 20], edge: [120, 20, 10], text: [255, 240, 190], rail: [[255, 210, 90], [150, 90, 20]] },
+  immortal:   { label: '★ Immortal', center: [240, 240, 250], edge: [120, 110, 170], text: [70, 40, 120], rail: [[255, 220, 120], [170, 120, 40]] },
+  starforged: { label: '✦ Starforged', center: [50, 20, 90], edge: [8, 4, 24], text: [255, 200, 255], rail: [[255, 120, 220], [110, 30, 90]] },
+  chipstack:  { label: '★ Chip Stack', center: [20, 110, 60], edge: [6, 40, 22], text: [255, 230, 140], rail: [[200, 30, 40], [90, 10, 16]] },
   // venue-only felts for the hidden casinos (not sold or unlockable)
   dune:     { label: 'Dune', venue: true, center: [190, 112, 52], edge: [96, 48, 18], text: [255, 222, 170], rail: [[110, 70, 36], [50, 28, 12]] },
   sakura:   { label: 'Sakura', venue: true, center: [190, 104, 146], edge: [86, 36, 68], text: [255, 222, 236], rail: [[40, 30, 44], [12, 8, 14]] },
@@ -120,6 +129,16 @@ const BACKS = {
   luckystar: { label: '✦ Lucky Star', a: [90, 30, 150], b: [30, 8, 60], line: [255, 210, 90], emblem: [255, 235, 150], pattern: 'rays', mark: '✦' },
   billionaire: { label: '★ Billionaire', a: [20, 20, 22], b: [4, 4, 6], line: [255, 215, 110], emblem: [255, 230, 150], pattern: 'damask', mark: '$' },
   shark:     { label: '★ Shark Skin', a: [40, 70, 100], b: [14, 26, 40], line: [180, 220, 255], emblem: [230, 245, 255], pattern: 'scales', mark: '▲' },
+  // late-level, prestige and milestone backs
+  phoenix:    { label: 'Phoenix', a: [220, 80, 20], b: [110, 10, 20], line: [255, 210, 120], emblem: [255, 240, 180], pattern: 'rays', mark: '✶' },
+  tiger:      { label: 'Tiger Stripe', a: [230, 140, 30], b: [40, 24, 8], line: [20, 12, 4], emblem: [255, 230, 160], pattern: 'scales', mark: '◆' },
+  frost:      { label: 'Frost Wave', a: [190, 230, 250], b: [60, 110, 170], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'waves', mark: '❄' },
+  velvet:     { label: 'Velvet Rope', a: [130, 10, 40], b: [50, 4, 16], line: [255, 190, 120], emblem: [255, 220, 160], pattern: 'damask', mark: '♥' },
+  matrix:     { label: 'Matrix', a: [6, 40, 14], b: [0, 10, 4], line: [80, 255, 120], emblem: [160, 255, 180], pattern: 'circuit', mark: '◈' },
+  prism:      { label: '✦ Prism', a: [255, 80, 160], b: [40, 200, 255], line: [255, 255, 255], emblem: [255, 255, 255], pattern: 'gradient', mark: '✦' },
+  crownjewel: { label: '♛ Crown Jewel', a: [120, 10, 40], b: [30, 2, 12], line: [255, 215, 100], emblem: [255, 235, 150], pattern: 'diamond', mark: '♛' },
+  megastar:   { label: '★ Mega Star', a: [255, 190, 40], b: [140, 60, 0], line: [255, 250, 220], emblem: [255, 255, 255], pattern: 'stars', mark: '★' },
+  marathon:   { label: 'Marathon', a: [40, 50, 70], b: [12, 16, 26], line: [120, 200, 255], emblem: [200, 235, 255], pattern: 'lattice', mark: '∞' },
   // venue-only backs, each with the casino's own emblem (not sold or unlockable)
   v_basement:  { label: 'Basement', venue: true, a: [70, 60, 50], b: [34, 28, 22], line: [150, 120, 90], emblem: [220, 180, 120], pattern: 'checker', mark: '♣' },
   v_riverside: { label: 'Riverside', venue: true, a: [30, 90, 150], b: [10, 36, 70], line: [170, 210, 240], emblem: [230, 245, 255], pattern: 'waves', mark: '≈' },
