@@ -2990,6 +2990,7 @@ function run(argv) {
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
     if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
   });
+  if (profile.curveJump) { const j = profile.curveJump; setTimeout(() => { toast(`LEVELS ARE EASIER NOW: Lv ${j.from} → Lv ${j.to}`, `Your XP is worth more levels · +${j.to - j.from} wheel spins · titles now go up to Immortal at level 100`, T.cyan); sound.play('levelup', { minGap: 0 }); }, 1500); }
   screen.setMouse(cfg.mouse !== false);
   screen.enter();
   process.on('uncaughtException', e => { screen.leave(); if (profile) profile.save(); console.error(e); process.exit(1); });

@@ -11,6 +11,7 @@ const WEB = path.join(__dirname, '..', '..', 'web');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const VERSION = () => require('../../package.json').version;
+const P = require('../profile'); // achievement and challenge counts on the site stay true
 const ITCH_URL = () => process.env.ITCH_URL || ''; // the itch.io page, once it exists
 const GITHUB = 'https://github.com/Clujkeebs/mini-poker';
 
@@ -255,7 +256,7 @@ ${block('poker', 'Poker · Career', "Cash games from The Basement to the Yacht."
 ${block('spin', 'Tournaments', 'Sit &amp; Go, Bounties, Freerolls, and Spin &amp; Go jackpots up to the <em>Million Spin</em>.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. There are three Spin levels: $1,000, the $25,000 High Roller Spin, and the $1,000,000 Million Spin on its own gold table. In a Bounty Sit &amp; Go, every player you knock out pays you on the spot. Broke? The Turbo Freeroll is free.', ['Spin &amp; Go at $1K, $25K and $1M buy-ins', 'Bounty Sit &amp; Go: get paid for every knockout', 'Tournament record: wins, profit, ROI, biggest Spin'], null)}
 ${block('casino', 'Casino', '18 games on one floor.', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
 ${block('friends', 'Multiplayer', 'Your friends, one room code.', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
-${block('progress', 'Progress', 'Levels, achievements, unlockables.', 'Go from Fish to Poker God. There are 106 achievements (30 of them hidden), 27 daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.', null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
+${block('progress', 'Progress', 'Levels, achievements, unlockables.', `Go from Fish to Immortal across 100 levels. There are ${P.ACHIEVEMENTS.length} achievements (${P.ACHIEVEMENTS.filter(a => a.hidden).length} of them hidden), ${P.CHALLENGES.length} daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.`, null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
 `});
 }
 

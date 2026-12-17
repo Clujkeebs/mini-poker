@@ -1179,12 +1179,46 @@ test('spin all, 5 daily challenges, 100 regulars per casino, more casinos', () =
   assert.ok(crew.length === 5 && crew.every(b => namesFor('piratecove').includes(b.name)), 'tables seat that casino\'s regulars');
 });
 
+test('levels: easier curve, titles to 100, jumped levels still pay their spins once', () => {
+  const P = require('../src/profile');
+  for (let L = 2; L <= 300; L++) {
+    assert.strictEqual(P.levelFor(P.xpForLevel(L)), L, 'exactly enough XP reaches level ' + L);
+    assert.strictEqual(P.levelFor(P.xpForLevel(L) - 1), L - 1, 'one XP short stays at level ' + (L - 1));
+  }
+  assert.ok(P.xpForLevel(45) * 2 < 25 * 44 * 44, 'level 45 takes under half the old XP');
+  assert.strictEqual(P.titleFor(100), 'Immortal'); assert.strictEqual(P.titleFor(80), 'Poker God'); assert.strictEqual(P.titleFor(44), 'Legend');
+  for (const l of P.LEVEL_MILESTONES) assert.ok(P.ACHIEVEMENTS.find(a => a.id === 'level_' + l), 'achievement for level ' + l);
+  const names = P.ACHIEVEMENTS.map(a => a.name); assert.strictEqual(new Set(names).size, names.length, 'no two achievements share a name');
+  assert.ok(P.ACHIEVEMENTS.find(a => a.id === 'daily_all').desc.includes(String(P.DAILY_COUNT)), 'daily_all names the real number of dailies');
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-curve-'));
+  fs.mkdirSync(path.join(home, '.mini-poker'), { recursive: true });
+  // a save from the old curve: level 37 (xp 32400), spins already backfilled, 2 spins banked
+  fs.writeFileSync(path.join(home, '.mini-poker', 'profile.json'), JSON.stringify({ bankroll: 5000, xp: 32400, savedAt: 1, spinBackfill: true, megaBackfill: true, spins: 2, superSpins: 0, megaSpins: 0 }));
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    let p = new P.Profile(); const a = { level: p.level, spins: p.spins, sup: p.superSpins, mega: p.megaSpins, bank: p.bankroll, jump: p.curveJump, l45: !!p.achievements.level_45 };
+    p = new P.Profile(); a.again = [p.spins, p.superSpins, p.megaSpins];
+    console.log(JSON.stringify(a));
+  `], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, HOLDEM_REMOTE: '' }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.ok(r.level > 37, 'the easier curve raises the level (' + r.level + ')');
+  assert.deepStrictEqual(r.jump && r.jump.from, 37);
+  const L = r.jump.to;
+  assert.ok(r.spins >= 2 + (L - 37), 'one spin per jumped level');
+  assert.strictEqual(r.sup >= Math.floor(L / 10) - 3, true);
+  assert.ok(r.mega >= Math.floor(L / 25) - 1);
+  let jumpChips = 0; for (let l = 38; l <= r.jump.to; l++) jumpChips += l * 500;
+  assert.ok(r.bank - 5000 < jumpChips / 2, 'jumped levels pay spins, not chips (got ' + (r.bank - 5000) + ')');
+  assert.ok(r.l45, 'milestones already passed unlock on load');
+  assert.deepStrictEqual(r.again, [r.spins, r.sup, r.mega], 'the catch-up happens once');
+});
+
 test('wheel spins: one per level (backfilled once), super spins every 10 levels, spin gifts', () => {
   // runs in a child process with a throwaway HOME so the real save is never touched
   const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-spins-'));
   fs.mkdirSync(path.join(home, '.mini-poker'), { recursive: true });
-  // an old save at level 12 (xp 3025) from before spins existed
-  fs.writeFileSync(path.join(home, '.mini-poker', 'profile.json'), JSON.stringify({ bankroll: 5000, xp: 3025, savedAt: 1 }));
+  // an old save at level 12 (xp 1650) from before spins existed
+  fs.writeFileSync(path.join(home, '.mini-poker', 'profile.json'), JSON.stringify({ bankroll: 5000, xp: 1650, savedAt: 1 }));
   const out = require('child_process').execFileSync(process.execPath, ['-e', `
     const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
     const r = {};
@@ -1192,10 +1226,10 @@ test('wheel spins: one per level (backfilled once), super spins every 10 levels,
     r.level = p.level; r.back = [p.spins, p.superSpins];
     p = new P.Profile(); r.reload = [p.spins, p.superSpins];           // backfill happens once
     p.unlock = () => {}; p.checkBankroll = () => {}; p.checkNear = () => {};
-    p.spins = 0; p.superSpins = 0; p.xp = 25 * 8 * 8;                 // level 9
-    p.addXp(25 * 9 * 9 - p.xp);                                         // → level 10
+    p.spins = 0; p.superSpins = 0; p.xp = P.xpForLevel(9);            // level 9
+    p.addXp(P.xpForLevel(10) - p.xp);                                  // → level 10
     r.lv10 = [p.level, p.spins, p.superSpins];
-    p.addXp(25 * 12 * 12 - p.xp);                                       // 10 → 13: three spins, no super
+    p.addXp(P.xpForLevel(13) - p.xp);                                  // 10 → 13: three spins, no super
     r.lv13 = [p.level, p.spins, p.superSpins];
     p.spins = 1; p.superSpins = 1; p.lastSpin = null;
     p.takeSpin(); r.daily = [p.spins, p.dailyReady()];                  // the free daily spin goes first
@@ -1203,6 +1237,7 @@ test('wheel spins: one per level (backfilled once), super spins every 10 levels,
     r.none = p.takeSpin();
     const i = p.takeSpin('super'); r.superI = i; const b0 = p.bankroll; r.superWon = p.awardSpin(0, 'super').chips - P.LUCKY_PRIZES[0] * 10; r.superPaid = p.bankroll - b0 === P.SUPER_PRIZES[0];
     // item slots: extra spins, XP, and a cosmetic only the wheel gives (chips if you already own it)
+    p.event = () => {}; // a daily challenge finished by these spins would add 15 XP on some dates
     const s0 = p.spins, ss0 = p.superSpins, xp0 = p.xp;
     p.awardSpin(2, 'lucky'); p.awardSpin(2, 'super'); p.awardSpin(6, 'lucky');
     r.items = [p.spins - s0, p.superSpins - ss0, p.xp - xp0];

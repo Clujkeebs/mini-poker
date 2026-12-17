@@ -62,7 +62,7 @@ const ACHIEVEMENTS = [
   { id: 'tour_mars', name: 'Red Planet Roller', desc: 'Sit down in Mars Colony Casino ($500M buy-in)', xp: 325 },
   { id: 'tour_dubai', name: 'Sky High', desc: 'Sit down in the Dubai Sky Lounge ($2M buy-in)', xp: 150 },
   { id: 'tour_island', name: 'Island Life', desc: 'Sit down on the Private Island ($10M buy-in)', xp: 200 },
-  { id: 'tour_gala', name: 'Royalty', desc: 'Sit down at the Royal Gala ($40M buy-in)', xp: 250 },
+  { id: 'tour_gala', name: 'Gala Night', desc: 'Sit down at the Royal Gala ($40M buy-in)', xp: 250 },
   { id: 'tour_lunar', name: 'Moonshot', desc: 'Sit down at the Lunar Grand Casino ($200M buy-in)', xp: 300 },
   { id: 'tour_billion', name: 'Billion Club', desc: 'Sit down at the Billion Club ($1B buy-in)', xp: 400 },
   { id: 'tour_crown', name: 'Galaxy Crown', desc: 'Sit down at the Galaxy Crown ($5B buy-in)', xp: 500 },
@@ -112,14 +112,26 @@ const ACHIEVEMENTS = [
   { id: 'casino_25k', name: 'Big Score', desc: 'Win $25,000+ on a single casino round', xp: 75 },
   { id: 'casino_250k', name: 'House Breaker', desc: 'Win $250,000+ on a single casino round', xp: 300 },
   // progression
+  { id: 'level_5', name: 'High Five', desc: 'Reach level 5', xp: 20 },
   { id: 'level_10', name: 'Double Digits', desc: 'Reach level 10', xp: 50 },
   { id: 'level_25', name: 'Veteran', desc: 'Reach level 25', xp: 200 },
-  { id: 'level_45', name: 'Poker God', desc: 'Reach level 45', xp: 750 },
+  { id: 'level_45', name: 'Ace of the Table', desc: 'Reach level 45', xp: 750 },
+  { id: 'level_60', name: 'Seasoned Pro', desc: 'Reach level 60', xp: 1000 },
+  { id: 'level_80', name: 'Poker God', desc: 'Reach level 80', xp: 1500 },
+  { id: 'level_100', name: 'Triple Digits', desc: 'Reach level 100', xp: 2500 },
+  { id: 'hands_25', name: 'Warming Up', desc: 'Play 25 hands', xp: 15 },
+  { id: 'hands_25000', name: 'Marathon', desc: 'Play 25,000 hands', xp: 1500 },
+  { id: 'wins_100', name: 'Pot Collector', desc: 'Win 100 pots', xp: 75 },
+  { id: 'wins_1000', name: 'Chip Magnet', desc: 'Win 1,000 pots', xp: 400 },
+  { id: 'mega_spin', name: 'Mega Moment', desc: 'Spin the mega wheel', xp: 50 },
+  { id: 'streak_14', name: 'Two Weeks Strong', desc: 'Log in 14 days in a row', xp: 150 },
+  { id: 'dailies_100', name: 'Clockwork', desc: 'Complete 100 daily challenges', xp: 400 },
+  { id: 'ach_90', name: 'Trophy Room', desc: 'Unlock 90 achievements', xp: 800 },
   { id: 'hands_10000', name: 'Iron Man', desc: 'Play 10,000 hands', xp: 600 },
   { id: 'bank_10m', name: 'Ten Million Club', desc: 'Grow your bankroll to 10,000,000', xp: 1000 },
   { id: 'streak_7', name: 'Dedicated', desc: 'Log in 7 days in a row', xp: 75 },
   { id: 'streak_30', name: 'Devoted', desc: 'Log in 30 days in a row', xp: 300 },
-  { id: 'daily_all', name: 'Overachiever', desc: 'Finish all 3 daily challenges in one day', xp: 50 },
+  { id: 'daily_all', name: 'Overachiever', desc: 'Finish all 5 daily challenges in one day', xp: 50 },
   { id: 'dailies_25', name: 'Daily Grind', desc: 'Complete 25 daily challenges', xp: 150 },
   // academy
   { id: 'acad_first', name: 'Student', desc: 'Finish your first Academy lesson', xp: 15 },
@@ -235,13 +247,21 @@ const WHEEL_ITEMS = {
 };
 const DUPE_CHIPS = { lucky: 5000, super: 50000 };
 
-const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Poker God']];
+const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Ace'], [55, 'Whale'], [65, 'Hall of Famer'], [80, 'Poker God'], [100, 'Immortal']];
 
 // XP per round by game: quick-fire games earn much less than slow table games
 const CASINO_XP_RATE = { plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
 const CASINO_XP_DAY = 120;
-function levelFor(xp) { return Math.floor(Math.sqrt(xp / 25)) + 1; }
-function xpForLevel(l) { return 25 * (l - 1) * (l - 1); }
+const LEVEL_MILESTONES = [5, 10, 25, 45, 60, 80, 100];
+// Level curve: reaching level L takes 10·n² + 40·n XP (n = L − 1). Early levels come every
+// few dozen hands; level 45 takes under half the XP the old 25·n² curve needed.
+function xpForLevel(l) { const n = Math.max(0, l - 1); return 10 * n * n + 40 * n; }
+function levelFor(xp) {
+  let n = Math.max(0, Math.floor((Math.sqrt(1600 + 40 * Math.max(0, xp || 0)) - 40) / 20));
+  while (xpForLevel(n + 2) <= xp) n++;          // guard against float rounding either way
+  while (n > 0 && xpForLevel(n + 1) > xp) n--;
+  return n + 1;
+}
 function titleFor(level) { let t = TITLES[0][1]; for (const [l, n] of TITLES) if (level >= l) t = n; return t; }
 
 const freshStats = () => ({
@@ -293,6 +313,21 @@ class Profile {
       this.megaSpins += Math.floor(this.level / MEGA_EVERY);
       if (d.savedAt || d.xp) this._write();
     }
+    // The level curve got easier (v2): levels jumped because of that still pay their wheel
+    // spins, once. Chips for those levels are not paid, so the change can't print money.
+    this.curve2 = !!d.curve2;
+    if (!this.curve2) {
+      this.curve2 = true;
+      const old = Math.floor(Math.sqrt(Math.max(0, this.xp) / 25)) + 1, now = this.level;
+      if (now > old) {
+        // the backfills above already counted the new level when they ran just now
+        if (d.spinBackfill) { this.spins += now - old; this.superSpins += Math.floor(now / SUPER_EVERY) - Math.floor(old / SUPER_EVERY); }
+        if (d.megaBackfill) this.megaSpins += Math.floor(now / MEGA_EVERY) - Math.floor(old / MEGA_EVERY);
+        this.curveJump = { from: old, to: now }; // the menu can say why the level went up
+      }
+      this.checkLevels();
+      if (d.savedAt || d.xp) this._write();
+    }
   }
   // ── unlockables ──
   hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
@@ -330,7 +365,7 @@ class Profile {
   }
   awardMega(reels) {
     const p = this.megaPrize(reels);
-    this.bankroll += p.chips; this.earned(p.chips); this.unlock('lucky_spin');
+    this.bankroll += p.chips; this.earned(p.chips); this.unlock('lucky_spin'); this.unlock('mega_spin');
     this.event('wheelSpin');
     this.checkBankroll(); this.save();
     return p;
@@ -404,7 +439,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -420,10 +455,12 @@ class Profile {
       const megas = Math.floor(this.level / MEGA_EVERY) - Math.floor(before / MEGA_EVERY);
       this.spins += gained; this.superSpins += supers; this.megaSpins += megas;
       for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title, reward, spins: gained, superSpins: supers, megaSpins: megas });
-      if (this.level >= 10) this.unlock('level_10');
-      if (this.level >= 25) this.unlock('level_25');
-      if (this.level >= 45) this.unlock('level_45');
+      this.checkLevels();
     }
+  }
+  // Level milestones (also run on load, so players already past a new milestone get it)
+  checkLevels() {
+    for (const l of LEVEL_MILESTONES) if (this.level >= l) this.unlock('level_' + l);
   }
   // Casino XP. Rapid-fire games (Plinko drops a ball every half second) earn a small
   // fraction of a point per round, tiny bets earn nothing, and casino games together
@@ -475,6 +512,7 @@ class Profile {
         for (const fn of this.listeners) fn({ type: 'challenge', c });
         if (ch.list.every(x => x.done)) this.unlock('daily_all');
         if (this.stats.dailiesDone >= 25) this.unlock('dailies_25');
+        if (this.stats.dailiesDone >= 100) this.unlock('dailies_100');
       }
     }
   }
@@ -488,6 +526,7 @@ class Profile {
     const n = this.unlockedCount();
     if (n >= 25) this.unlock('ach_25');
     if (n >= 60) this.unlock('ach_60');
+    if (n >= 90) this.unlock('ach_90');
     return true;
   }
   checkBankroll() {
@@ -525,6 +564,7 @@ class Profile {
         const bonus = 1000 * Math.min(7, this.streak);
         this.bankroll += bonus; this.earned(bonus);
         if (this.streak >= 7) this.unlock('streak_7');
+        if (this.streak >= 14) this.unlock('streak_14');
         if (this.streak >= 30) this.unlock('streak_30');
         out.push([this.streak > 1 ? `${this.streak}-day streak!` : 'Daily bonus', `+$${bonus.toLocaleString('en-US')} for showing up${this.streak < 7 ? ' · come back tomorrow for more' : ' · max streak bonus!'}`]);
       }
@@ -541,7 +581,8 @@ class Profile {
   progressOf(id) {
     const s = this.stats, bank = this.bankroll + this.inPlay;
     const P = {
-      hands_100: [s.hands, 100], hands_1000: [s.hands, 1000], hands_5000: [s.hands, 5000], hands_10000: [s.hands, 10000],
+      hands_25: [s.hands, 25], hands_100: [s.hands, 100], hands_1000: [s.hands, 1000], hands_5000: [s.hands, 5000], hands_10000: [s.hands, 10000], hands_25000: [s.hands, 25000],
+      wins_100: [s.handsWon, 100], wins_1000: [s.handsWon, 1000],
       sng_5: [s.sngWins, 5],
       bank_50k: [bank, 5e4], bank_250k: [bank, 2.5e5], bank_1m: [bank, 1e6], bank_10m: [bank, 1e7],
       casino_500: [s.casinoRounds, 500], casino_5000: [s.casinoRounds, 5000],
@@ -549,10 +590,10 @@ class Profile {
       casino_tour: [Object.keys(s.gamesPlayed || {}).length, 18],
       bj_whale: [s.bjBiggestWin, 10000],
       crash_50: [Math.floor(s.crashBest || 0), 50], crash_streak: [s.crashStreak, 10],
-      level_10: [this.level, 10], level_25: [this.level, 25], level_45: [this.level, 45],
-      streak_7: [this.streak, 7], streak_30: [this.streak, 30],
-      dailies_25: [s.dailiesDone, 25],
-      ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60],
+      ...Object.fromEntries(LEVEL_MILESTONES.map(l => ['level_' + l, [this.level, l]])),
+      streak_7: [this.streak, 7], streak_14: [this.streak, 14], streak_30: [this.streak, 30],
+      dailies_25: [s.dailiesDone, 25], dailies_100: [s.dailiesDone, 100],
+      ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60], ach_90: [this.unlockedCount(), 90],
     }[id];
     if (!P) return null;
     return [Math.max(0, Math.min(P[1], Math.floor(Number(P[0]) || 0))), P[1]];
@@ -577,4 +618,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES };

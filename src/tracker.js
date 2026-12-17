@@ -46,12 +46,14 @@ class Tracker {
     this._seen = null;
     this.endStack = me.chips;
     const p = this.p, s = p.stats, r = v.result, you = v.you;
-    s.hands++; p.addXp(1); p.event('pokerHand');
+    s.hands++; p.addXp(2); p.event('pokerHand');
     if (this.online) { s.onlineHands++; p.unlock('online'); }
+    if (s.hands >= 25) p.unlock('hands_25');
     if (s.hands >= 100) p.unlock('hands_100');
     if (s.hands >= 1000) p.unlock('hands_1000');
     if (s.hands >= 5000) p.unlock('hands_5000');
     if (s.hands >= 10000) p.unlock('hands_10000');
+    if (s.hands >= 25000) p.unlock('hands_25000');
     if (!this.freeChips) s.netWon += me.chips - this.start;
     const won = r.winnerSeats.map(Number).includes(you);
     const wonPots = r.pots.filter(pt => !pt.uncalled && pt.winners.includes(you));
@@ -64,7 +66,9 @@ class Tracker {
     if (me.folded) s.folds++;
     const hole = this.hole;
     if (won) {
-      s.handsWon++; p.addXp(3); p.event('potWon');
+      s.handsWon++; p.addXp(5); p.event('potWon');
+      if (s.handsWon >= 100) p.unlock('wins_100');
+      if (s.handsWon >= 1000) p.unlock('wins_1000');
       p.unlock('first_pot');
       if (!this.freeChips) s.biggestPot = Math.max(s.biggestPot, potSize);
       if (potSize >= 50 * v.bb) p.unlock('big_pot');
