@@ -338,3 +338,18 @@ h3 { font-size: 15px; color: var(--white); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .housebadge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; font-size: .72em; font-weight: 800; letter-spacing: .06em; color: #fff; background: linear-gradient(135deg, #c8102e, #7a0019); box-shadow: 0 0 0 1px #f2c14e inset; vertical-align: .12em; }
+
+/* homepage numbers */
+.statstrip { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--boxbg); }
+.statstrip ul { list-style: none; margin: 0; padding: 18px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 3ch; text-align: center; }
+.statstrip b { display: block; font: 800 26px/1.15 var(--mono); color: var(--gold); }
+.statstrip span { font: 400 13px/1.4 var(--mono); color: var(--gray); }
+
+/* leaderboard search and crews */
+.lbfind { display: flex; align-items: center; gap: 1.5ch; margin: -6px 0 18px; flex-wrap: wrap; }
+.lbfind label { font: 400 14px/1 var(--mono); color: var(--gray); }
+.lbfind input { flex: 1 1 220px; max-width: 360px; font: 400 15px/1.4 var(--mono); color: var(--white); background: var(--boxbg); border: 1px solid var(--line2); padding: 8px 12px; border-radius: 0; }
+.lbfind input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.lbrow[hidden] { display: none; }
+.lbrow.crew { cursor: default; }
+.crewtag { font: 800 15px/1 var(--mono); letter-spacing: .08em; padding: 7px 6px 6px; border: 1px solid currentColor; text-align: center; background: rgba(0,0,0,.35); }

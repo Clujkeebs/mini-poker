@@ -73,6 +73,7 @@ const isLoopback = req => { const a = (req.socket && req.socket.remoteAddress) |
 
 // ── page shell ──
 const NAV = [['/games', 'Games'], ['/academy', 'Academy'], ['/leaderboard', 'Leaderboard'], ['/studio', 'Card Studio'], ['/store', 'Store'], ['/faq', 'FAQ']];
+const SITE_URL = 'https://mini-poker.up.railway.app';
 function layout({ title, desc, active, body, scripts = [], head = '' }) {
   const v = VERSION();
   return `<!doctype html>
@@ -80,7 +81,7 @@ function layout({ title, desc, active, body, scripts = [], head = '' }) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title ? title + ' · Mini Poker' : "Mini Poker: the casino that lives in your terminal")}</title>
 <meta name="description" content="${esc(desc || "Free Texas Hold'em, Spin & Go jackpots, blackjack and 18 casino games in your terminal. One command to install. Play bots or your friends.")}">
-<meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="/og.svg"><meta name="theme-color" content="#08090f">
+<meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="${SITE_URL}/og.svg"><meta property="og:type" content="website">${active === '/' ? `<link rel="canonical" href="${SITE_URL}/"><meta property="og:url" content="${SITE_URL}/">` : ''}<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#08090f">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/site.css?v=${esc(v)}">
 ${head}
@@ -180,6 +181,17 @@ function gameLogo() {
     `<div class="logosuits" aria-hidden="true">${suits.map(([s, c]) => `<b style="color:${hex(c)}">${s}︎</b>`).join('')}</div></div>`;
 }
 
+// live numbers for the homepage, all counted from the server's own data
+function stats(ctx) {
+  const rows = ctx && ctx.board ? ctx.board.all() : [];
+  if (!rows.length) return '';
+  const crews = ctx.cards ? new Set(rows.map(r => (ctx.cards.publicCard(r.id) || {}).tag).filter(Boolean)).size : 0;
+  const hands = rows.reduce((a, r) => a + (r.hands || 0), 0);
+  const n = v => Number(v).toLocaleString('en-US');
+  const items = [[n(rows.length), 'players this season'], [n(hands), 'hands played'], ...(crews ? [[n(crews), crews === 1 ? 'crew' : 'crews']] : []), ['100', 'levels + 10 prestiges'], [n(P.ACHIEVEMENTS.length), 'achievements'], ['18', 'casino games']];
+  return `<section class="statstrip" aria-label="Mini Poker in numbers"><div class="wrap"><ul>${items.map(([v, l]) => `<li><b>${v}</b><span>${l}</span></li>`).join('')}</ul></div></section>`;
+}
+
 function home(ctx) {
   const suit = (s, red) => `<span class="suit${red ? ' red' : ''}" aria-hidden="true">${s}\uFE0E</span>`;
   const G = [
@@ -201,6 +213,8 @@ function home(ctx) {
   </div>
   <div class="heroterm">${terminal('heroterm')}</div>
 </div></section>
+
+${stats(ctx)}
 
 <section class="band" id="start"><div class="wrap split">
   <div>
@@ -231,10 +245,21 @@ function home(ctx) {
 <section class="band"><div class="wrap split">
   <div>
     <h2>Make a name for yourself.</h2>
-    <p class="lede">Every player is on one worldwide leaderboard. Design your player card in the <a href="/studio">Card Studio</a> with a clan tag, colors, an emblem, and the felts and card backs you've unlocked.</p>
-    <div class="row"><a class="btn" href="/leaderboard">See the leaderboard</a><a class="btn ghost" href="/studio">Design your card</a></div>
+    <p class="lede">Every player is on one worldwide leaderboard. Join a crew with your friends in the game (<b>Profile → Crew</b>) and climb the <a href="/leaderboard/crews">Crews board</a> together. Then design your player card in the <a href="/studio">Card Studio</a> with colors, an emblem, and the felts and card backs you've unlocked.</p>
+    <form class="lbfind" action="/leaderboard" method="get" role="search"><label for="findme">Find your rank</label><input id="findme" name="q" type="search" placeholder="Your player name" autocomplete="off" required><button class="btn sm" type="submit">Find</button></form>
+    <div class="row"><a class="btn" href="/leaderboard">See the leaderboard</a><a class="btn ghost" href="/leaderboard/crews">Crews board</a></div>
   </div>
   <div class="podium" id="podium"><div class="skeleton">Loading the top players…</div></div>
+</div></section>
+
+<section class="band alt" id="new"><div class="wrap">
+  <h2>Just added.</h2>
+  <ul class="menu">
+    <li><a href="/games#progress">${suit('✦', 1)}<span><b>Prestige</b><span>Hit level 100 and start again from level 1 with a ✦ star by your name. You keep your chips and unlocks, earn 10% more XP per star, and get mega spins. Up to 10 stars.</span></span></a></li>
+    <li><a href="/leaderboard/crews">${suit('♣', 0)}<span><b>Crews</b><span>Pick a 2-4 letter tag in the game. Everyone with the same tag is one crew, and your chips count toward its total on the Crews board.</span></span></a></li>
+    <li><a href="/games#progress">${suit('♦', 1)}<span><b>${P.UNLOCKS.filter(u => !u.supporter).length} felts and card backs</b><span>17 new ones for levels 50 to 100, prestige and big achievements, each shown off with a full-screen reveal when you unlock it.</span></span></a></li>
+    <li><a href="/games#progress">${suit('♠', 0)}<span><b>Livelier wins</b><span>Spin All spins every wheel at once and counts your prize up. Level-ups get a banner with your new level in giant numbers.</span></span></a></li>
+  </ul>
 </div></section>
 
 <section class="band cta"><div class="wrap ctain">
@@ -256,17 +281,18 @@ ${block('poker', 'Poker · Career', "Cash games from The Basement to the Yacht."
 ${block('spin', 'Tournaments', 'Sit &amp; Go, Bounties, Freerolls, and Spin &amp; Go jackpots up to the <em>Million Spin</em>.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. There are three Spin levels: $1,000, the $25,000 High Roller Spin, and the $1,000,000 Million Spin on its own gold table. In a Bounty Sit &amp; Go, every player you knock out pays you on the spot. Broke? The Turbo Freeroll is free.', ['Spin &amp; Go at $1K, $25K and $1M buy-ins', 'Bounty Sit &amp; Go: get paid for every knockout', 'Tournament record: wins, profit, ROI, biggest Spin'], null)}
 ${block('casino', 'Casino', '18 games on one floor.', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
 ${block('friends', 'Multiplayer', 'Your friends, one room code.', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
-${block('progress', 'Progress', 'Levels, achievements, unlockables.', `Go from Fish to Immortal across 100 levels, then prestige up to 10 times for a ✦ star by your name. There are ${P.ACHIEVEMENTS.length} achievements (${P.ACHIEVEMENTS.filter(a => a.hidden).length} of them hidden), ${P.CHALLENGES.length} daily challenges, a daily lucky wheel, and 30 felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.`, null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
+${block('progress', 'Progress', 'Levels, achievements, unlockables.', `Go from Fish to Immortal across 100 levels, then prestige up to 10 times for a ✦ star by your name. There are ${P.ACHIEVEMENTS.length} achievements (${P.ACHIEVEMENTS.filter(a => a.hidden).length} of them hidden), ${P.CHALLENGES.length} daily challenges, a daily lucky wheel, and ${P.UNLOCKS.filter(u => !u.supporter).length} felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.`, null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
 `});
 }
 
-const LB = [['richest', 'bankroll', 'Richest'], ['net', 'net', 'Net won'], ['level', 'level', 'Level'], ['pots', 'biggestPot', 'Biggest pot'], ['tourneys', 'sngWins', 'Tourney wins'], ['casino', 'casinoBig', 'Casino win'], ['skill', 'rating', 'Skill rating']];
+const LB = [['richest', 'bankroll', 'Richest'], ['net', 'net', 'Net won'], ['level', 'level', 'Level'], ['pots', 'biggestPot', 'Biggest pot'], ['tourneys', 'sngWins', 'Tourney wins'], ['casino', 'casinoBig', 'Casino win'], ['skill', 'rating', 'Skill rating'], ['crews', 'crews', 'Crews']];
 function leaderboard(ctx, slug) {
   const cat = LB.find(x => x[0] === slug) || LB[0];
   return layout({ title: `Leaderboard · ${cat[2]}`, active: '/leaderboard', scripts: ['leaderboard.js'], body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Worldwide · season 1</span><h1>The leaderboard.</h1><p class="lede">Everyone who plays, installed or over SSH, on one board. Click a player to see their card. ★ = Supporter.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Worldwide · season 1</span><h1>The leaderboard.</h1><p class="lede">${cat[0] === 'crews' ? 'A crew is every player wearing the same tag. Their chips add up here. Join one in the game: <b>Profile → Crew</b>.' : 'Everyone who plays, installed or over SSH, on one board. Click a player to see their card. ✦ = prestige stars, ★ = Supporter.'}</p></div></section>
 <section class="band tight"><div class="wrap">
   <nav class="subtabs">${LB.map(([s, , l]) => `<a href="/leaderboard/${s}" class="${s === cat[0] ? 'on' : ''}">${l}</a>`).join('')}</nav>
+  <form class="lbfind" role="search" action="" onsubmit="return false"><label for="lbq">${cat[0] === 'crews' ? 'Find a crew' : 'Find a player'}</label><input id="lbq" name="q" type="search" autocomplete="off" placeholder="${cat[0] === 'crews' ? 'Crew tag, e.g. ACES' : 'Player name'}"></form>
   <div class="lb" id="lb" data-cat="${cat[1]}"><div class="skeleton">Loading…</div></div>
 </div></section>` });
 }
@@ -477,7 +503,7 @@ function makeSite(ctx) {
   setInterval(loadRecordings, 3600e3).unref();
   const sid = req => cards.session(cookie(req, 'mp_s'));
   const findByPid = pid => board.all().find(r => cards.pid(r.id) === pid);
-  const rankOf = (id) => { board.all(); const s = board.cache.sorted, out = {}; for (const [slug, key] of LB) { const i = s[key].findIndex(r => r.id === id); if (i >= 0) out[slug] = i + 1; } return out; };
+  const rankOf = (id) => { board.all(); const s = board.cache.sorted, out = {}; for (const [slug, key] of LB) { if (!s[key]) continue; const i = s[key].findIndex(r => r.id === id); if (i >= 0) out[slug] = i + 1; } return out; };
   const rowOut = r => Object.assign({ pid: cards.pid(r.id), name: r.name, level: r.level, prestige: r.prestige || 0, bankroll: r.bankroll, net: r.net || 0, biggestPot: r.biggestPot, sngWins: r.sngWins, casinoBig: r.casinoBig != null ? r.casinoBig : r.slotBiggest, hands: r.hands, src: r.src }, { card: cards.publicCard(r.id) });
 
   return function handle(req, res, url) {
@@ -535,6 +561,8 @@ function makeSite(ctx) {
     if (url === '/api/leaderboard') {
       const me = sid(req);
       const data = board.top(100, me || '', r => ({ pid: cards.pid(r.id), card: cards.publicCard(r.id) }));
+      const tagOf = r => { const c = cards.publicCard(r.id); return c && c.tag ? { tag: c.tag, tagColor: c.tagColor } : null; };
+      data.crews = board.crews(tagOf, '').crews.map(g => Object.assign(g, { you: undefined }));
       return json(req, res, 200, data), true;
     }
     const pm = /^\/api\/player\/([\w-]{6,16})$/.exec(url);

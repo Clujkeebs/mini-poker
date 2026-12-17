@@ -52,17 +52,18 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Tutorials for every game**: a step-by-step guide opens the first time you play anything; press `?` (or *How to play* in the pause menu) to see it again
-- **Progress**: XP, 100 levels with titles (Fish to Immortal), then **Prestige** up to 10 times for a ✦ star, more XP and mega spins, detailed stats, and **126 achievements** (30 hidden) with progress bars, so you can see how close you are. You get an "Almost there" alert at 90%
+- **Progress**: XP, 100 levels with titles (Fish to Immortal), then **Prestige** up to 10 times for a ✦ star, more XP and mega spins, detailed stats, and **129 achievements** (30 hidden) with progress bars, so you can see how close you are. You get an "Almost there" alert at 90%
 - **House limits**: $10,000 max per round in every casino game and blackjack ($2,500 in Crash)
-- **Unlockables**: 15 felts and 15 card backs earned by levelling up and from achievements. Equip them in *Profile → Unlockables* and they follow you to every table
+- **Unlockables**: 30 felts and 35 card backs earned by levelling up, prestige, the wheels and achievements, each revealed with a full-screen animation. Equip them in *Profile → Unlockables* and they follow you to every table
 - **Daily lucky wheel**: a free spin every day for up to $10,000, with a 2% shot at the ★$50,000★ jackpot
 - **27 daily challenges** across poker, blackjack and every casino game, 3 new ones a day
 - **See what they had**: in solo games, once you fold you can see every hand still in play
 - **Poker Academy**: daily lessons, endless drills, streaks and a chess-style skill rating. The coach grades your real decisions at the table, finds your leaks and adapts your course (*main menu → Academy*)
 - **Player cards**: design your leaderboard card (clan tag, colors, emblem, and the felts and backs you've unlocked) in the [Card Studio](https://mini-poker.up.railway.app/studio). Log in with the code from *Profile → Card Studio*
+- **Crews**: pick a 2-4 letter tag in *Profile → Crew*. Everyone with the same tag is one crew, ranked by their chips together on the [Crews board](https://mini-poker.up.railway.app/leaderboard/crews)
 - **Supporter Pack**: optional, cosmetic-only (4 felts, 4 card backs, premium card frames, a ★ on the leaderboards). Sold on itch.io and redeemed on the [Store](https://mini-poker.up.railway.app/store) page. Chips are never for sale
 - **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
-- **Global leaderboards**: everyone who plays (installed or over SSH) on one board, with your own world rank even outside the top 50. Boards: Richest, Level, Biggest pot, Tourney wins, Casino win
+- **Global leaderboards**: everyone who plays (installed or over SSH) on one board, with your own world rank even outside the top 50. Boards: Richest, Level, Biggest pot, Tourney wins, Casino win, Crews
 - **Accounts** on the shared server: everyone logs in with their own username and PIN
 - **Mouse support**: click buttons and menus
 - **TV-style all-in equity**, plus a live **win-odds meter** (`O`)

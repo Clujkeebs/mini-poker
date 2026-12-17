@@ -265,11 +265,16 @@ test('website: real game recordings + every page renders', async () => {
   const srv = await startServer({ port: 0, quiet: true });
   const port = srv.port;
   const get = (u, h = {}) => fetch('http://127.0.0.1:' + port + u, { headers: Object.assign({ accept: 'text/html' }, h) });
-  for (const u of ['/', '/games', '/academy', '/leaderboard', '/leaderboard/net', '/leaderboard/skill', '/studio', '/store', '/sponsor', '/faq', '/privacy', '/terms', '/player/abcdefghij']) {
+  for (const u of ['/', '/games', '/academy', '/leaderboard', '/leaderboard/net', '/leaderboard/skill', '/leaderboard/crews', '/studio', '/store', '/sponsor', '/faq', '/privacy', '/terms', '/player/abcdefghij']) {
     const r = await get(u); const t = await r.text();
     assert(r.status === 200 && t.includes('<nav class="tabs"') && t.includes('</html>'), u);
   }
   assert.strictEqual((await get('/nope')).status, 404);
+  const homeHtml = await (await get('/')).text();
+  assert(homeHtml.includes('rel="canonical"') && homeHtml.includes('id="findme"') && homeHtml.includes('Just added.'), 'homepage has canonical, rank search and what is new');
+  assert(!homeHtml.includes('clan tag'), 'homepage says crew, not clan tag');
+  assert((await (await get('/leaderboard/crews')).text()).includes('Profile → Crew'), 'crews board explains how to join');
+  assert(Array.isArray((await (await get('/api/leaderboard')).json()).crews), 'website API lists crews');
   assert((await (await get('/')).text()).includes('id="cookiebar"'), 'cookie notice on every page');
   assert('sponsor' in (await (await get('/api/sponsor')).json()), 'sponsor endpoint');
   assert('rating' in (await (await get('/leaderboard', { accept: '*/*' })).json()), 'skill rating board');
