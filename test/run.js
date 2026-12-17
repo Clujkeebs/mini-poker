@@ -1348,7 +1348,7 @@ test('animations: spin all rolls then lands, level-up banner, unlock reveal; 17 
     cv = new Canvas(90, 26); _test.drawFx(cv); o.unlock = text(cv).includes('NEW FELT UNLOCKED') && text(cv).includes('Sapphire Hall');
     o.unlockCloses = _test.fxKey() === true && _test.fxState() === null;
     console.log(JSON.stringify(o)); process.exit(0);
-  `], { env: Object.assign({}, process.env, { HOME: require('os').tmpdir(), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
+  `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-home-')), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
   const o = JSON.parse(out.trim().split('\n').pop());
   assert.deepStrictEqual(o, { rolling: true, skipNoBack: true, landed: true, back: true, level: true, levelKeepsKeys: true, unlock: true, unlockCloses: true });
   const P = require('../src/profile');
@@ -1374,7 +1374,6 @@ test('scratcher gifts: up to $10M on a golden ticket, prizes revealed last, any 
   assert.ok(r.ok);
   const g = board.giftsFor('sammy1234567');
   assert.strictEqual(g[0].scratch, true); assert.strictEqual(g[0].amount, 10e6);
-  const P = require('../src/profile');
   const out = require('child_process').execFileSync(process.execPath, ['-e', `
     const { _test } = require(${JSON.stringify(path.join(__dirname, '../src/app'))});
     const { Canvas } = require(${JSON.stringify(path.join(__dirname, '../src/ui/screen'))});
@@ -1388,13 +1387,12 @@ test('scratcher gifts: up to $10M on a golden ticket, prizes revealed last, any 
     const cv = new Canvas(90, 28); _test.drawScratchGift(cv); o.text = cv.ch.join('').includes('10,000,000 added');
     o.close = _test.scratchKey() && _test.scratchState() === null;
     o.short = [_test.shortMoney(10e6), _test.shortMoney(2.5e6), _test.shortMoney(750000)];
+    const p = new P.Profile(); let seen = null; p.onUnlock(e => { if (e.type === 'gift') seen = e; });
+    p.claimGifts([{ id: 'srv-scr1', amount: 10e6, scratch: true, note: 'Golden ticket' }], { trusted: true });
+    o.claim = !!(seen && seen.scratch);
     console.log(JSON.stringify(o)); process.exit(0);
-  `], { env: Object.assign({}, process.env, { HOME: require('os').tmpdir(), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
-  assert.deepStrictEqual(JSON.parse(out.trim().split('\n').pop()), { early: true, done: true, text: true, close: true, short: ['$10M', '$2.5M', '$750K'] });
-  // the claim passes the scratch flag to the game
-  const p = new P.Profile(); let seen = null; p.onUnlock(e => { if (e.type === 'gift') seen = e; });
-  p.claimGifts([{ id: 'srv-scr1', amount: 10e6, scratch: true, note: 'Golden ticket' }], { trusted: true });
-  assert.strictEqual(seen && seen.scratch, true);
+  `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-home-')), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
+  assert.deepStrictEqual(JSON.parse(out.trim().split('\n').pop()), { early: true, done: true, text: true, close: true, short: ['$10M', '$2.5M', '$750K'], claim: true });
 });
 
 test('crews: join, start and leave from the game; crews board adds members up', () => {
