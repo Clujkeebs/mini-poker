@@ -2,7 +2,7 @@
 (function () {
   const el = document.getElementById('lb'); if (!el) return;
   const cat = el.dataset.cat;
-  const val = { bankroll: r => MPCard.short(r.bankroll), net: r => (r.net > 0 ? '+' : '') + MPCard.short(r.net), level: r => 'Lv ' + r.level, biggestPot: r => MPCard.short(r.biggestPot), sngWins: r => MPCard.fmt(r.sngWins) + (r.sngWins === 1 ? ' win' : ' wins'), casinoBig: r => MPCard.short(r.casinoBig != null ? r.casinoBig : r.slotBiggest), rating: r => { const t = [[2500, 'Legend'], [2200, 'Grandmaster'], [2000, 'Master'], [1800, 'Pro'], [1500, 'Shark'], [1200, 'Grinder'], [900, 'Regular'], [600, 'Rookie'], [0, 'Fish']].find(x => r.rating >= x[0]); return `${r.rating}${r.prov ? '?' : ''} <small>${r.prov ? 'provisional' : t[1]}${r.streak ? ' · ✦' + r.streak : ''}</small>`; } };
+  const val = { bankroll: r => MPCard.short(r.bankroll), net: r => (r.net > 0 ? '+' : '') + MPCard.short(r.net), level: r => (r.prestige ? '✦' + r.prestige + ' ' : '') + 'Lv ' + r.level, biggestPot: r => MPCard.short(r.biggestPot), sngWins: r => MPCard.fmt(r.sngWins) + (r.sngWins === 1 ? ' win' : ' wins'), casinoBig: r => MPCard.short(r.casinoBig != null ? r.casinoBig : r.slotBiggest), rating: r => { const t = [[2500, 'Legend'], [2200, 'Grandmaster'], [2000, 'Master'], [1800, 'Pro'], [1500, 'Shark'], [1200, 'Grinder'], [900, 'Regular'], [600, 'Rookie'], [0, 'Fish']].find(x => r.rating >= x[0]); return `${r.rating}${r.prov ? '?' : ''} <small>${r.prov ? 'provisional' : t[1]}${r.streak ? ' · ✦' + r.streak : ''}</small>`; } };
   Promise.all([MPCard.catalog(), api('/api/leaderboard')]).then(([C, d]) => {
     const rows = d[cat] || [];
     if (!rows.length) { el.innerHTML = '<div class="skeleton">No one here yet. Be the first!</div>'; return; }

@@ -52,7 +52,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Bots with personalities**: Tight, TAG, Maniac, Loose, and Pro, using Monte-Carlo equity and pot odds. Bots get tougher at higher stakes
 - **Game speed**: Relaxed, Normal, Fast, or Turbo. After you fold, you can watch the rest of the hand, fast-forward, or skip to the next hand. You can also choose to press Space to deal each hand
 - **Tutorials for every game**: a step-by-step guide opens the first time you play anything; press `?` (or *How to play* in the pause menu) to see it again
-- **Progress**: XP, 100 levels with titles (Fish to Immortal), detailed stats, and **126 achievements** (30 hidden) with progress bars, so you can see how close you are. You get an "Almost there" alert at 90%
+- **Progress**: XP, 100 levels with titles (Fish to Immortal), then **Prestige** up to 10 times for a ✦ star, more XP and mega spins, detailed stats, and **126 achievements** (30 hidden) with progress bars, so you can see how close you are. You get an "Almost there" alert at 90%
 - **House limits**: $10,000 max per round in every casino game and blackjack ($2,500 in Crash)
 - **Unlockables**: 15 felts and 15 card backs earned by levelling up and from achievements. Equip them in *Profile → Unlockables* and they follow you to every table
 - **Daily lucky wheel**: a free spin every day for up to $10,000, with a 2% shot at the ★$50,000★ jackpot

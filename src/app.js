@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward } = require('./profile');
 // what a wheel prize was, in words
 const prizeText = p => p.unlock ? `the ${p.unlock.startsWith('felt') ? 'Jackpot felt' : 'Lucky Star card back'}! Equip it in Profile → Unlockables` : p.spins ? `+${p.spins} lucky-wheel spin` : p.superSpins ? `+${p.superSpins} super spin` : p.xp ? `+${fmt(p.xp)} XP` : `$${fmt(p.chips || 0)}${p.dupe ? ' (you already own that cosmetic)' : ''}`;
 const { Tracker } = require('./tracker');
@@ -98,7 +98,7 @@ const CAREER_TABLES = [
 // a hidden casino opens when you are good enough
 function secretOpen(t) {
   if (!t.secret) return true;
-  if (t.secret.level) return profile.level >= t.secret.level;
+  if (t.secret.level) return profile.bestLevel >= t.secret.level;
   return !!academy && !academy.provisional && academy.rating >= t.secret.rating;
 }
 function secretNeed(t) { return t.secret.level ? `Reach level ${t.secret.level}` : `Reach a ${t.secret.rating} skill rating (${ACAD.ratingTitle(t.secret.rating)}) in the Academy`; }
@@ -389,7 +389,7 @@ function bar(cv, x, y, w, frac, c1, c2) {
 function profileLine(cv, y) {
   const lp = profile.levelProgress();
   const parts = [
-    [cfg.name || 'Player', T.cyan, true], ['  Lv ' + lp.level + ' ', T.white, true], [profile.title, T.gold, true],
+    [cfg.name || 'Player', T.cyan, true], ['  Lv ' + lp.level + ' ', T.white, true], ...(profile.prestige ? [['✦' + profile.prestige + ' ', [255, 120, 220], true]] : []), [profile.title, T.gold, true],
   ];
   const right = `   Bankroll $${fmt(profile.bankroll)}   ★ ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`;
   const total = parts.reduce((a, p) => a + p[0].length, 0) + 12 + right.length;
@@ -734,7 +734,7 @@ class StatsScreen {
     if (this.tab === 0) {
       const lp = profile.levelProgress();
       cv.text(x + 3, y + 3, cfg.name || 'Player', T.cyan, BOX_BG, true);
-      cv.text(x + 4 + (cfg.name || 'Player').length, y + 3, `Level ${lp.level} · ${profile.title}`, T.gold, BOX_BG, true);
+      cv.text(x + 4 + (cfg.name || 'Player').length, y + 3, `Level ${lp.level} · ${profile.title}${profile.prestige ? ` · ✦ Prestige ${profile.prestige}` : ''}`, T.gold, BOX_BG, true);
       bar(cv, x + 3, y + 4, Math.min(30, w - 30), lp.frac, T.orange, T.gold);
       cv.text(x + 4 + Math.min(30, w - 30), y + 4, `${fmt(profile.xp)} XP · ${fmt(lp.toNext)} to next`, T.gray, BOX_BG);
       const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
@@ -1064,7 +1064,7 @@ function submitScore(force) {
   lastSubmit = Date.now();
   if (process.env.HOLDEM_REMOTE) { refreshRank(); return; }
   const s = profile.stats;
-  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), rating: academy ? academy.publicRating() : 0, prov: academy ? academy.provisional : false, style: academy ? ((st => (st.hands >= 20 ? st.label.replace(/^Tight-Aggressive.*/, 'TAG').replace(/^Loose-Aggressive.*/, 'LAG') : ''))(academy.style())) : '', streak: academy ? academy.liveStreak() : 0, unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
+  const body = { id: myId(), name: cfg.name || 'Player', bankroll: profile.bankroll + profile.inPlay, net: require('./net/leaderboard').netOf(s), level: profile.level, xp: profile.xp, prestige: profile.prestige, biggestPot: s.biggestPot, sngWins: s.sngWins, slotBiggest: s.slotBiggest || 0, casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), hands: (s.hands || 0) + (s.bjHands || 0), rating: academy ? academy.publicRating() : 0, prov: academy ? academy.provisional : false, style: academy ? ((st => (st.hands >= 20 ? st.label.replace(/^Tight-Aggressive.*/, 'TAG').replace(/^Loose-Aggressive.*/, 'LAG') : ''))(academy.style())) : '', streak: academy ? academy.liveStreak() : 0, unlocks: profile.ownedUnlocks().filter(u => !/^(felt|back):(diamond|aurora|noir|royale|vip|holo|midnightstar|emberdeck)$/.test(u)) };
   bgFetch(httpBase() + '/score', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(4000) })
     .then(() => { setTimeout(refreshRank, 300); fetchGifts(); }).catch(() => {});
 }
@@ -1083,7 +1083,7 @@ function fetchGifts() {
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`], ['crews', 'Crews', g => '$' + fmt(g.bankroll)]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => (r.prestige ? `✦${r.prestige} ` : '') + `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`], ['crews', 'Crews', g => '$' + fmt(g.bankroll)]];
 const tagRgb = hex => (/^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#ffcc5c').match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16));
 const CREW_HINT = 'Get a crew tag on your player card at mini-poker.up.railway.app';
 class LeaderboardScreen {
@@ -1122,7 +1122,7 @@ class LeaderboardScreen {
       if (r.vip) bx += cv.text(bx, yy, '★', T.gold, bg, true);
       if (r.owner) bx += cv.text(bx, yy, '♦HOUSE', [255, 70, 90], bg, true); // the House: the game's owner
       if (r.streak >= 3) cv.text(bx + 1, yy, `${r.streak}d`, [255, 140, 60], bg, true); // daily play streak
-      cv.text(x + 29, yy, key === 'rating' ? `Lv ${r.level}` : `Lv ${r.level} ${titleFor(r.level || 1)}`, T.gray, bg); // skill values are long: no room for titles
+      cv.text(x + 29, yy, (r.prestige ? `✦${r.prestige} ` : '') + (key === 'rating' ? `Lv ${r.level}` : `Lv ${r.level} ${titleFor(r.level || 1)}`), T.gray, bg); // skill values are long: no room for titles
       const v = val(r); cv.text(x + w - 4 - v.length, yy, v, key === 'net' && r.net < 0 ? T.red : T.gold, bg, true);
     });
     if (!rows.length) cv.center(y + 5, this.crewOnly ? 'Nobody from your crew is on this board yet' : 'No one here yet: go make history!', T.gray, BOX_BG, false, x + w / 2);
@@ -2853,9 +2853,25 @@ function profileMenu() {
     { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Ten times the lucky wheel's prizes: up to $100,000, or the ★$500,000★ jackpot. One super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(profileMenu, 'super')) },
     { label: 'Card Studio', right: () => 'web', hint: () => 'Design your leaderboard card & tag at mini-poker.up.railway.app/studio', action: cardStudio },
     { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · mini-poker.up.railway.app/store'), action: supporterScreen },
+    { label: '✦ Prestige', right: () => (profile.prestige >= PRESTIGE_MAX ? `✦${profile.prestige} max` : profile.canPrestige() ? '★ ready!' : `✦${profile.prestige} · Lv ${PRESTIGE_LEVEL} needed`), hint: () => (profile.prestige >= PRESTIGE_MAX ? 'You have prestiged as far as it goes. Legend.' : `At level ${PRESTIGE_LEVEL}, start again from level 1 for a ✦ star, ${Math.round(PRESTIGE_XP * 100)}% more XP each time, and mega + super spins. Chips, achievements and unlocks stay.`), action: prestigeScreen },
     { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 52 }));
+}
+
+function prestigeScreen() {
+  const next = profile.prestige + 1, r = prestigeReward(next);
+  if (!profile.canPrestige()) {
+    const lp = profile.levelProgress();
+    setScreen(new Message('✦ Prestige', profile.prestige >= PRESTIGE_MAX
+      ? [`You are at prestige ${profile.prestige}, the highest there is.`, '', 'Nothing left to climb. Enjoy the view.']
+      : [`Prestige unlocks at level ${PRESTIGE_LEVEL}. You are level ${lp.level}.`, '', `Prestiging sends you back to level 1 with a ✦ star by your name.`, `You keep all your chips, achievements and unlocks,`, `earn ${Math.round(PRESTIGE_XP * 100)}% more XP per star, and every level pays its chips and spins again.`, '', `Prestige ${next} pays: +${r.megaSpins} MEGA spin${r.megaSpins === 1 ? '' : 's'} and +${r.superSpins} super spins.`], profileMenu));
+    return;
+  }
+  setScreen(new Menu(`✦ PRESTIGE ${next}?`, [
+    { label: `Yes: back to level 1 as ✦${next}`, hint: `Keep chips, achievements and unlocks · +${r.megaSpins} MEGA, +${r.superSpins} super spins · ${Math.round(next * PRESTIGE_XP * 100)}% more XP from now on`, action: () => { profile.doPrestige(); submitScore(true); profileMenu(); } },
+    { label: `Not yet (stay at level ${profile.level})`, action: profileMenu },
+  ], { back: profileMenu, width: 60 }));
 }
 
 function continueLast() {
@@ -2985,6 +3001,7 @@ function run(argv) {
       if (e.big) startBigGift(e);
       else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
+    else if (e.type === 'prestige') { toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · you now earn ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     else if (e.type === 'level') { toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
@@ -3058,4 +3075,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

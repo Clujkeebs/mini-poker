@@ -11,7 +11,7 @@ const cleanName = v => String(v || '').replace(/[^\w .'\-]/g, '').trim().slice(0
 const cleanNote = v => String(v || 'From the house').replace(/[^\w .,'!?$&()+\-]/g, '').trim().slice(0, 60) || 'From the house';
 // play styles the Academy can give you (anything else is dropped)
 const STYLES = ['Rock', 'Calling Station', 'Maniac', 'Tight-Passive', 'Loose-Passive', 'TAG', 'LAG'];
-const PUBLIC = ({ name, bankroll, net, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating, streak, prov, style }) => ({ name, bankroll, net: net || 0, level, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating: rating || 0, streak: streak || 0, prov: !!prov, style: STYLES.includes(style) ? style : '' });
+const PUBLIC = ({ name, bankroll, net, level, prestige, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating, streak, prov, style }) => ({ name, bankroll, net: net || 0, level, prestige: prestige || 0, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating: rating || 0, streak: streak || 0, prov: !!prov, style: STYLES.includes(style) ? style : '' });
 // lifetime winnings across poker, blackjack and every casino game (can be negative)
 const netOf = s => Object.keys(s || {}).reduce((a, k) => a + (/Net$/.test(k) || k === 'netWon' ? Number(s[k]) || 0 : 0), 0);
 const NEW_IDS_PER_IP = 6; // fresh leaderboard entries one address may create per day
@@ -47,7 +47,7 @@ class Leaderboard {
     this.last.set(id, now);
     const n = v => Math.max(0, Math.min(1e15, Math.floor(Number(v) || 0)));
     const signed = v => Math.max(-1e15, Math.min(1e15, Math.floor(Number(v) || 0)));
-    const { levelFor } = require('../profile');
+    const { levelFor, PRESTIGE_MAX } = require('../profile');
     // sanity checks: values a real game can't produce are rejected outright, and
     // the level is worked out here from XP instead of trusting the number sent
     const xp = n(body.xp), bankroll = n(body.bankroll);
@@ -62,7 +62,7 @@ class Leaderboard {
     }
     this.scores[id] = {
       name: cleanName(body.name),
-      bankroll, net: signed(body.net), level: Math.min(999, levelFor(xp)), xp, biggestPot: n(body.biggestPot),
+      bankroll, net: signed(body.net), level: Math.min(999, levelFor(xp)), xp, prestige: Math.min(PRESTIGE_MAX, n(body.prestige)), biggestPot: n(body.biggestPot),
       sngWins: n(body.sngWins), slotBiggest: n(body.slotBiggest), casinoBig: Math.max(n(body.casinoBig), n(body.slotBiggest)), hands: n(body.hands), rating: Math.min(3000, n(body.rating)), streak: Math.min(3650, n(body.streak)), prov: !!body.prov, style: STYLES.includes(body.style) ? body.style : '', at: now, src: 'install', id,
     };
     this.cache = null;
@@ -109,7 +109,7 @@ class Leaderboard {
     const dir = path.join(this.dir, 'players'), rows = [];
     let ids = [];
     try { ids = fs.readdirSync(dir); } catch { return rows; }
-    const { levelFor, UNLOCKS } = require('../profile');
+    const { levelFor, UNLOCKS, PRESTIGE_MAX } = require('../profile');
     for (const id of ids) {
       try {
         const p = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'profile.json'), 'utf8'));
@@ -120,8 +120,9 @@ class Leaderboard {
         const lv = levelFor(p.xp || 0), ach = p.achievements || {};
         let rating = 0, streak = 0, prov = false;
         try { const a = JSON.parse(fs.readFileSync(path.join(dir, id, '.mini-poker', 'academy.json'), 'utf8')); if (a.rated >= 5) rating = Math.round(a.rating) || 0; streak = a.streak || 0; prov = (a.rd || 350) > 110; } catch {}
-        const unlocks = UNLOCKS.filter(u => !u.supporter && (u.ach ? ach[u.ach] : lv >= u.level)).map(u => u.kind + ':' + u.key);
-        rows.push({ unlocks, id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), rating, streak, prov, src: 'ssh' });
+        const pres = Math.min(PRESTIGE_MAX, Math.max(0, Math.floor(Number(p.prestige) || 0))), best = Math.max(lv, Number(p.peakLevel) || 0);
+        const unlocks = UNLOCKS.filter(u => !u.supporter && (u.ach ? ach[u.ach] : best >= u.level)).map(u => u.kind + ':' + u.key);
+        rows.push({ unlocks, id: 'ssh-' + id, name, net: netOf(s), casinoBig: Math.max(s.casinoBiggest || 0, s.bjBiggestWin || 0, s.slotBiggest || 0), bankroll: (p.bankroll || 0) + (p.inPlay || 0), level: levelFor(p.xp || 0), prestige: pres, xp: p.xp || 0, biggestPot: s.biggestPot || 0, sngWins: s.sngWins || 0, slotBiggest: s.slotBiggest || 0, hands: (s.hands || 0) + (s.bjHands || 0), rating, streak, prov, src: 'ssh' });
       } catch {}
     }
     return rows;
@@ -130,7 +131,7 @@ class Leaderboard {
     if (this.cache && Date.now() - this.cache.at < 5000) return this.cache.rows;
     const rows = [...Object.values(this.scores), ...this.sshRows()];
     const sorted = {};
-    for (const c of CATS) sorted[c] = rows.filter(r => r[c] > 0 || c === 'bankroll' || (c === 'net' && (r.hands || r.net))).sort((a, b) => (b[c] || 0) - (a[c] || 0) || (b.xp || 0) - (a.xp || 0));
+    for (const c of CATS) sorted[c] = rows.filter(r => r[c] > 0 || c === 'bankroll' || (c === 'net' && (r.hands || r.net))).sort((a, b) => (c === 'level' ? (b.prestige || 0) - (a.prestige || 0) : 0) || (b[c] || 0) - (a[c] || 0) || (b.xp || 0) - (a.xp || 0)); // prestige outranks level
     this.cache = { at: Date.now(), rows, sorted };
     return rows;
   }

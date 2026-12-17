@@ -785,7 +785,7 @@ test('unlockables: levels and achievements unlock felts/backs; achievement ids e
     if (u.ach) assert(ids.has(u.ach), 'unlock achievement exists: ' + u.ach);
   }
   assert.strictEqual(new Set(CHALLENGES.map(c => c.id)).size, CHALLENGES.length, 'unique challenge ids');
-  const fake = { level: 1, achievements: {} };
+  const fake = { level: 1, bestLevel: 1, achievements: {} };
   const has = require('../src/profile').Profile.prototype.hasUnlock;
   assert(has.call(fake, UNLOCKS[0]));
   assert(!has.call(fake, UNLOCKS.find(u => u.ach)));
@@ -1277,6 +1277,52 @@ test('wheel spins: one per level (backfilled once), super spins every 10 levels,
   assert.strictEqual(r.saved, 30, 'spins are saved');
   assert.strictEqual(r.msg[0], 'mini-poker-gift|g|5|t', 'chip gifts sign the same as before');
   assert.notStrictEqual(r.msg[1], 'mini-poker-gift|g|0|t');
+});
+
+test('prestige: level 100 restarts at 1 with a star, keeps chips and unlocks, more XP, ranks above level', () => {
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-prestige-'));
+  fs.mkdirSync(path.join(home, '.mini-poker'), { recursive: true });
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const p = new P.Profile(); p.checkBankroll = () => {};
+    const r = {};
+    p.xp = P.xpForLevel(99); r.early = [p.canPrestige(), p.doPrestige()];
+    p.xp = P.xpForLevel(100); p.bankroll = 7000000;
+    const lvUnlock = P.UNLOCKS.filter(u => !u.ach && !u.wheel && !u.supporter && u.level > 1).pop();
+    r.ownedBefore = p.hasUnlock(lvUnlock);
+    const m0 = p.megaSpins, s0 = p.superSpins;
+    r.reward = p.doPrestige();
+    r.after = [p.level, p.prestige, p.bankroll, p.megaSpins - m0, p.superSpins - s0, p.hasUnlock(lvUnlock), !!p.achievements.prestige_1, p.bestLevel];
+    const x0 = p.xp; for (let i = 0; i < 10; i++) p.addXp(1); r.gain = p.xp - x0;  // 10 XP at +10% = 11
+    for (let i = 2; i <= 12; i++) { p.xp = P.xpForLevel(100); p.doPrestige(); }
+    r.max = [p.prestige, p.canPrestige(), !!p.achievements.prestige_10];
+    const q = new P.Profile(); r.saved = [q.prestige, q.peakLevel >= 100];
+    console.log(JSON.stringify(r));
+  `], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, HOLDEM_REMOTE: '' }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.deepStrictEqual(r.early, [false, null], 'no prestige before level 100');
+  assert.ok(r.ownedBefore, 'a level unlock is owned at 100');
+  assert.deepStrictEqual(r.reward, { megaSpins: 1, superSpins: 5 });
+  // the Born Again achievement's 100 XP lifts a fresh prestige straight to level 2 (+$1,000)
+  assert.ok(r.after[0] <= 2 && r.after[1] === 1, 'back near level 1 with star 1: ' + r.after);
+  assert.ok(r.after[2] >= 7000000 && r.after[2] <= 7002000, 'chips kept');
+  assert.deepStrictEqual(r.after.slice(3), [1, 5, true, true, 100], 'spins paid, unlock kept, achievement, best level remembered');
+  assert.strictEqual(r.gain, 11, 'prestige 1 earns 10% more XP, fractions carry');
+  assert.deepStrictEqual(r.max, [10, false, true], 'prestige stops at 10');
+  assert.deepStrictEqual(r.saved, [10, true], 'prestige is saved');
+  // the server keeps it and ranks prestige above raw level
+  const old = process.env.DATA_DIR; process.env.DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-lbp-'));
+  try {
+    const { Leaderboard } = require('../src/net/leaderboard');
+    const b = new Leaderboard(); b.sshRows = () => []; b.save = () => {};
+    assert.ok(b.submit({ id: 'aaaaaaaa1', name: 'High', xp: require('../src/profile').xpForLevel(90), bankroll: 1 }, '1.1.1.1'));
+    assert.ok(b.submit({ id: 'bbbbbbbb2', name: 'Star', xp: 100, prestige: 2, bankroll: 1 }, '1.1.1.1'));
+    assert.ok(b.submit({ id: 'cccccccc3', name: 'Cheat', xp: 100, prestige: 999, bankroll: 1 }, '1.1.1.2'));
+    const t = b.top(10);
+    assert.deepStrictEqual(t.level.map(r => r.name), ['Cheat', 'Star', 'High']);
+    assert.strictEqual(t.level[0].prestige, 10, 'prestige is capped at 10');
+    assert.strictEqual(t.level[1].prestige, 2);
+  } finally { if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old; }
 });
 
 test('admin gifts can send wheel spins', () => {

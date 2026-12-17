@@ -127,6 +127,9 @@ const ACHIEVEMENTS = [
   { id: 'streak_14', name: 'Two Weeks Strong', desc: 'Log in 14 days in a row', xp: 150 },
   { id: 'dailies_100', name: 'Clockwork', desc: 'Complete 100 daily challenges', xp: 400 },
   { id: 'ach_90', name: 'Trophy Room', desc: 'Unlock 90 achievements', xp: 800 },
+  { id: 'prestige_1', name: 'Born Again', desc: 'Prestige for the first time (level 100, then start over)', xp: 100 },
+  { id: 'prestige_5', name: 'Five Star', desc: 'Reach prestige 5', xp: 500 },
+  { id: 'prestige_10', name: 'Maxed Out', desc: 'Reach prestige 10, the highest there is', xp: 2000 },
   { id: 'hands_10000', name: 'Iron Man', desc: 'Play 10,000 hands', xp: 600 },
   { id: 'bank_10m', name: 'Ten Million Club', desc: 'Grow your bankroll to 10,000,000', xp: 1000 },
   { id: 'streak_7', name: 'Dedicated', desc: 'Log in 7 days in a row', xp: 75 },
@@ -253,6 +256,11 @@ const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15
 const CASINO_XP_RATE = { plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
 const CASINO_XP_DAY = 120;
 const LEVEL_MILESTONES = [5, 10, 25, 45, 60, 80, 100];
+// Prestige: at level 100 you can start the climb again from level 1. You keep your chips,
+// achievements and unlocks, earn PRESTIGE_XP more XP per prestige, and every level pays
+// its chips and spins again. Up to PRESTIGE_MAX times.
+const PRESTIGE_LEVEL = 100, PRESTIGE_MAX = 10, PRESTIGE_XP = 0.1;
+const prestigeReward = p => ({ megaSpins: 1 + Math.floor(p / 5), superSpins: 5 * p });
 // Level curve: reaching level L takes 10·n² + 40·n XP (n = L − 1). Early levels come every
 // few dozen hands; level 45 takes under half the XP the old 25·n² curve needed.
 function xpForLevel(l) { const n = Math.max(0, l - 1); return 10 * n * n + 40 * n; }
@@ -299,6 +307,9 @@ class Profile {
     this.megaSpins = d.megaSpins || 0; // banked mega-wheel spins
     this.megaBackfill = !!d.megaBackfill;
     this.wheelItems = Array.isArray(d.wheelItems) ? d.wheelItems : []; // cosmetics won on the wheels
+    this.prestige = Math.max(0, Math.min(PRESTIGE_MAX, Math.floor(Number(d.prestige) || 0)));
+    this.peakLevel = Math.max(0, Math.floor(Number(d.peakLevel) || 0)); // highest level before a prestige
+    this.xpFrac = Number(d.xpFrac) || 0;
     this.savedTourney = d.savedTourney || null; // one saved Sit & Go, used up when resumed
     // Level-up spins are new: players who already had levels get one spin per level they've reached
     // (and a super spin per 10 levels), once.
@@ -329,8 +340,24 @@ class Profile {
       if (d.savedAt || d.xp) this._write();
     }
   }
+  get bestLevel() { return Math.max(this.level, this.peakLevel || 0); }
+  canPrestige() { return this.level >= PRESTIGE_LEVEL && this.prestige < PRESTIGE_MAX; }
+  // Start the climb again: level 1, one more prestige star. Chips, achievements and unlocks stay.
+  doPrestige() {
+    if (!this.canPrestige()) return null;
+    this.peakLevel = Math.max(this.peakLevel || 0, this.level);
+    this.prestige++; this.xp = 0; this.xpFrac = 0;
+    const r = prestigeReward(this.prestige);
+    this.megaSpins += r.megaSpins; this.superSpins += r.superSpins;
+    for (const fn of this.listeners) fn({ type: 'prestige', prestige: this.prestige, reward: r });
+    this.unlock('prestige_1');
+    if (this.prestige >= 5) this.unlock('prestige_5');
+    if (this.prestige >= 10) this.unlock('prestige_10');
+    this.save();
+    return r;
+  }
   // ── unlockables ──
-  hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.level >= u.level; }
+  hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.bestLevel >= u.level; }
   unlockReq(u) { if (u.wheel) return u.wheel === 'super' ? 'Win it on the Super Wheel' : 'Win it on the Lucky Wheel'; if (u.supporter) return 'Supporter Pack: mini-poker.up.railway.app'; if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
   ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
   // ── daily lucky wheel ──
@@ -439,13 +466,17 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, prestige: this.prestige, peakLevel: this.peakLevel, xpFrac: this.xpFrac, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
   levelProgress() { const l = this.level, a = xpForLevel(l), b = xpForLevel(l + 1); return { level: l, frac: (this.xp - a) / (b - a), toNext: b - this.xp }; }
   addXp(n) {
     const before = this.level;
+    if (n > 0 && this.prestige > 0) { // each prestige earns PRESTIGE_XP more XP (fractions carry over)
+      const g = n * (1 + PRESTIGE_XP * this.prestige) + (this.xpFrac || 0);
+      n = Math.floor(g); this.xpFrac = g - n;
+    }
     this.xp += n;
     if (this.level > before) {
       const reward = this.level * 500;
@@ -593,7 +624,7 @@ class Profile {
       ...Object.fromEntries(LEVEL_MILESTONES.map(l => ['level_' + l, [this.level, l]])),
       streak_7: [this.streak, 7], streak_14: [this.streak, 14], streak_30: [this.streak, 30],
       dailies_25: [s.dailiesDone, 25], dailies_100: [s.dailiesDone, 100],
-      ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60], ach_90: [this.unlockedCount(), 90],
+      ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60], ach_90: [this.unlockedCount(), 90], prestige_5: [this.prestige, 5], prestige_10: [this.prestige, 10],
     }[id];
     if (!P) return null;
     return [Math.max(0, Math.min(P[1], Math.floor(Number(P[0]) || 0))), P[1]];
@@ -612,10 +643,10 @@ class Profile {
   }
   reset() {
     this.resetId = require('crypto').randomBytes(6).toString('hex');
-    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.savedTourney = null; // wheel cosmetics are kept, like spins
+    this.bankroll = START_BANKROLL; this.inPlay = 0; this.xp = 0; this.stats = freshStats(); this.achievements = {}; this.history = []; this.savedTourney = null; this.prestige = 0; this.peakLevel = 0; this.xpFrac = 0; // wheel cosmetics are kept, like spins
     // lastRefill/lastSpin survive a reset: no fresh wheel spin per reset
     this._write();
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward };
