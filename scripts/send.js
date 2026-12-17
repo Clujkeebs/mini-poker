@@ -7,6 +7,7 @@
 //   node scripts/send.js kingmcw 50k "Nice game!" → chips
 //   node scripts/send.js kingmcw 50k 5spins       → both at once
 //   node scripts/send.js sammy 1 --big "LOL"      → shows a huge full-screen splash
+//   node scripts/send.js sammy 10m --scratch      → a golden scratch ticket to scratch open (up to $10M)
 // The player is found by exact display name (any case) or leaderboard id.
 const fs = require('fs'), os = require('os'), path = require('path');
 
@@ -15,6 +16,7 @@ const [to, ...rest] = process.argv.slice(2);
 const what = { amount: 0, spins: 0, superSpins: 0, megaSpins: 0 }, notes = [];
 for (const a of rest) {
   if (a === '--big') { what.big = true; continue; }
+  if (a === '--scratch') { what.scratch = true; continue; }
   const m = /^([\d,_.]+)(k|m)?\s*(spins?|super(?:spins?)?|mega(?:spins?)?|chips?)?$/i.exec(a.trim());
   if (!m) { notes.push(a); continue; }
   const n = Math.floor(Number(m[1].replace(/[,_]/g, '')) * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1));

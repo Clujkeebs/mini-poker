@@ -121,7 +121,7 @@ function startServer({ port = 7777, host = '0.0.0.0', quiet = false } = {}) {
       let body = '';
       req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
       req.on('end', () => {
-        let r; try { const b = JSON.parse(body); r = board.addGift(b.to, b.amount, b.note, { spins: b.spins, superSpins: b.superSpins, megaSpins: b.megaSpins, big: b.big === true }); } catch { r = { ok: false, error: 'bad json' }; }
+        let r; try { const b = JSON.parse(body); r = board.addGift(b.to, b.amount, b.note, { spins: b.spins, superSpins: b.superSpins, megaSpins: b.megaSpins, big: b.big === true, scratch: b.scratch === true }); } catch { r = { ok: false, error: 'bad json' }; }
         log('admin gift', JSON.stringify(r));
         res.writeHead(r.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(r));
       });

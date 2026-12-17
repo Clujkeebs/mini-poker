@@ -1359,6 +1359,44 @@ test('animations: spin all rolls then lands, level-up banner, unlock reveal; 17 
   for (const u of P.UNLOCKS) if (u.ach) assert.ok(P.ACHIEVEMENTS.some(a => a.id === u.ach), 'achievement exists: ' + u.ach);
 });
 
+test('scratcher gifts: up to $10M on a golden ticket, prizes revealed last, any key scratches', () => {
+  const assert = require('assert');
+  const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-scr-'));
+  const old = process.env.DATA_DIR; process.env.DATA_DIR = data;
+  const { Leaderboard } = require('../src/net/leaderboard');
+  const board = new Leaderboard();
+  if (old === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
+  board.submit({ id: 'sammy1234567', name: 'Sammy', bankroll: 5000, xp: 0 }, '10.0.0.9');
+  assert.ok(!board.addGift('Sammy', 10e6, 'x').ok, 'plain gifts stay capped at $1M');
+  assert.ok(!board.addGift('Sammy', 0, 'x', { spins: 5, scratch: true }).ok, 'a scratcher needs chips');
+  assert.ok(!board.addGift('Sammy', 10e6 + 1, 'x', { scratch: true }).ok, 'scratchers cap at $10M');
+  const r = board.addGift('Sammy', 10e6, 'Golden ticket', { scratch: true });
+  assert.ok(r.ok);
+  const g = board.giftsFor('sammy1234567');
+  assert.strictEqual(g[0].scratch, true); assert.strictEqual(g[0].amount, 10e6);
+  const P = require('../src/profile');
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const { _test } = require(${JSON.stringify(path.join(__dirname, '../src/app'))});
+    const { Canvas } = require(${JSON.stringify(path.join(__dirname, '../src/ui/screen'))});
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    _test.setCfg({ server: 'localhost:1', online: false, name: 'Me' }); _test.setProfile(new P.Profile());
+    const o = { early: true };
+    for (let t = 0; t < 50; t++) { _test.startScratchGift({ amount: 10e6, note: 'x' }); const g = _test.scratchState(); if (g.order.slice(0, 6).some(i => g.cells[i] === g.prize) || g.cells.filter(c => c === g.prize).length !== 3) o.early = false; }
+    const g = _test.scratchState(); g.at -= 1000;
+    for (let i = 0; i < 9; i++) _test.scratchKey();
+    o.done = !!g.doneAt; g.doneAt -= 1000;
+    const cv = new Canvas(90, 28); _test.drawScratchGift(cv); o.text = cv.ch.join('').includes('10,000,000 added');
+    o.close = _test.scratchKey() && _test.scratchState() === null;
+    o.short = [_test.shortMoney(10e6), _test.shortMoney(2.5e6), _test.shortMoney(750000)];
+    console.log(JSON.stringify(o)); process.exit(0);
+  `], { env: Object.assign({}, process.env, { HOME: require('os').tmpdir(), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
+  assert.deepStrictEqual(JSON.parse(out.trim().split('\n').pop()), { early: true, done: true, text: true, close: true, short: ['$10M', '$2.5M', '$750K'] });
+  // the claim passes the scratch flag to the game
+  const p = new P.Profile(); let seen = null; p.onUnlock(e => { if (e.type === 'gift') seen = e; });
+  p.claimGifts([{ id: 'srv-scr1', amount: 10e6, scratch: true, note: 'Golden ticket' }], { trusted: true });
+  assert.strictEqual(seen && seen.scratch, true);
+});
+
 test('crews: join, start and leave from the game; crews board adds members up', () => {
   const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crew-'));
   const out = require('child_process').execFileSync(process.execPath, ['-e', `

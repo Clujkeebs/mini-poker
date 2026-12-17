@@ -279,6 +279,7 @@ const BIG = {
   4: ['█   █', '█   █', '█████', '    █', '    █'], 5: ['█████', '█    ', '████▄', '    █', '████▀'],
   6: ['▄███ ', '█    ', '████▄', '█   █', '▀███▀'], 7: ['█████', '   █▀', '  █▀ ', ' █▀  ', ' █   '],
   8: ['▄███▄', '█   █', '▄███▄', '█   █', '▀███▀'], 9: ['▄███▄', '█   █', '▀████', '    █', ' ███▀'],
+  M: ['█▄ ▄█', '█▀█▀█', '█ ▀ █', '█   █', '█   █'], K: ['█  ▄▀', '█▄▀  ', '██▄  ', '█ ▀▄ ', '█   █'], '.': ['  ', '  ', '  ', '  ', '▄ '],
 };
 // The show: a fake jackpot rolls through millions, slows down… and lands on the real amount.
 const BIG_ROLL = 2600, BIG_LIFE = 10000;
@@ -379,8 +380,8 @@ function sparkles(cv, cx, cy, age, seed, n, radius, colors) {
 function drawFx(cv) {
   const now = Date.now();
   if (fx && now - fx.at > FX_LIFE[fx.type]) fx = null;
-  if (!fx && fxQueue.length && !bigGift) { fx = fxQueue.shift(); fx.at = now; if (fx.type === 'unlock') sound.play('unlock', { minGap: 0 }); }
-  if (!fx || bigGift) return;
+  if (!fx && fxQueue.length && !bigGift && !scratchGift) { fx = fxQueue.shift(); fx.at = now; if (fx.type === 'unlock') sound.play('unlock', { minGap: 0 }); }
+  if (!fx || bigGift || scratchGift) return;
   const age = now - fx.at, life = FX_LIFE[fx.type], out = Math.max(0, (age - (life - 300)) / 300);
   const rainbow = [T.gold, T.cyan, T.magenta || [255, 90, 200], T.green];
   const col = rainbow[Math.floor(age / 140) % rainbow.length];
@@ -413,6 +414,77 @@ function drawFx(cv) {
   center(h - 4, fx.label, T.gold, true);
   center(h - 3, fx.more ? `+${fx.more} more · Profile → Unlockables to equip` : 'Profile → Unlockables to equip it', T.gray);
   if (age > 500) center(h - 2, 'any key', T.dim);
+}
+
+// ── scratcher gift: a golden ticket the house sends; each key scratches a box ──
+// Three boxes show the real prize; the chips were already added when the gift arrived.
+let scratchGift = null;
+const shortMoney = v => v >= 1e6 ? `$${+(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}M` : v >= 1e3 ? `$${+(v / 1e3).toFixed(v % 1e3 ? 1 : 0)}K` : `$${v}`;
+function startScratchGift(e) {
+  const prize = shortMoney(e.amount), decoys = ['$5', '$50', '$500', '$5K', '$1', '$25'].filter(d => d !== prize);
+  const cells = [prize, prize, prize];
+  const used = {};
+  while (cells.length < 9) { const d = decoys[Math.floor(Math.random() * decoys.length)]; if ((used[d] || 0) < 2) { used[d] = (used[d] || 0) + 1; cells.push(d); } }
+  for (let i = 8; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+  // scratch the decoys first and the three prizes last, so it builds up to the win
+  const mixUp = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const order = [...mixUp([...cells.keys()].filter(i => cells[i] !== prize)), ...mixUp([...cells.keys()].filter(i => cells[i] === prize))];
+  scratchGift = { amount: e.amount, note: e.note, prize, cells, order, opened: [], at: Date.now(), doneAt: 0, seed: Math.random() * 1e6 };
+  sound.play('bugle', { minGap: 0 });
+}
+function scratchKey() { // true when the ticket used the key
+  const g = scratchGift;
+  if (!g) return false;
+  const now = Date.now();
+  if (g.doneAt) { if (now - g.doneAt > 900) scratchGift = null; return true; }
+  if (now - g.at < 500) return true;
+  const i = g.order[g.opened.length];
+  g.opened.push({ i, at: now });
+  const prizes = g.opened.filter(o => g.cells[o.i] === g.prize).length;
+  sound.play(g.cells[i] === g.prize ? 'reelstop' : 'tick', { minGap: 0 });
+  if (g.opened.length === 9) { g.doneAt = now; setTimeout(() => { if (scratchGift === g) sound.play('megawin', { minGap: 0 }); }, 250); }
+  else if (prizes === 2 && g.cells[i] === g.prize) sound.play('bugle', { minGap: 0 });
+  return true;
+}
+function drawScratchGift(cv) {
+  const g = scratchGift;
+  if (!g) return;
+  const now = Date.now(), won = g.doneAt && now - g.doneAt > 250;
+  cv.tint(0, 0, cv.w, cv.h, [0, 0, 0], 0.7);
+  const w = Math.min(cv.w - 2, 62), h = Math.min(cv.h - 1, 24), x = Math.round((cv.w - w) / 2), y = Math.round((cv.h - h) / 2);
+  const paper = [250, 232, 160], ink = [120, 70, 0], edge = won ? [[255, 210, 80], [255, 120, 220], [90, 230, 255], [120, 255, 140]][Math.floor(now / 140) % 4] : [200, 150, 30];
+  if (won) sparkles(cv, cv.w / 2, cv.h / 2, now - g.doneAt, g.seed, 50, 26, [T.gold, T.cyan, T.green, [255, 90, 200]]);
+  cv.box(x, y, w, h, edge, paper, 'double');
+  const center = (row, str, c, bold, bg = paper) => cv.text(x + Math.round((w - [...str].length) / 2), y + row, str, c, bg, bold);
+  center(1, '★  H O U S E   G O L D E N   T I C K E T  ★', [170, 40, 60], true);
+  center(2, won ? `THREE ${g.prize}! YOU WON!` : 'Match 3 to win that prize', won ? [200, 20, 60] : ink, won);
+  // 3x3 boxes; covered ones are silver foil, freshly scratched ones wipe open left to right
+  const bw = Math.min(16, Math.floor((w - 8) / 3)), bh = 3, gx = x + Math.round((w - (bw * 3 + 4)) / 2), gy = y + 4;
+  const matched = won ? g.prize : null;
+  g.cells.forEach((v, i) => {
+    const bx = gx + (i % 3) * (bw + 2), by = gy + Math.floor(i / 3) * (bh + 1);
+    const o = g.opened.find(q => q.i === i), wipe = o ? Math.min(1, (now - o.at) / 220) : 0;
+    const hit = v === matched, blink = hit && Math.floor(now / 200) % 2;
+    for (let j = 0; j < bh; j++) for (let k = 0; k < bw; k++) {
+      const open = k < wipe * bw;
+      const bg = open ? (hit ? (blink ? [255, 220, 90] : [255, 240, 180]) : [255, 248, 225]) : mix([175, 178, 190], [215, 218, 228], ((k + j * 3 + i) % 5) / 5);
+      cv.set(bx + k, by + j, open ? ' ' : '░', open ? null : [140, 142, 155], bg);
+    }
+    if (wipe >= 1) { const c = v === g.prize ? [200, 20, 60] : ink; cv.text(bx + Math.round((bw - v.length) / 2), by + 1, v, c, hit ? (blink ? [255, 220, 90] : [255, 240, 180]) : [255, 248, 225], true); }
+  });
+  const left = 9 - g.opened.length, found = g.opened.filter(o => g.cells[o.i] === g.prize).length;
+  if (!won) {
+    center(h - 5, found === 2 ? `ONE MORE ${g.prize}…!` : found ? `${found} × ${g.prize} so far` : ' ', [200, 20, 60], true);
+    center(h - 3, `${left} box${left === 1 ? '' : 'es'} left`, ink);
+    if (now - g.at > 500) center(h - 2, 'press any key (or click) to scratch', [150, 110, 40]);
+  } else {
+    let txt = '$' + fmt(g.amount);
+    if ([...txt].reduce((a, ch) => a + (BIG[ch] ? BIG[ch][0].length + 1 : 0), -1) > w - 4) txt = g.prize;
+    if (h >= 24) bigWord(cv, x + w / 2, y + 15, txt, [200, 20, 60], paper);
+    center(h >= 24 ? h - 3 : h - 6, `$${fmt(g.amount)} added to your bankroll`, [200, 20, 60], true);
+    if (h < 24) center(h - 4, String(g.note || '').slice(0, w - 4), ink, true);
+    if (now - g.doneAt > 900) center(h - 2, `${String(g.note || '').slice(0, w - 22)} · any key`, [150, 110, 40]);
+  }
 }
 
 // ───────────────────────────── shared drawing ─────────────────────────────
@@ -3143,7 +3215,8 @@ function run(argv) {
     if (e.type === 'achievement') { toast(e.ach.hidden ? 'SECRET ACHIEVEMENT FOUND!' : 'ACHIEVEMENT UNLOCKED', `${e.ach.name}: ${e.ach.desc} (+${e.ach.xp} XP)`, e.ach.hidden ? T.purple : T.gold); sound.play('achievement', { minGap: 0 }); }
     else if (e.type === 'gift') {
       const parts = [e.amount ? `+$${fmt(e.amount)}` : '', e.spins ? `+${e.spins} wheel spin${e.spins === 1 ? '' : 's'}` : '', e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : '', e.megaSpins ? `+${e.megaSpins} MEGA spin${e.megaSpins === 1 ? '' : 's'}` : ''].filter(Boolean);
-      if (e.big) startBigGift(e);
+      if (e.scratch && e.amount) startScratchGift(e);
+      else if (e.big) startBigGift(e);
       else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
     else if (e.type === 'prestige') { if (T.animations !== false) showFx({ type: 'level', level: 1, prestige: e.prestige }); toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · you now earn ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
@@ -3169,11 +3242,13 @@ function run(argv) {
       if (k.startsWith('click:')) {
         const [x, y] = k.slice(6).split(',').map(Number);
         const h = screen.hitTest(x, y);
+        if (scratchGift) { scratchKey(); continue; }
         if (!h) { if (current && current.click) current.click(x, y); continue; }
         if (h.action) h.action(); else if (h.key && current) current.key(h.key);
         continue;
       }
       if (bigGift) { if (Date.now() - bigGift.at > BIG_ROLL + 600) bigGift = null; continue; }
+      if (scratchKey()) continue;
       if (fxKey()) continue;
       if (tutorial.active()) { tutorial.key(k); continue; }
       if (current) current.key(k);
@@ -3184,7 +3259,7 @@ function run(argv) {
   setInterval(() => {
     if (!current) return;
     const now = Date.now();
-    const busy = current.live || toasts.length || bigGift || fx || fxQueue.length || now - lastInput < 2500;
+    const busy = current.live || toasts.length || bigGift || scratchGift || fx || fxQueue.length || now - lastInput < 2500;
     if (!busy && now - lastDraw < (process.env.HOLDEM_REMOTE ? 500 : 200)) return;
     lastDraw = now;
     const { w, h } = screen.size();
@@ -3196,6 +3271,7 @@ function run(argv) {
     drawToasts(cv);
     drawFx(cv);
     drawBigGift(cv);
+    drawScratchGift(cv);
     screen.draw(cv);
   }, 50);
 
@@ -3222,4 +3298,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

@@ -82,7 +82,9 @@ class Leaderboard {
   addGift(target, amount, note, extra = {}) {
     amount = Math.floor(Number(amount) || 0);
     const spins = Math.floor(Number(extra.spins) || 0), superSpins = Math.floor(Number(extra.superSpins) || 0), megaSpins = Math.floor(Number(extra.megaSpins) || 0);
-    if (amount < 0 || amount > 1e6) return { ok: false, error: 'amount must be 0 to 1,000,000' };
+    const cap = extra.scratch ? 1e7 : 1e6; // a scratcher ticket from the house can hold up to $10M
+    if (amount < 0 || amount > cap) return { ok: false, error: `amount must be 0 to ${cap.toLocaleString('en-US')}` };
+    if (extra.scratch && !amount) return { ok: false, error: 'a scratcher needs chips on it' };
     if (spins < 0 || spins > 1000 || superSpins < 0 || superSpins > 1000 || megaSpins < 0 || megaSpins > 1000) return { ok: false, error: 'spins must be 0 to 1,000' };
     if (!amount && !spins && !superSpins && !megaSpins) return { ok: false, error: 'send some chips or spins' };
     const want = String(target || '').trim().toLowerCase();
@@ -93,6 +95,7 @@ class Leaderboard {
     if (superSpins) gift.superSpins = superSpins;
     if (megaSpins) gift.megaSpins = megaSpins;
     if (extra.big) gift.big = true; // shown as a full-screen splash instead of a small toast
+    if (extra.scratch) gift.scratch = true; // arrives as a scratch ticket the player scratches open
     if (r.src === 'ssh') { // SSH players' games read gifts.json from their own save folder
       const f = path.join(this.dir, 'players', r.id.replace(/^ssh-/, ''), '.mini-poker', 'gifts.json');
       let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
