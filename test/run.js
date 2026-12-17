@@ -1325,6 +1325,40 @@ test('prestige: level 100 restarts at 1 with a star, keeps chips and unlocks, mo
   } finally { if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old; }
 });
 
+test('crews: join, start and leave from the game; crews board adds members up', () => {
+  const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crew-'));
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    process.env.DATA_DIR = ${JSON.stringify(data)};
+    (async () => {
+      const srv = await require(${JSON.stringify(path.join(__dirname, '../src/net/server'))}).startServer({ port: 0, quiet: true });
+      const B = 'http://127.0.0.1:' + srv.port, r = {};
+      const post = (u, b) => fetch(B + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(x => x.json());
+      await post('/score', { id: 'aaaa11112222', name: 'Alice', xp: 500, bankroll: 20000 });
+      await post('/score', { id: 'bbbb33334444', name: 'Bob', xp: 100, bankroll: 5000 });
+      r.start = await post('/api/crew', { id: 'aaaa11112222', tag: 'aces', tagColor: '#ff6b6b' });
+      r.join = await post('/api/crew', { id: 'bbbb33334444', tag: 'ACES', tagColor: '#ff6b6b' });
+      r.bad = await post('/api/crew', { id: 'bbbb33334444', tag: 'X' });
+      r.long = await post('/api/crew', { id: 'bbbb33334444', tag: 'TOOLONG' });
+      let lb = await (await fetch(B + '/leaderboard?id=bbbb33334444')).json();
+      r.crews = lb.crews; r.myTag = lb.myTag;
+      r.leave = await post('/api/crew', { id: 'bbbb33334444', tag: '' });
+      lb = await (await fetch(B + '/leaderboard?id=bbbb33334444')).json();
+      r.after = [lb.myTag, lb.crews.map(g => g.members)];
+      const { Cards } = require(${JSON.stringify(path.join(__dirname, '../src/net/cards'))});
+      r.ssh = new Cards(null).setTag('ssh-acct-x', 'ACES', null, false).ok;
+      console.log(JSON.stringify(r)); process.exit(0);
+    })().catch(e => { console.error(e); process.exit(1); });
+  `]).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.deepStrictEqual([r.start.ok, r.start.tag, r.start.tagColor], [true, 'ACES', '#ff6b6b'], 'a crew tag is cleaned up and saved');
+  assert.ok(r.join.ok);
+  assert.ok(!r.bad.ok && !r.long.ok, 'tags must be 2 to 4 letters or numbers');
+  assert.strictEqual(r.myTag, 'ACES');
+  assert.deepStrictEqual(r.crews.map(g => [g.tag, g.members, g.bankroll, g.captain]), [['ACES', 2, 25000, 'Alice']], 'both players count toward the crew');
+  assert.deepStrictEqual(r.after, ['', [1]], 'leaving takes you off the crew');
+  assert.strictEqual(r.ssh, false, 'SSH ids can only change their crew from the game on the server');
+});
+
 test('admin gifts can send wheel spins', () => {
   const old = process.env.DATA_DIR; process.env.DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-lb-'));
   const { Leaderboard } = require('../src/net/leaderboard');

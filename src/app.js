@@ -2332,6 +2332,42 @@ function redeemCode(code) {
     }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], profileMenu, { color: T.red })));
 }
 // Card Studio: get a one-time code to log in on the website and design your player card
+// ── crews: players who wear the same tag. Join, start or leave one right here ──
+let myCrewTag = '';
+function setCrew(tag, color, back) {
+  setScreen(new Message('Crew', ['One moment…'], back));
+  fetch(httpBase() + '/api/crew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: myId(), tag, tagColor: color }), signal: AbortSignal.timeout(8000) })
+    .then(r => r.json()).then(r => {
+      if (!r.ok) return setScreen(new Message('Crew', [r.error || "Couldn't change your crew.", '', 'Try again in a moment.'], back, { color: T.red }));
+      myCrewTag = r.tag; sound.play(r.tag ? 'achievement' : 'select', { minGap: 0 });
+      submitScore(true);
+      setScreen(new Message(r.tag ? `★ Crew [${r.tag}]` : 'Crew', r.tag
+        ? [`You're in crew [${r.tag}]!`, '', 'Your tag now shows next to your name on every leaderboard,', 'and your chips count toward the crew on the Crews board.', '', 'Tell your friends the tag so they can join you.']
+        : ['You left your crew.', '', 'Join or start another any time from Profile → Crew.'], back, { color: T.gold }));
+    }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], back, { color: T.red })));
+}
+function crewMenu() {
+  if (typeof fetch !== 'function') return setScreen(new Message('Crew', ['Crews need a newer Node.js (18+).'], profileMenu));
+  if (cfg.online === false) return setScreen(new Message('Crew', ['Crews live on the leaderboard server.', '', 'Turn on Settings → Online features to join one.'], profileMenu));
+  setScreen(new Message('Crew', ['Loading crews…'], profileMenu));
+  fetchBoard().then(d => {
+    myCrewTag = (d && d.myTag) || '';
+    const crews = (d && d.crews) || [];
+    const create = () => setScreen(new Prompt('Your crew tag (2 to 4 letters or numbers):', '', v => setCrew(v.toUpperCase().replace(/[^A-Z0-9]/g, ''), null, crewMenu), crewMenu,
+      { title: 'Start a crew', upper: true, spaces: false, max: profile.supporter ? 5 : 4, hint: 'Anyone who picks the same tag joins your crew' }));
+    const items = [
+      ...crews.filter(g => g.tag !== myCrewTag).slice(0, 8).map(g => ({ label: `Join [${g.tag}]`, right: `${g.members} member${g.members === 1 ? '' : 's'} · $${fmt(g.bankroll)}`, hint: `Captain: ${g.captain} · average level ${g.avgLevel}`, action: () => setCrew(g.tag, g.tagColor, crewMenu) })),
+      { label: myCrewTag ? 'Start a different crew' : 'Start a new crew', hint: 'Pick a tag: friends who type the same tag join you', action: create },
+      ...(myCrewTag ? [{ label: `Leave [${myCrewTag}]`, hint: 'Take your tag off. Your chips leave the crew total', action: () => setCrew('', null, crewMenu) }] : []),
+      { label: 'Crews leaderboard', hint: 'Every crew, ranked by the chips of all its members', action: () => { const s = new LeaderboardScreen(crewMenu); s.tab = LB_TABS.findIndex(t => t[0] === 'crews'); setScreen(s); } },
+      { label: 'Back', action: profileMenu },
+    ];
+    const mine = d && d.myCrew;
+    setScreen(new Menu(myCrewTag ? `CREW [${myCrewTag}]${mine ? ` · #${mine.rank}` : ''}` : 'CREWS', items, { back: profileMenu, width: 60,
+      footer: myCrewTag && mine ? `[${myCrewTag}]: ${mine.crew.members} member${mine.crew.members === 1 ? '' : 's'} · $${fmt(mine.crew.bankroll)} together` : crews.length ? 'Join a crew below, or start your own' : 'No crews yet: start the first one!' }));
+  }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the leaderboard. Try again in a moment."], profileMenu, { color: T.red })));
+}
+
 function cardStudio() {
   const site = httpBase().replace(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?/, 'https://mini-poker.up.railway.app');
   if (typeof fetch !== 'function') return setScreen(new Message('Card Studio', ['The Card Studio needs a newer Node.js (18+).'], profileMenu));
@@ -2867,6 +2903,7 @@ function profileMenu() {
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/${profile.ensureChallenges().list.length}`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
     { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, plus one each time you level up: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
     { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Ten times the lucky wheel's prizes: up to $100,000, or the ★$500,000★ jackpot. One super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(profileMenu, 'super')) },
+    { label: 'Crew', right: () => (myCrewTag ? `[${myCrewTag}]` : 'join one'), hint: 'A crew is everyone wearing the same tag: your chips add up on the Crews leaderboard. Join one or start your own', action: crewMenu },
     { label: 'Card Studio', right: () => 'web', hint: () => 'Design your leaderboard card & tag at mini-poker.up.railway.app/studio', action: cardStudio },
     { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · mini-poker.up.railway.app/store'), action: supporterScreen },
     { label: '✦ Prestige', right: () => (profile.prestige >= PRESTIGE_MAX ? `✦${profile.prestige} max` : profile.canPrestige() ? '★ ready!' : `✦${profile.prestige} · Lv ${PRESTIGE_LEVEL} needed`), hint: () => (profile.prestige >= PRESTIGE_MAX ? 'You have prestiged as far as it goes. Legend.' : `At level ${PRESTIGE_LEVEL}, start again from level 1 for a ✦ star, ${Math.round(PRESTIGE_XP * 100)}% more XP each time, and mega + super spins. Chips, achievements and unlocks stay.`), action: prestigeScreen },
@@ -3091,4 +3128,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

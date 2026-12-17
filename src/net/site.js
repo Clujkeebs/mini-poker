@@ -547,6 +547,10 @@ function makeSite(ctx) {
       readBody(req, 1000, b => { const r = b ? cards.startLink(b.id, b.name, isLoopback(req)) : { ok: false, error: 'bad request' }; json(req, res, r.ok ? 200 : 400, r); });
       return true;
     }
+    if (url === '/api/crew' && m === 'POST') {
+      readBody(req, 500, b => { const r = b ? cards.setTag(b.id, b.tag, b.tagColor, isLoopback(req)) : { ok: false, error: 'bad request' }; if (r.ok) ctx.log('crew', r.tag || '(left)'); json(req, res, r.ok ? 200 : 400, r); });
+      return true;
+    }
     if (url === '/api/login' && m === 'POST') {
       readBody(req, 500, b => {
         const r = b ? cards.login(b.code, ctx.clientIp(req)) : { ok: false, error: 'bad request' };

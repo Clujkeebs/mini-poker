@@ -138,6 +138,22 @@ class Cards {
     this.cards[id] = c; this.save();
     return { ok: true, card: c };
   }
+  // Join, start or leave a crew from inside the game: only the tag (and its color) changes,
+  // the rest of the card stays. A crew is everyone wearing the same tag.
+  setTag(id, tag, color, local) {
+    id = String(id || '').replace(/[^\w-]/g, '').slice(0, 40);
+    if (id.length < 8) return { ok: false, error: 'bad id' };
+    if (id.startsWith('ssh-') && !local) return { ok: false, error: 'SSH players: change your crew from inside the game' };
+    const vip = this.supporters && this.supporters.isSupporter(id);
+    tag = String(tag || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (tag.length > (vip ? 5 : 4)) return { ok: false, error: `Crew tags are 2 to ${vip ? 5 : 4} letters or numbers` };
+    if (tag && (tag.length < 2 || BAD.test(tag))) return { ok: false, error: `Crew tags are 2 to ${vip ? 5 : 4} letters or numbers, and must be clean` };
+    const c = this.card(id);
+    c.tag = tag;
+    if (TAG_COLORS.includes(color)) c.tagColor = color;
+    this.cards[id] = c; this.save();
+    return { ok: true, tag, tagColor: c.tagColor };
+  }
   // what the public sees on a leaderboard row
   publicCard(id) {
     const c = this.cards[id];
