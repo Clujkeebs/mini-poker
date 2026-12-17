@@ -236,21 +236,37 @@ function toast(title, text, color = T.gold) {
   if (toasts.length > 3) toasts.shift();
 }
 
+// Prize pop-ups in the top-right corner: big boxes with a spaced-out title and room for two
+// lines of detail, so a gift, level-up or achievement is hard to miss. They stay TOAST_LIFE ms.
+const TOAST_LIFE = 6500, TOAST_W = 64;
+function wrap2(text, n) {
+  if (text.length <= n) return [text];
+  let cut = text.lastIndexOf(' ', n); if (cut < n * 0.5) cut = n;
+  const rest = text.slice(cut).trim();
+  return [text.slice(0, cut).trim(), rest.length > n ? rest.slice(0, n - 1) + '…' : rest];
+}
 function drawToasts(cv) {
   const now = Date.now();
   let y = 1;
-  for (let i = toasts.length - 1; i >= 0; i--) if (now - toasts[i].at > 4500) toasts.splice(i, 1);
+  for (let i = toasts.length - 1; i >= 0; i--) if (now - toasts[i].at > TOAST_LIFE) toasts.splice(i, 1);
   for (const t of toasts) {
     const age = now - t.at;
-    const w = Math.min(cv.w - 2, Math.max(t.title.length, t.text.length) + 6);
-    const slide = age < 250 ? (1 - age / 250) * (w + 2) : age > 4100 ? ((age - 4100) / 400) * (w + 2) : 0;
+    const maxW = Math.min(cv.w - 2, TOAST_W);
+    const spaced = [...t.title].join(' ');
+    const title = spaced.length + 8 <= maxW ? spaced : t.title;
+    const w = maxW; // one width for every pop-up, so a stack lines up
+    const lines = wrap2(t.text, w - 6), h = 5 + lines.length;
+    if (y + h > cv.h) break; // small window: show what fits
+    const slide = age < 300 ? (1 - age / 300) * (w + 2) : age > TOAST_LIFE - 400 ? ((age - (TOAST_LIFE - 400)) / 400) * (w + 2) : 0;
     const x = Math.round(cv.w - w - 1 + slide);
     const bg = [30, 26, 12];
-    cv.box(x, y, w, 4, t.color, bg, 'round');
+    cv.box(x, y, w, h, t.color, bg, 'round');
     const sparkle = '✦✧'[Math.floor(age / 200) % 2];
-    cv.text(x + 2, y + 1, `${sparkle} ${t.title}`, t.color, bg, true);
-    cv.text(x + 2, y + 2, t.text.slice(0, w - 4), T.white, bg);
-    y += 4;
+    const head = `${sparkle} ${title} ${sparkle}`;
+    cv.text(x + Math.max(2, Math.floor((w - head.length) / 2)), y + 1, head.slice(0, w - 4), t.color, bg, true);
+    cv.text(x + 3, y + 2, '─'.repeat(w - 6), shade(t.color, 0.5), bg);
+    lines.forEach((l, i) => cv.text(x + 3, y + 3 + i, l, T.white, bg, i === 0));
+    y += h;
   }
 }
 
@@ -3075,4 +3091,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
