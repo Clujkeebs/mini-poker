@@ -44,8 +44,9 @@ const CHIPS = [
 function chipSet(amount) {
   const out = [];
   let a = amount;
-  for (const [v, face, ring] of CHIPS) { if (a >= v) { out.push([face, ring, Math.min(3, Math.floor(a / v))]); a %= v; } if (out.length >= 3) break; }
-  return out.length ? out : [[CHIPS[9][1], CHIPS[9][2], 1]];
+  const skin = T.chipSkin; // a collectible chip set recolours the ● chips, nothing else
+  CHIPS.forEach(([v, face, ring], i) => { if (out.length < 3 && a >= v) { out.push([skin ? skin[i] : face, ring, Math.min(3, Math.floor(a / v))]); a %= v; } });
+  return out.length ? out : [[skin ? skin[9] : CHIPS[9][1], CHIPS[9][2], 1]];
 }
 function chipColors(amount) { return chipSet(amount).map(c => c[0]); }
 // a row of chips: one clean round chip per denomination, sitting right on the felt

@@ -284,7 +284,39 @@ function useVenue(id, cfg = {}) {
   applyTheme(look);
 }
 
+// Collectible chip sets: the chip stays a plain ●, only its colours change. Ten colours, one per
+// denomination from $1M down to $1. 'classic' (null) is the normal casino colours.
+const rampC = (a, b, n = 10) => Array.from({ length: n }, (_, i) => a.map((v, k) => Math.round(v + (b[k] - v) * i / (n - 1))));
+const alt = (...cs) => Array.from({ length: 10 }, (_, i) => cs[i % cs.length]);
+const CHIPSETS = {
+  classic: { label: 'Classic Casino', colors: null },
+  ruby: { label: 'Ruby', colors: rampC([255, 120, 140], [110, 10, 30]) },
+  jade: { label: 'Jade', colors: rampC([170, 255, 200], [10, 90, 50]) },
+  midnight: { label: 'Midnight', colors: rampC([150, 170, 255], [20, 24, 60]) },
+  aurora: { label: 'Aurora', colors: [[120, 255, 200], [90, 220, 255], [150, 140, 255], [220, 120, 255], [255, 120, 200], [120, 255, 160], [80, 200, 230], [130, 120, 240], [200, 110, 240], [255, 140, 190]] },
+  neon: { label: 'Neon', colors: [[255, 60, 200], [60, 255, 240], [255, 240, 60], [120, 255, 60], [255, 120, 40], [180, 80, 255], [60, 160, 255], [255, 60, 90], [60, 255, 140], [240, 240, 255]] },
+  lava: { label: 'Lava', colors: rampC([255, 240, 120], [120, 20, 10]) },
+  glacier: { label: 'Glacier', colors: rampC([245, 252, 255], [40, 110, 170]) },
+  bullion: { label: 'Bullion', colors: rampC([255, 245, 190], [140, 95, 20]) },
+  cosmic: { label: 'Cosmic', colors: [[255, 255, 255], [255, 200, 255], [200, 160, 255], [140, 140, 255], [100, 180, 255], [100, 230, 230], [255, 120, 220], [180, 100, 255], [90, 90, 200], [60, 40, 120]] },
+  star1: { label: '✦1 Starlight', colors: rampC([255, 255, 230], [200, 170, 90]) },
+  star2: { label: '✦2 Nebula', colors: rampC([255, 170, 230], [90, 60, 160]) },
+  star3: { label: '✦3 Comet', colors: rampC([200, 240, 255], [30, 90, 150]) },
+  star4: { label: '✦4 Eclipse', colors: rampC([255, 210, 120], [40, 36, 50]) },
+  star5: { label: '✦5 Supernova', colors: [[255, 255, 255], [255, 240, 160], [255, 200, 80], [255, 150, 40], [255, 100, 40], [240, 60, 60], [200, 40, 100], [150, 40, 140], [100, 40, 160], [60, 30, 120]] },
+  star6: { label: '✦6 Quasar', colors: rampC([160, 255, 255], [120, 0, 200]) },
+  star7: { label: '✦7 Pulsar', colors: alt([255, 255, 255], [120, 220, 255]) },
+  star8: { label: '✦8 Void', colors: rampC([200, 120, 255], [30, 16, 50]) },
+  star9: { label: '✦9 Singularity', colors: alt([255, 255, 255], [40, 40, 48], [255, 220, 120], [40, 40, 48], [255, 120, 220]) },
+  star10: { label: '✦10 Big Bang', colors: [[255, 255, 255], [255, 240, 120], [255, 160, 60], [255, 80, 80], [255, 80, 200], [180, 90, 255], [90, 140, 255], [60, 220, 255], [80, 255, 160], [200, 255, 90]] },
+  goldrank: { label: 'Gold Rank', colors: rampC([255, 236, 150], [170, 120, 20]) },
+  diamondrank: { label: 'Diamond Rank', colors: rampC([230, 250, 255], [60, 140, 230]) },
+  mythicrank: { label: 'Mythic Rank', colors: alt([255, 120, 220], [255, 255, 255], [255, 200, 120]) },
+  royalflush: { label: 'Royal Flush', colors: alt([240, 200, 90], [200, 36, 48], [40, 40, 48]) },
+};
+T.chipSkin = null;
 module.exports = T;
+module.exports.CHIPSETS = CHIPSETS;
 module.exports.VENUES = VENUES;
 module.exports.useVenue = useVenue;
 module.exports.FELTS = FELTS;

@@ -1292,7 +1292,7 @@ test('prestige: level 100 restarts at 1 with a star, keeps chips and unlocks, mo
     const p = new P.Profile(); p.checkBankroll = () => {};
     const r = {};
     p.xp = P.xpForLevel(99); r.early = [p.canPrestige(), p.doPrestige()];
-    p.xp = P.xpForLevel(100); p.checkLevels(); p.xp = P.xpForLevel(100); p.bankroll = 7000000; // as in real play, level and rank achievements unlock on the way up
+    p.xp = P.xpForLevel(100); p.bankroll = 7000000; p.checkAll(); p.xp = P.xpForLevel(100); p.bankroll = 7000000; // as in real play, level and rank achievements unlock on the way up
     const lvUnlock = P.UNLOCKS.filter(u => !u.ach && !u.wheel && !u.supporter && u.level > 1).pop();
     r.ownedBefore = p.hasUnlock(lvUnlock);
     const m0 = p.megaSpins, s0 = p.superSpins;
@@ -1307,11 +1307,11 @@ test('prestige: level 100 restarts at 1 with a star, keeps chips and unlocks, mo
   const r = JSON.parse(out.trim().split('\n').pop());
   assert.deepStrictEqual(r.early, [false, null], 'no prestige before level 100');
   assert.ok(r.ownedBefore, 'a level unlock is owned at 100');
-  assert.deepStrictEqual(r.reward, { megaSpins: 1, superSpins: 5 });
+  assert.deepStrictEqual(r.reward, { megaSpins: 2, superSpins: 10, chipSet: 'star1' });
   // the Born Again achievement's 100 XP lifts a fresh prestige straight to level 2 (+$1,000)
   assert.ok(r.after[0] <= 2 && r.after[1] === 1, 'back near level 1 with star 1: ' + r.after);
   assert.ok(r.after[2] >= 7000000 && r.after[2] <= 7002000, 'chips kept');
-  assert.deepStrictEqual(r.after.slice(3), [1, 5, true, true, 100], 'spins paid, unlock kept, achievement, best level remembered');
+  assert.deepStrictEqual(r.after.slice(3), [2, 10, true, true, 100], 'spins paid, unlock kept, achievement, best level remembered');
   assert.strictEqual(r.gain, 11, 'prestige 1 earns 10% more XP, fractions carry');
   assert.deepStrictEqual(r.max, [10, false, true], 'prestige stops at 10');
   assert.deepStrictEqual(r.saved, [10, true], 'prestige is saved');
@@ -1463,6 +1463,37 @@ test('crews: join, start and leave from the game; crews board adds members up', 
   assert.deepStrictEqual(r.crews.map(g => [g.tag, g.members, g.bankroll, g.captain]), [['ACES', 2, 25000, 'Alice']], 'both players count toward the crew');
   assert.deepStrictEqual(r.after, ['', [1]], 'leaving takes you off the crew');
   assert.strictEqual(r.ssh, false, 'SSH ids can only change their crew from the game on the server');
+});
+
+test('achievements already earned get unlocked and paid; chip sets come from levels, prestige and achievements', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const p = new P.Profile(); p.event = () => {};
+    // a player past 25 hands and 100 pot wins before those achievements existed
+    p.stats.hands = 730; p.stats.handsWon = 272; p.achievements.hands_100 = 1;
+    const x0 = p.xp; const n = p.checkAll();
+    const r = { n, got: ['hands_25', 'wins_100', 'hands_100'].map(k => !!p.achievements[k]), xp: p.xp - x0, again: p.checkAll() };
+    // bankroll reached once counts even after losing it
+    p.stats.maxBankroll = 2e6; p.bankroll = 10; p.save(); r.bank = !!p.achievements.bank_1m;
+    r.chips0 = p.ownedChipSets();
+    p.xp = P.xpForLevel(100); p.checkAll(); r.prest = p.doPrestige(); r.chips1 = p.ownedChipSets();
+    r.star2 = p.hasChipSet('star2'); r.req = p.chipSetReq(P.CHIP_SETS.find(c => c.key === 'star2'));
+    console.log(JSON.stringify(r));
+  `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-ach-')) }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.deepStrictEqual(r.got, [true, true, true], 'stuck achievements unlock');
+  assert.ok(r.n >= 2 && r.xp >= 90, 'and pay their XP');
+  assert.strictEqual(r.again, 0, 'only once');
+  assert.ok(r.bank, 'bankroll milestones count the best bankroll reached');
+  assert.ok(!r.chips0.includes('star1') && r.chips1.includes('star1') && r.chips1.includes('ruby'), 'prestige 1 gives the Starlight chip set, level 20 gives Ruby');
+  assert.strictEqual(r.prest.chipSet, 'star1'); assert.strictEqual(r.star2, false); assert.ok(/prestige 2/.test(r.req));
+  const T = require('../src/ui/theme');
+  for (const c of require('../src/profile').CHIP_SETS) assert.strictEqual((T.CHIPSETS[c.key].colors || []).length, 10, c.key + ' has 10 colours');
+  T.chipSkin = T.CHIPSETS.ruby.colors;
+  const { Canvas } = require('../src/ui/screen'); const tbl = require('../src/ui/table');
+  if (tbl.chipRow) { const cv = new Canvas(10, 1); tbl.chipRow(cv, 0, 0, 1000000); assert.strictEqual(cv.ch[0], '●', 'chips stay a plain ●'); }
+  T.chipSkin = null;
 });
 
 test('crews can be public or private: private needs the invite code, only the captain changes it', () => {

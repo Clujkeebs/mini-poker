@@ -300,7 +300,15 @@ function rankFor(level) {
 // achievements and unlocks, earn PRESTIGE_XP more XP per prestige, and every level pays
 // its chips and spins again. Up to PRESTIGE_MAX times.
 const PRESTIGE_LEVEL = 100, PRESTIGE_MAX = 10, PRESTIGE_XP = 0.1;
-const prestigeReward = p => ({ megaSpins: 1 + Math.floor(p / 5), superSpins: 5 * p });
+// each star: MEGA spins (one more per star), 10 super spins a star, and its own chip set
+const prestigeReward = p => ({ megaSpins: 1 + p, superSpins: 10 * p, chipSet: 'star' + p });
+// Collectible chip sets (colours in ui/theme.js CHIPSETS). Earned by level, prestige star or achievement.
+const CHIP_SETS = [
+  { key: 'ruby', level: 20 }, { key: 'jade', level: 40 }, { key: 'midnight', level: 120 }, { key: 'aurora', level: 200 }, { key: 'neon', level: 300 },
+  { key: 'lava', level: 450 }, { key: 'glacier', level: 600 }, { key: 'bullion', level: 800 }, { key: 'cosmic', level: 1000 },
+  ...Array.from({ length: 10 }, (_, i) => ({ key: 'star' + (i + 1), prestige: i + 1 })),
+  { key: 'goldrank', ach: 'rank_gold' }, { key: 'diamondrank', ach: 'rank_diamond' }, { key: 'mythicrank', ach: 'rank_mythic' }, { key: 'royalflush', ach: 'royal' },
+];
 // Level curve: reaching level L takes 10·n² + 40·n XP (n = L − 1). Early levels come every
 // few dozen hands; level 45 takes under half the XP the old 25·n² curve needed.
 // After level 100 every level costs the same LATE_STEP XP, up to MAX_LEVEL.
@@ -404,6 +412,9 @@ class Profile {
   hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.bestLevel >= u.level; }
   unlockReq(u) { if (u.wheel) return u.wheel === 'super' ? 'Win it on the Super Wheel' : 'Win it on the Lucky Wheel'; if (u.supporter) return 'Supporter Pack: mini-poker.up.railway.app'; if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
   ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
+  hasChipSet(c) { if (typeof c === 'string') c = CHIP_SETS.find(x => x.key === c); if (!c) return false; return c.prestige ? (this.prestige || 0) >= c.prestige : c.ach ? !!this.achievements[c.ach] : this.bestLevel >= c.level; }
+  chipSetReq(c) { if (c.prestige) return `Reach prestige ${c.prestige} (✦${c.prestige})`; if (c.ach) { const a = ACHIEVEMENTS.find(x => x.id === c.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; } return `Reach level ${c.level}`; }
+  ownedChipSets() { return CHIP_SETS.filter(c => this.hasChipSet(c)).map(c => c.key); }
   // ── daily lucky wheel ──
   dailyReady() { return this.lastSpin !== new Date().toLocaleDateString('en-CA'); }
   spinReady(kind) { return kind === 'mega' ? this.megaSpins > 0 : kind === 'super' ? this.superSpins > 0 : this.dailyReady() || this.spins > 0; }
@@ -496,6 +507,7 @@ class Profile {
     // instead of writing stale progress back over it.
     const disk = readJSON(PROFILE);
     if (disk && disk.resetId && disk.resetId !== this.resetId) { this._load(disk); return; }
+    this.checkAll();
     this._write();
     this.claimGifts();
     this.checkNear();
@@ -663,9 +675,9 @@ class Profile {
   msToMidnight() { const n = new Date(); const m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return m - n; }
   unlockedCount() { return Object.keys(this.achievements).length; }
   // How far along a countable achievement is: [current, goal], or null for one-off feats.
-  progressOf(id) {
-    const s = this.stats, bank = this.bankroll + this.inPlay;
-    const P = {
+  progressMap() {
+    const s = this.stats, bank = Math.max(this.bankroll + this.inPlay, s.maxBankroll || 0); // reached once counts
+    return {
       hands_25: [s.hands, 25], hands_100: [s.hands, 100], hands_1000: [s.hands, 1000], hands_5000: [s.hands, 5000], hands_10000: [s.hands, 10000], hands_25000: [s.hands, 25000],
       wins_100: [s.handsWon, 100], wins_1000: [s.handsWon, 1000],
       sng_5: [s.sngWins, 5],
@@ -680,9 +692,29 @@ class Profile {
       streak_7: [this.streak, 7], streak_14: [this.streak, 14], streak_30: [this.streak, 30],
       dailies_25: [s.dailiesDone, 25], dailies_100: [s.dailiesDone, 100],
       ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60], ach_90: [this.unlockedCount(), 90], prestige_5: [this.prestige, 5], prestige_10: [this.prestige, 10],
-    }[id];
+    };
+  }
+  progressOf(id) {
+    const P = this.progressMap()[id];
     if (!P) return null;
     return [Math.max(0, Math.min(P[1], Math.floor(Number(P[0]) || 0))), P[1]];
+  }
+  // Catch-up: unlock (and pay) every achievement whose goal is already met. Achievements are
+  // normally unlocked the moment a number goes up, so without this a player already past a
+  // goal when that achievement was added, or whose stats arrived from a synced or restored
+  // save, would sit at 100% and never get it. Runs on every save.
+  checkAll() {
+    let n = 0;
+    for (let pass = 0; pass < 3; pass++) { // unlocking pays XP, which can finish level and count goals too
+      const M = this.progressMap(); let got = 0;
+      for (const a of ACHIEVEMENTS) {
+        const P = !this.achievements[a.id] && M[a.id];
+        if (P && (Number(P[0]) || 0) >= P[1] && this.unlock(a.id)) got++;
+      }
+      this.checkLevels();
+      n += got; if (!got) break;
+    }
+    return n;
   }
   // the locked (non-hidden) achievement you're closest to finishing
   closestAchievement() {
@@ -704,4 +736,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP, CHIP_SETS };

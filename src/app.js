@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, MAX_LEVEL, RANK_TIERS, rankFor, prestigeReward } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, MAX_LEVEL, RANK_TIERS, rankFor, prestigeReward, CHIP_SETS } = require('./profile');
 // what a wheel prize was, in words
 const prizeText = p => p.unlock ? `the ${p.unlock.startsWith('felt') ? 'Jackpot felt' : 'Lucky Star card back'}! Equip it in Profile → Unlockables` : p.spins ? `+${p.spins} lucky-wheel spin` : p.superSpins ? `+${p.superSpins} super spin` : p.xp ? `+${fmt(p.xp)} XP` : `$${fmt(p.chips || 0)}${p.dupe ? ' (you already own that cosmetic)' : ''}`;
 const { Tracker } = require('./tracker');
@@ -339,7 +339,21 @@ function drawBigGift(cv) {
 }
 
 // A felt (a little table with three cards on it) or a card back (two cards), drawn in a box.
+const CHIP_VALUES = ['$1M', '$100K', '$25K', '$5K', '$1K', '$500', '$100', '$25', '$5', '$1'];
+const CLASSIC_CHIPS = [[24, 24, 28], [30, 180, 200], [220, 80, 160], [245, 120, 30], [235, 185, 40], [140, 80, 210], [36, 36, 42], [34, 150, 80], [200, 36, 48], [228, 228, 228]];
 function drawCosmetic(cv, kind, key, px, py, pw, ph, bgc = BOX_BG) {
+  if (kind === 'chip') { // the ten chips on a strip of felt, with their values
+    const cols = (T.CHIPSETS[key] && T.CHIPSETS[key].colors) || CLASSIC_CHIPS, felt = [22, 92, 58];
+    cv.fill(px, py, pw, ph, felt);
+    const per = Math.min(10, Math.max(5, Math.floor((pw - 2) / 6))), rows = Math.ceil(10 / per);
+    for (let i = 0; i < 10; i++) {
+      const r = Math.floor(i / per), c = i % per, cx = px + 1 + c * 6, cy = py + Math.floor((ph - rows * 3) / 2) + r * 3;
+      if (cy + 1 >= py + ph) continue;
+      cv.text(cx, cy, '●●●', cols[i], felt, true);
+      cv.text(cx, cy + 1, CHIP_VALUES[i].padEnd(5).slice(0, 5), [220, 240, 225], felt);
+    }
+    return;
+  }
   if (kind === 'felt') {
     const f = T.FELTS[key];
     for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) {
@@ -408,7 +422,7 @@ function drawFx(cv) {
   cv.box(bx, by, ww, hh, col, bg, 'double');
   if (grow < 1) return;
   const center = (row, str, c, bold) => cv.text(x + Math.round((w - [...str].length) / 2), y + row, str, c, bg, bold);
-  center(1, fx.kind === 'felt' ? '✦  NEW FELT UNLOCKED  ✦' : '✦  NEW CARD BACK UNLOCKED  ✦', col, true);
+  center(1, `✦  NEW ${KIND_NAME[fx.kind].toUpperCase()} UNLOCKED  ✦`, col, true);
   if (age > 450) drawCosmetic(cv, fx.kind, fx.key, x + 3, y + 3, w - 6, h - 8, bg);
   else center(Math.floor(h / 2), '?', T.white, true);
   center(h - 4, fx.label, T.gold, true);
@@ -963,20 +977,22 @@ class StatsScreen {
 // ───────────────────────────── unlockables (felts & card backs) ─────────────────────────────
 class LockerScreen {
   constructor(back) { this.back = back; this.tab = 0; this.sel = 0; this.scroll = 0; }
-  kind() { return this.tab === 0 ? 'felt' : 'back'; }
+  kind() { return ['felt', 'back', 'chip'][this.tab]; }
   items() {
     const k = this.kind(), table = k === 'felt' ? T.FELTS : T.BACKS;
+    if (k === 'chip') return [{ key: '', label: 'Classic Casino', owned: true, req: 'The normal chip colours' }]
+      .concat(CHIP_SETS.map(c => ({ key: c.key, label: T.CHIPSETS[c.key].label, owned: profile.hasChipSet(c), req: profile.chipSetReq(c) })));
     return [{ key: '', label: 'Venue default', owned: true, req: "Each table's own look" }]
       .concat(UNLOCKS.filter(u => u.kind === k && table[u.key]).map(u => ({ key: u.key, label: table[u.key].label, owned: profile.hasUnlock(u), req: profile.unlockReq(u) })));
   }
-  equipped() { return (this.kind() === 'felt' ? cfg.myFelt : cfg.myBack) || ''; }
+  equipped() { const k = this.kind(); return (k === 'felt' ? cfg.myFelt : k === 'chip' ? cfg.myChips : cfg.myBack) || ''; }
   draw(cv) {
     backdrop(cv);
     const w = Math.min(cv.w - 2, 76), h = Math.min(cv.h - 2, 24);
     const { x, y } = centerBox(cv, w, h, 'Unlockables');
     const owned = k => UNLOCKS.filter(u => u.kind === k && profile.hasUnlock(u)).length, total = k => UNLOCKS.filter(u => u.kind === k).length;
     let tx = x + 3;
-    [`Felts ${owned('felt')}/${total('felt')}`, `Card backs ${owned('back')}/${total('back')}`].forEach((t, i) => {
+    [`Felts ${owned('felt')}/${total('felt')}`, `Card backs ${owned('back')}/${total('back')}`, `Chips ${profile.ownedChipSets().length}/${CHIP_SETS.length}`].forEach((t, i) => {
       const tw = cv.text(tx, y + 1, ` ${t} `, i === this.tab ? [10, 10, 10] : T.gray, i === this.tab ? T.gold : BOX_BG, true);
       screen.addHot(tx, y + 1, tw, null, () => { this.tab = i; this.sel = 0; click(); }); tx += tw + 2;
     });
@@ -997,35 +1013,40 @@ class LockerScreen {
     });
     // preview
     const it = items[this.sel], px = x + listW + 4, pw = w - listW - 6, py = y + 3, ph = h - 6;
-    const key = it.key || (this.kind() === 'felt' ? 'emerald' : 'crimson');
+    const key = it.key || ({ felt: 'emerald', back: 'crimson', chip: 'classic' })[this.kind()];
     drawCosmetic(cv, this.kind(), key, px, py, pw, ph - 3);
     cv.center(py + ph - 2, it.label, it.owned ? T.gold : T.gray, BOX_BG, true, px + pw / 2);
     cv.center(py + ph - 1, it.owned ? (it.key === eq ? 'Equipped' : 'Enter to equip') : `Unlock: ${it.req}`, it.owned ? T.green : [170, 150, 210], BOX_BG, false, px + pw / 2);
-    cv.center(cv.h - 1, '←→ felts / card backs · ↑↓ choose · Enter equip · Esc back', T.dim);
+    cv.center(cv.h - 1, '←→ felts / card backs / chips · ↑↓ choose · Enter equip · Esc back', T.dim);
   }
   key(k) {
     const items = this.items();
-    if (k === 'right' || k === 'left' || k === 'tab') { this.tab = 1 - this.tab; this.sel = 0; this.scroll = 0; click(); }
+    if (k === 'right' || k === 'left' || k === 'tab') { this.tab = (this.tab + (k === 'left' ? 2 : 1)) % 3; this.sel = 0; this.scroll = 0; click(); }
     else if (k === 'up') { this.sel = (this.sel + items.length - 1) % items.length; click(); }
     else if (k === 'down') { this.sel = (this.sel + 1) % items.length; click(); }
     else if (k === 'enter' || k === 'space') {
       const it = items[this.sel];
       if (!it.owned) { sound.play('error'); toast('Locked', it.req, T.gray); return; }
-      if (this.kind() === 'felt') cfg.myFelt = it.key; else cfg.myBack = it.key;
-      config.save(cfg); T.useVenue('menu', cfg); select();
+      const kd = this.kind();
+      if (kd === 'felt') cfg.myFelt = it.key; else if (kd === 'chip') cfg.myChips = it.key; else cfg.myBack = it.key;
+      config.save(cfg); T.useVenue('menu', cfg); applyChipSet(); select();
       if (it.key) profile.unlock('style');
     } else if (k === 'escape' || k === 'q') this.back();
   }
 }
 // New felts/backs earned since last time → a toast, so players know to go and try them.
+// your equipped chip set recolours every ● chip you see (only if you still own it)
+function applyChipSet() { T.chipSkin = cfg.myChips && profile && profile.hasChipSet(cfg.myChips) && T.CHIPSETS[cfg.myChips] ? T.CHIPSETS[cfg.myChips].colors : null; }
+const cosmeticLabel = (kind, key) => (kind === 'felt' ? T.FELTS : kind === 'chip' ? T.CHIPSETS : T.BACKS)[key].label;
+const KIND_NAME = { felt: 'felt', back: 'card back', chip: 'chip set' };
 function checkNewUnlocks() {
-  const now = profile.ownedUnlocks(), seen = new Set(cfg.seenUnlocks || []);
+  const now = profile.ownedUnlocks().concat(profile.ownedChipSets().map(k => 'chip:' + k)), seen = new Set(cfg.seenUnlocks || []);
   const fresh = now.filter(id => !seen.has(id));
   if (!fresh.length) return;
   cfg.seenUnlocks = now; config.save(cfg);
   const [kind, key] = fresh[0].split(':');
-  const label = (kind === 'felt' ? T.FELTS : T.BACKS)[key].label;
-  if (T.animations === false) { sound.play('unlock', { minGap: 0 }); toast('NEW UNLOCKABLE!', `${label} ${kind === 'felt' ? 'felt' : 'card back'}${fresh.length > 1 ? ` +${fresh.length - 1} more` : ''} · Profile → Unlockables`, T.purple); return; }
+  const label = cosmeticLabel(kind, key);
+  if (T.animations === false) { sound.play('unlock', { minGap: 0 }); toast('NEW UNLOCKABLE!', `${label} ${KIND_NAME[kind]}${fresh.length > 1 ? ` +${fresh.length - 1} more` : ''} · Profile → Unlockables`, T.purple); return; }
   showFx({ type: 'unlock', kind, key, label, more: fresh.length - 1 });
 }
 
@@ -3098,7 +3119,7 @@ function profileMenu() {
     { label: 'Card Studio', right: () => 'web', hint: () => 'Design your leaderboard card & tag at mini-poker.up.railway.app/studio', action: cardStudio },
     { label: 'Supporter Pack', right: () => (profile.supporter ? '★ active' : 'redeem code'), hint: () => (profile.supporter ? 'Thank you! Your exclusive felts & backs are in Unlockables' : 'Cosmetic-only perks · mini-poker.up.railway.app/store'), action: supporterScreen },
     { label: '✦ Prestige', right: () => (profile.prestige >= PRESTIGE_MAX ? `✦${profile.prestige} max` : profile.canPrestige() ? '★ ready!' : `✦${profile.prestige} · Lv ${PRESTIGE_LEVEL} needed`), hint: () => (profile.prestige >= PRESTIGE_MAX ? 'You have prestiged as far as it goes. Legend.' : `At level ${PRESTIGE_LEVEL}, start again from level 1 for a ✦ star, ${Math.round(PRESTIGE_XP * 100)}% more XP each time, and mega + super spins. Chips, achievements and unlocks stay.`), action: prestigeScreen },
-    { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length}/${UNLOCKS.length}`, hint: 'Felts and card backs you earn by levelling up and from achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
+    { label: 'Unlockables', right: () => `${profile.ownedUnlocks().length + profile.ownedChipSets().length}/${UNLOCKS.length + CHIP_SETS.length}`, hint: 'Felts, card backs and chip sets you earn from levels, ranks, prestige and achievements', action: () => setScreen(new LockerScreen(profileMenu)) },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 52 }));
 }
@@ -3109,11 +3130,11 @@ function prestigeScreen() {
     const lp = profile.levelProgress();
     setScreen(new Message('✦ Prestige', profile.prestige >= PRESTIGE_MAX
       ? [`You are at prestige ${profile.prestige}, the highest there is.`, '', 'Nothing left to climb. Enjoy the view.']
-      : [`Prestige unlocks at level ${PRESTIGE_LEVEL}. You are level ${lp.level}.`, '', `Prestiging sends you back to level 1 with a ✦ star by your name.`, `You keep all your chips, achievements and unlocks,`, `earn ${Math.round(PRESTIGE_XP * 100)}% more XP per star, and every level pays its chips and spins again.`, '', `Prestige ${next} pays: +${r.megaSpins} MEGA spin${r.megaSpins === 1 ? '' : 's'} and +${r.superSpins} super spins.`], profileMenu));
+      : [`Prestige unlocks at level ${PRESTIGE_LEVEL}. You are level ${lp.level}.`, '', `Prestiging sends you back to level 1 with a ✦ star by your name.`, `You keep all your chips, achievements and unlocks,`, `earn ${Math.round(PRESTIGE_XP * 100)}% more XP per star, and every level pays its chips and spins again.`, '', `Prestige ${next} pays: +${r.megaSpins} MEGA spins, +${r.superSpins} super spins`, `and the exclusive ${T.CHIPSETS[r.chipSet].label} chip set.`], profileMenu));
     return;
   }
   setScreen(new Menu(`✦ PRESTIGE ${next}?`, [
-    { label: `Yes: back to level 1 as ✦${next}`, hint: `Keep chips, achievements and unlocks · +${r.megaSpins} MEGA, +${r.superSpins} super spins · ${Math.round(next * PRESTIGE_XP * 100)}% more XP from now on`, action: () => { profile.doPrestige(); submitScore(true); profileMenu(); } },
+    { label: `Yes: back to level 1 as ✦${next}`, hint: `Keep chips, achievements and unlocks · +${r.megaSpins} MEGA, +${r.superSpins} super spins, the ${T.CHIPSETS[r.chipSet].label} chip set · ${Math.round(next * PRESTIGE_XP * 100)}% more XP from now on`, action: () => { profile.doPrestige(); submitScore(true); profileMenu(); } },
     { label: `Not yet (stay at level ${profile.level})`, action: profileMenu },
   ], { back: profileMenu, width: 60 }));
 }
@@ -3258,6 +3279,7 @@ function run(argv) {
     process.exit(1);
   }
   profile = new Profile();
+  applyChipSet();
   initAcademy();
   fetchSponsor();
   // equipped looks must still be owned (e.g. after a career reset); remember what's already unlocked
@@ -3275,13 +3297,15 @@ function run(argv) {
       else if (e.big) startBigGift(e);
       else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
-    else if (e.type === 'prestige') { if (T.animations !== false) showFx({ type: 'level', level: 1, prestige: e.prestige }); toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · you now earn ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
+    else if (e.type === 'prestige') { setTimeout(checkNewUnlocks, 3500); if (T.animations !== false) showFx({ type: 'level', level: 1, prestige: e.prestige }); toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · ${T.CHIPSETS[e.reward.chipSet].label} chips · ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     else if (e.type === 'rank') { if (T.animations !== false) showFx({ type: 'level', level: profile.level, rankUp: e.rank }); toast(`RANK UP! ◆ ${e.rank.name}`, `${e.megaSpins ? `+${e.megaSpins} MEGA spin${e.megaSpins === 1 ? '' : 's'}` : ''}${e.megaSpins && e.superSpins ? ' · ' : ''}${e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : ''} · Profile → Ranks to see the ladder`, e.rank.color); }
     else if (e.type === 'level') { if (T.animations !== false) showFx({ type: 'level', level: e.level, title: e.title }); toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
     if (e.type === 'challenge') { toast('DAILY CHALLENGE COMPLETE', `${e.c.desc} · +$${fmt(e.c.reward)}`, T.green); sound.play('achievement', { minGap: 0 }); }
   });
+  // achievements you already earned but never got (added later, or from a synced save) pop up and pay now
+  setTimeout(() => { if (profile.checkAll()) profile.save(); }, 2500);
   if (profile.curveJump) { const j = profile.curveJump; setTimeout(() => { toast(`LEVELS ARE EASIER NOW: Lv ${j.from} → Lv ${j.to}`, `Your XP is worth more levels · +${j.to - j.from} wheel spins · titles now go up to Immortal at level 100`, T.cyan); sound.play('levelup', { minGap: 0 }); }, 1500); }
   screen.setMouse(cfg.mouse !== false);
   screen.enter();
@@ -3355,4 +3379,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { current: () => current, RanksScreen, startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { current: () => current, applyChipSet, RanksScreen, startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

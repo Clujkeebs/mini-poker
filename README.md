@@ -54,7 +54,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Tutorials for every game**: a step-by-step guide opens the first time you play anything; press `?` (or *How to play* in the pause menu) to see it again
 - **Progress**: XP, **1,000 levels** with titles (Fish to The One) and **ten ranks** from Bronze to Mythic (each with divisions III, II, I; rank-ups pay super and mega spins). From level 100 you can **Prestige** up to 10 times for a ✦ star, more XP and mega spins, detailed stats, and **129 achievements** (30 hidden) with progress bars, so you can see how close you are. You get an "Almost there" alert at 90%
 - **House limits**: $10,000 max per round in every casino game and blackjack ($2,500 in Crash)
-- **Unlockables**: 30 felts and 35 card backs earned by levelling up, prestige, the wheels and achievements, each revealed with a full-screen animation. Equip them in *Profile → Unlockables* and they follow you to every table
+- **Unlockables**: 30 felts, 35 card backs and **23 chip sets** (the chip stays a plain ●, only its colours change; one exclusive set per prestige star) earned by levelling up, prestige, the wheels and achievements, each revealed with a full-screen animation. Equip them in *Profile → Unlockables* and they follow you to every table
 - **Daily lucky wheel**: a free spin every day for up to $10,000, with a 2% shot at the ★$50,000★ jackpot
 - **27 daily challenges** across poker, blackjack and every casino game, 3 new ones a day
 - **See what they had**: in solo games, once you fold you can see every hand still in play
