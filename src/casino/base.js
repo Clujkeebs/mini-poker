@@ -31,6 +31,9 @@ function trackGame(p, game) {
 }
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 
+// how big a win is, by what it paid back for each chip staked
+const winTier = m => (m >= 50 ? 'EPIC WIN' : m >= 15 ? 'MEGA WIN' : m >= 5 ? 'BIG WIN' : null);
+
 function chipStack(cv, cx, baseY, amount, maxRows = 4) {
   const chips = [];
   let a = amount;
@@ -106,6 +109,12 @@ class CasinoScreen {
     if (net > (this.session.best || 0)) this.session.best = net;
     p.event(this.game + 'Round');
     if (net > 0) p.event('casinoWin');
+    // win streaks and the win burst (a rising +$ and, for big multipliers, a full-screen banner)
+    const mult = staked > 0 ? paid / staked : 0;
+    this.streak = net > 0 ? (this.streak || 0) + 1 : net < 0 ? 0 : (this.streak || 0);
+    if (this.streak > (s.bestCasinoStreak || 0)) s.bestCasinoStreak = this.streak;
+    if (net > 0) this.burst = { net, mult, at: Date.now(), tier: winTier(mult) };
+    if (net > 0 && [3, 5, 10, 20].includes(this.streak)) this.streakAt = Date.now();
     if (net > 0) sound.play(net >= staked * 25 ? 'jackpot' : net >= staked * 3 ? 'bigwin' : (this.winSound || 'win'));
     else if (net < 0) sound.play('lose', { gain: 0.5 });
     else sound.play('check');
@@ -224,9 +233,44 @@ class CasinoScreen {
     cv.text(W - help.length - 1, y0 + ph - 1, help, T.dim);
   }
   drawOverlays(cv, tH) {
+    this.drawBurst(cv, tH);
     if (this.message && Date.now() - this.message.at < 2600) cv.center(Math.max(0, tH - 1), ` ${this.message.msg} `, T.white, [120, 30, 40], true);
     if (this.showHelp) this.drawHelp(cv);
     if (this.menu) this.drawMenu(cv);
+  }
+  drawBurst(cv, tH) {
+    const now = Date.now(), W = cv.w, b = this.burst;
+    // streak badge, top right; it flares when you hit 3, 5, 10 or 20 in a row
+    if (this.streak >= 2) {
+      const hot = this.streak >= 5, flare = this.streakAt && now - this.streakAt < 1500 && Math.floor(now / 150) % 2;
+      const s = ` ${hot ? '▲▲' : '▲'} ${this.streak} WINS IN A ROW `;
+      cv.text(W - s.length - 1, 0, s, [10, 10, 10], flare ? T.white : hot ? [255, 120, 40] : T.gold, true);
+    }
+    if (!b) return;
+    const age = now - b.at, anim = T.animations;
+    // the win floats up over the table
+    if (age < 1400) {
+      const y = Math.max(2, Math.round(tH * 0.3 - (anim ? (age / 1400) * 4 : 0)));
+      cv.center(y, ` +$${fmt(b.net)} `, mix(T.green, T.white, age < 200 ? 0.6 : 0), null, true);
+    }
+    if (!b.tier || this.ownBigWin || age > 2800) return;
+    // confetti for big wins
+    if (anim) {
+      const n = b.tier === 'EPIC WIN' ? 90 : b.tier === 'MEGA WIN' ? 60 : 35, seed = b.at % 9973;
+      const cols = [T.gold, [255, 90, 120], [90, 200, 255], [140, 255, 140], [255, 255, 255]];
+      for (let i = 0; i < n; i++) {
+        const x = Math.floor(hash(i, seed) * W), sp = 0.6 + hash(i, seed + 1);
+        const y = Math.floor(hash(i, seed + 2) * tH * 0.5 + (age / 70) * sp) % Math.max(1, tH);
+        cv.set(x, y, '✦*·+'[i % 4], cols[i % cols.length], null, true);
+      }
+    }
+    // the banner
+    const label = `★  ${b.tier}  ★`, amt = `+$${fmt(b.net)}   ·   ${b.mult >= 100 ? Math.round(b.mult) : +b.mult.toFixed(1)}× your bet`;
+    const w = Math.min(W - 2, Math.max(label.length, amt.length) + 10), x = Math.round(W / 2 - w / 2), y = Math.max(1, Math.round(tH / 2) - 2);
+    const pulse = anim ? 0.5 + 0.5 * Math.sin(age / 90) : 1, bg = [24, 14, 4], edge = mix(T.gold, T.white, pulse * 0.6);
+    cv.box(x, y, w, 5, edge, bg);
+    cv.center(y + 1, label, mix(T.gold, T.white, pulse * 0.4), bg, true, x + w / 2);
+    cv.center(y + 3, amt, T.green, bg, true, x + w / 2);
   }
   drawHelp(cv) {
     const lines = this.helpLines ? this.helpLines() : [];
@@ -259,4 +303,4 @@ class CasinoScreen {
   }
 }
 
-module.exports = { TOUR, trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, limitFor, button, fmt, payout };
+module.exports = { winTier, TOUR, trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, limitFor, button, fmt, payout };

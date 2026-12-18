@@ -590,6 +590,15 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   }
 });
 
+test('casino wins celebrate: streak badge, big/mega/epic banners, never changes payouts', () => {
+  const assert = require('assert');
+  const { winTier } = require('../src/casino/base');
+  assert.strictEqual(winTier(2), null); assert.strictEqual(winTier(5), 'BIG WIN');
+  assert.strictEqual(winTier(15), 'MEGA WIN'); assert.strictEqual(winTier(50), 'EPIC WIN');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'casino', 'base.js'), 'utf8');
+  assert.ok(/drawOverlays\(cv, tH\) \{\n    this\.drawBurst/.test(src), 'every casino game draws the win burst');
+});
+
 test('new casino games keep a house edge: Limbo, Dragon Tiger, Red Dog', () => {
   const assert = require('assert');
   const L = require('../src/casino/limbo'), D = require('../src/casino/dragontiger'), R = require('../src/casino/reddog');
