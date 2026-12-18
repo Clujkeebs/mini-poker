@@ -164,12 +164,12 @@ class Leaderboard {
       if (!tag) continue;
       if (me && r.id === me) myTag = tag;
       let g = groups.get(tag);
-      if (!g) groups.set(tag, g = { tag, tagColor: t.tagColor, members: 0, bankroll: 0, levels: 0, sngWins: 0, captain: null });
+      if (!g) groups.set(tag, g = { tag, tagColor: t.tagColor, private: !!t.private, members: 0, bankroll: 0, levels: 0, sngWins: 0, captain: null });
       g.members++; g.bankroll += r.bankroll || 0; g.levels += r.level || 0; g.sngWins += r.sngWins || 0;
       if (!g.captain || (r.bankroll || 0) > g.captain.bankroll) g.captain = { name: r.name, bankroll: r.bankroll || 0 };
     }
     const list = [...groups.values()].sort((a, b) => b.bankroll - a.bankroll || b.members - a.members)
-      .map(g => ({ tag: g.tag, tagColor: g.tagColor, members: g.members, bankroll: g.bankroll, avgLevel: Math.round(g.levels / g.members), sngWins: g.sngWins, captain: g.captain.name, you: !!myTag && g.tag === myTag || undefined }));
+      .map(g => ({ tag: g.tag, tagColor: g.tagColor, private: g.private || undefined, members: g.members, bankroll: g.bankroll, avgLevel: Math.round(g.levels / g.members), sngWins: g.sngWins, captain: g.captain.name, you: !!myTag && g.tag === myTag || undefined }));
     const i = myTag ? list.findIndex(g => g.tag === myTag) : -1;
     return { crews: list.slice(0, limit), myTag, myCrew: i >= 0 ? { rank: i + 1, crew: list[i] } : null };
   }

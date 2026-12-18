@@ -290,7 +290,7 @@ const LB = [['richest', 'bankroll', 'Richest'], ['net', 'net', 'Net won'], ['lev
 function leaderboard(ctx, slug) {
   const cat = LB.find(x => x[0] === slug) || LB[0];
   return layout({ title: `Leaderboard · ${cat[2]}`, active: '/leaderboard', scripts: ['leaderboard.js'], body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Worldwide · season 1</span><h1>The leaderboard.</h1><p class="lede">${cat[0] === 'crews' ? 'A crew is every player wearing the same tag. Their chips add up here. Join one in the game: <b>Profile → Crew</b>.' : 'Everyone who plays, installed or over SSH, on one board. Click a player to see their card. ✦ = prestige stars, ★ = Supporter.'}</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Worldwide · season 1</span><h1>The leaderboard.</h1><p class="lede">${cat[0] === 'crews' ? 'A crew is every player wearing the same tag. Their chips add up here. Public crews let anyone join; private crews need the captain\'s invite code. Join or start one in the game: <b>Profile → Crew</b>.' : 'Everyone who plays, installed or over SSH, on one board. Click a player to see their card. ✦ = prestige stars, ★ = Supporter.'}</p></div></section>
 <section class="band tight"><div class="wrap">
   <nav class="subtabs">${LB.map(([s, , l]) => `<a href="/leaderboard/${s}" class="${s === cat[0] ? 'on' : ''}">${l}</a>`).join('')}</nav>
   <form class="lbfind" role="search" action="" onsubmit="return false"><label for="lbq">${cat[0] === 'crews' ? 'Find a crew' : 'Find a player'}</label><input id="lbq" name="q" type="search" autocomplete="off" placeholder="${cat[0] === 'crews' ? 'Crew tag, e.g. ACES' : 'Player name'}"></form>
@@ -562,7 +562,7 @@ function makeSite(ctx) {
     if (url === '/api/leaderboard') {
       const me = sid(req);
       const data = board.top(100, me || '', r => ({ pid: cards.pid(r.id), card: cards.publicCard(r.id) }));
-      const tagOf = r => { const c = cards.publicCard(r.id); return c && c.tag ? { tag: c.tag, tagColor: c.tagColor } : null; };
+      const tagOf = r => { const c = cards.publicCard(r.id); return c && c.tag ? { tag: c.tag, tagColor: c.tagColor, private: cards.crewOf(c.tag).private } : null; };
       data.crews = board.crews(tagOf, '').crews.map(g => Object.assign(g, { you: undefined }));
       return json(req, res, 200, data), true;
     }
@@ -577,7 +577,7 @@ function makeSite(ctx) {
       return true;
     }
     if (url === '/api/crew' && m === 'POST') {
-      readBody(req, 500, b => { const r = b ? cards.setTag(b.id, b.tag, b.tagColor, isLoopback(req)) : { ok: false, error: 'bad request' }; if (r.ok) ctx.log('crew', r.tag || '(left)'); json(req, res, r.ok ? 200 : 400, r); });
+      readBody(req, 500, b => { const r = !b ? { ok: false, error: 'bad request' } : b.action ? cards.crewSet(b.id, b.action) : cards.setTag(b.id, b.tag, b.tagColor, isLoopback(req), { code: b.code, private: b.private === true }); if (r.ok) ctx.log('crew', r.tag || '(left)'); json(req, res, r.ok ? 200 : 400, r); });
       return true;
     }
     if (url === '/api/login' && m === 'POST') {

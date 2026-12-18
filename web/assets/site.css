@@ -353,3 +353,5 @@ h3 { font-size: 15px; color: var(--white); }
 .lbrow[hidden] { display: none; }
 .lbrow.crew { cursor: default; }
 .crewtag { font: 800 15px/1 var(--mono); letter-spacing: .08em; padding: 7px 6px 6px; border: 1px solid currentColor; text-align: center; background: rgba(0,0,0,.35); }
+
+.crewkind{font-size:.72em;padding:1px 7px;border-radius:9px;border:1px solid currentColor;opacity:.7;margin-left:6px;vertical-align:1px}

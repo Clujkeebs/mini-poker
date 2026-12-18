@@ -39,6 +39,7 @@ class Cards {
     this.cards = Object.assign(Object.create(null), d.cards || {});
     this.unlocks = Object.assign(Object.create(null), d.unlocks || {});
     this.sessions = Object.assign(Object.create(null), d.sessions || {});
+    this.crewInfo = Object.assign(Object.create(null), d.crews || {}); // TAG -> { owner, private, code }
     this.secret = d.secret || crypto.randomBytes(24).toString('hex');
     this.links = new Map(); // code -> { id, name, at }
     this.tries = new Map();
@@ -49,10 +50,10 @@ class Cards {
     if (this._t) return;
     this._t = setTimeout(() => {
       this._t = null;
-      try { fs.mkdirSync(base(), { recursive: true }); const f = this.file + '.tmp'; fs.writeFileSync(f, JSON.stringify({ cards: this.cards, unlocks: this.unlocks, sessions: this.sessions, secret: this.secret })); fs.renameSync(f, this.file); } catch {}
+      try { fs.mkdirSync(base(), { recursive: true }); const f = this.file + '.tmp'; fs.writeFileSync(f, JSON.stringify({ cards: this.cards, unlocks: this.unlocks, sessions: this.sessions, crews: this.crewInfo, secret: this.secret })); fs.renameSync(f, this.file); } catch {}
     }, 500);
   }
-  flush() { if (this._t) { clearTimeout(this._t); this._t = null; } try { fs.mkdirSync(base(), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify({ cards: this.cards, unlocks: this.unlocks, sessions: this.sessions, secret: this.secret })); } catch {} }
+  flush() { if (this._t) { clearTimeout(this._t); this._t = null; } try { fs.mkdirSync(base(), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify({ cards: this.cards, unlocks: this.unlocks, sessions: this.sessions, crews: this.crewInfo, secret: this.secret })); } catch {} }
 
   // public id: stable, unguessable from outside, reveals nothing about the real id
   pid(id) {
@@ -140,7 +141,35 @@ class Cards {
   }
   // Join, start or leave a crew from inside the game: only the tag (and its color) changes,
   // the rest of the card stays. A crew is everyone wearing the same tag.
-  setTag(id, tag, color, local) {
+  // Crews are public (anyone can join) or private (join with the captain's invite code).
+  // The player who starts a crew is its captain; if the captain leaves, any member can take over.
+  crewMembers(tag) { let n = 0; for (const k in this.cards) if (this.cards[k].tag === tag) n++; return n; }
+  crewOf(tag) { const i = this.crewInfo[tag]; return { private: !!(i && i.private), owner: (i && i.owner) || null }; }
+  newCrewCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (const b of crypto.randomBytes(6)) s += A[b % A.length]; return s; }
+  // owner actions: action 'private' | 'public' | 'newcode'
+  crewSet(id, action) {
+    id = String(id || '').replace(/[^\w-]/g, '').slice(0, 40);
+    const c = this.cards[id], tag = c && c.tag;
+    if (!tag) return { ok: false, error: "You're not in a crew" };
+    let i = this.crewInfo[tag];
+    const ownerHere = i && i.owner && this.cards[i.owner] && this.cards[i.owner].tag === tag;
+    if (ownerHere && i.owner !== id) return { ok: false, error: 'Only the crew captain can change that' };
+    i = this.crewInfo[tag] = Object.assign(i || {}, { owner: id });
+    if (action === 'private') { i.private = true; if (!i.code) i.code = this.newCrewCode(); }
+    else if (action === 'public') i.private = false;
+    else if (action === 'newcode') i.code = this.newCrewCode();
+    else return { ok: false, error: 'bad action' };
+    this.save();
+    return { ok: true, tag, private: !!i.private, code: i.private ? i.code : undefined, captain: true };
+  }
+  // what a member sees about their own crew (the code only for the captain)
+  crewMine(id) {
+    const c = this.cards[id], tag = c && c.tag;
+    if (!tag) return null;
+    const i = this.crewInfo[tag] || {}, captain = i.owner === id;
+    return { tag, private: !!i.private, captain, code: captain && i.private ? i.code : undefined };
+  }
+  setTag(id, tag, color, local, opts = {}) {
     id = String(id || '').replace(/[^\w-]/g, '').slice(0, 40);
     if (id.length < 8) return { ok: false, error: 'bad id' };
     if (id.startsWith('ssh-') && !local) return { ok: false, error: 'SSH players: change your crew from inside the game' };
@@ -149,10 +178,16 @@ class Cards {
     if (tag.length > (vip ? 5 : 4)) return { ok: false, error: `Crew tags are 2 to ${vip ? 5 : 4} letters or numbers` };
     if (tag && (tag.length < 2 || BAD.test(tag))) return { ok: false, error: `Crew tags are 2 to ${vip ? 5 : 4} letters or numbers, and must be clean` };
     const c = this.card(id);
+    if (tag && c.tag !== tag) {
+      const members = this.crewMembers(tag), info = this.crewInfo[tag];
+      if (!members) this.crewInfo[tag] = { owner: id, private: !!opts.private, code: opts.private ? this.newCrewCode() : undefined }; // a new (or empty) crew: you are its captain
+      else if (info && info.private && String(opts.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') !== info.code)
+        return { ok: false, private: true, error: opts.code ? 'Wrong invite code' : `[${tag}] is a private crew: ask its captain for the invite code` };
+    }
     c.tag = tag;
     if (TAG_COLORS.includes(color)) c.tagColor = color;
     this.cards[id] = c; this.save();
-    return { ok: true, tag, tagColor: c.tagColor };
+    return Object.assign({ ok: true, tag, tagColor: c.tagColor }, tag ? { crew: this.crewMine(id) } : {});
   }
   // what the public sees on a leaderboard row
   publicCard(id) {

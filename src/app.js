@@ -2469,11 +2469,20 @@ function redeemCode(code) {
 // Card Studio: get a one-time code to log in on the website and design your player card
 // ── crews: players who wear the same tag. Join, start or leave one right here ──
 let myCrewTag = '';
-function setCrew(tag, color, back) {
+const crewPost = body => fetch(httpBase() + '/api/crew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ id: myId() }, body)), signal: AbortSignal.timeout(8000) }).then(r => r.json());
+// ask for a private crew's invite code, then try again with it
+function crewCodePrompt(tag, color, back) {
+  setScreen(new Prompt(`Invite code for [${tag}]:`, '', v => setCrew(tag, color, back, { code: v }), back,
+    { title: `⊘ Private crew [${tag}]`, upper: true, spaces: false, max: 6, hint: "Ask the crew's captain for the 6-letter code" }));
+}
+function setCrew(tag, color, back, opts = {}) {
   setScreen(new Message('Crew', ['One moment…'], back));
-  fetch(httpBase() + '/api/crew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: myId(), tag, tagColor: color }), signal: AbortSignal.timeout(8000) })
-    .then(r => r.json()).then(r => {
-      if (!r.ok) return setScreen(new Message('Crew', [r.error || "Couldn't change your crew.", '', 'Try again in a moment.'], back, { color: T.red }));
+  crewPost({ tag, tagColor: color, code: opts.code, private: opts.private === true })
+    .then(r => {
+      if (!r.ok && r.private && !opts.code) return crewCodePrompt(tag, color, back);
+      if (!r.ok) return setScreen(new Message('Crew', [r.error || "Couldn't change your crew.", '', r.private ? 'Check the code with the captain and try again.' : 'Try again in a moment.'], back, { color: T.red }));
+      const cr = r.crew || {};
+      if (cr.captain && cr.private) return setScreen(new Message(`★ Crew [${r.tag}] · ⊘ private`, [`You started the private crew [${r.tag}].`, '', `Invite code: ${cr.code}`, '', 'Only players with this code can join.', 'Find it again any time in Profile → Crew.'], back, { color: T.gold }));
       myCrewTag = r.tag; sound.play(r.tag ? 'achievement' : 'select', { minGap: 0 });
       submitScore(true);
       setScreen(new Message(r.tag ? `★ Crew [${r.tag}]` : 'Crew', r.tag
@@ -2488,17 +2497,37 @@ function crewMenu() {
   fetchBoard().then(d => {
     myCrewTag = (d && d.myTag) || '';
     const crews = (d && d.crews) || [];
-    const create = () => setScreen(new Prompt('Your crew tag (2 to 4 letters or numbers):', '', v => setCrew(v.toUpperCase().replace(/[^A-Z0-9]/g, ''), null, crewMenu), crewMenu,
-      { title: 'Start a crew', upper: true, spaces: false, max: profile.supporter ? 5 : 4, hint: 'Anyone who picks the same tag joins your crew' }));
+    const pickPrivacy = tag => setScreen(new Menu(`NEW CREW [${tag}]`, [
+      { label: '◎ Public crew', hint: 'Anyone can join from the crew list', action: () => setCrew(tag, null, crewMenu) },
+      { label: '⊘ Private crew', hint: 'Only players with your invite code can join', action: () => setCrew(tag, null, crewMenu, { private: true }) },
+      { label: 'Back', action: crewMenu },
+    ], { back: crewMenu, width: 56, footer: 'You can switch between public and private later' }));
+    const create = () => setScreen(new Prompt('Your crew tag (2 to 4 letters or numbers):', '', v => pickPrivacy(v.toUpperCase().replace(/[^A-Z0-9]/g, '')), crewMenu,
+      { title: 'Start a crew', upper: true, spaces: false, max: profile.supporter ? 5 : 4, hint: 'Pick a tag, then choose public or private' }));
+    const info = (d && d.myCrewInfo) || null;
+    const captainAct = action => crewPost({ action }).then(r => {
+      if (!r.ok) return setScreen(new Message('Crew', [r.error || "Couldn't change that."], crewMenu, { color: T.red }));
+      setScreen(new Message(`Crew [${r.tag}]`, r.private ? ['Your crew is now private (⊘).', '', `Invite code: ${r.code}`, '', 'Share it with the players you want in.'] : ['Your crew is now public (◎).', '', 'Anyone can join it from the crew list.'], crewMenu, { color: T.gold }));
+    }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], crewMenu, { color: T.red })));
+    const captainItems = info && info.captain ? [
+      info.private
+        ? { label: '◎ Make crew public', right: `code ${info.code}`, hint: 'Anyone will be able to join', action: () => captainAct('public') }
+        : { label: '⊘ Make crew private', hint: 'Only players with an invite code can join', action: () => captainAct('private') },
+      ...(info.private ? [{ label: 'New invite code', hint: 'The old code stops working', action: () => captainAct('newcode') }] : []),
+    ] : [];
+    const joinCode = () => setScreen(new Prompt('Crew tag to join:', '', v => { const t = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (t) crewCodePrompt(t, null, crewMenu); }, crewMenu,
+      { title: 'Join with a code', upper: true, spaces: false, max: 5, hint: 'Then type the invite code the captain gave you' }));
     const items = [
-      ...crews.filter(g => g.tag !== myCrewTag).slice(0, 8).map(g => ({ label: `Join [${g.tag}]`, right: `${g.members} member${g.members === 1 ? '' : 's'} · $${fmt(g.bankroll)}`, hint: `Captain: ${g.captain} · average level ${g.avgLevel}`, action: () => setCrew(g.tag, g.tagColor, crewMenu) })),
+      ...captainItems,
+      ...crews.filter(g => g.tag !== myCrewTag).slice(0, 8).map(g => ({ label: `${g.private ? '⊘' : '◎'} Join [${g.tag}]`, right: `${g.members} member${g.members === 1 ? '' : 's'} · $${fmt(g.bankroll)}`, hint: `${g.private ? 'Private: needs an invite code · ' : ''}Top player: ${g.captain} · average level ${g.avgLevel}`, action: () => (g.private ? crewCodePrompt(g.tag, g.tagColor, crewMenu) : setCrew(g.tag, g.tagColor, crewMenu)) })),
+      { label: '⚷ Join with an invite code', hint: 'For a private crew a friend told you about', action: joinCode },
       { label: myCrewTag ? 'Start a different crew' : 'Start a new crew', hint: 'Pick a tag: friends who type the same tag join you', action: create },
       ...(myCrewTag ? [{ label: `Leave [${myCrewTag}]`, hint: 'Take your tag off. Your chips leave the crew total', action: () => setCrew('', null, crewMenu) }] : []),
       { label: 'Crews leaderboard', hint: 'Every crew, ranked by the chips of all its members', action: () => { const s = new LeaderboardScreen(crewMenu); s.tab = LB_TABS.findIndex(t => t[0] === 'crews'); setScreen(s); } },
       { label: 'Back', action: profileMenu },
     ];
     const mine = d && d.myCrew;
-    setScreen(new Menu(myCrewTag ? `CREW [${myCrewTag}]${mine ? ` · #${mine.rank}` : ''}` : 'CREWS', items, { back: profileMenu, width: 60,
+    setScreen(new Menu(myCrewTag ? `CREW [${myCrewTag}]${info ? (info.private ? ' ⊘' : ' ◎') : ''}${mine ? ` · #${mine.rank}` : ''}${info && info.captain ? ' · captain' : ''}` : 'CREWS', items, { back: profileMenu, width: 60,
       footer: myCrewTag && mine ? `[${myCrewTag}]: ${mine.crew.members} member${mine.crew.members === 1 ? '' : 's'} · $${fmt(mine.crew.bankroll)} together` : crews.length ? 'Join a crew below, or start your own' : 'No crews yet: start the first one!' }));
   }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the leaderboard. Try again in a moment."], profileMenu, { color: T.red })));
 }
@@ -3326,4 +3355,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { RanksScreen, startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { current: () => current, RanksScreen, startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

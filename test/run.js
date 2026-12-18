@@ -1465,6 +1465,51 @@ test('crews: join, start and leave from the game; crews board adds members up', 
   assert.strictEqual(r.ssh, false, 'SSH ids can only change their crew from the game on the server');
 });
 
+test('crews can be public or private: private needs the invite code, only the captain changes it', () => {
+  const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crewp-'));
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    process.env.DATA_DIR = ${JSON.stringify(data)};
+    (async () => {
+      const srv = await require(${JSON.stringify(path.join(__dirname, '../src/net/server'))}).startServer({ port: 0, quiet: true });
+      const B = 'http://127.0.0.1:' + srv.port, r = {};
+      const post = (u, b) => fetch(B + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(x => x.json());
+      const A = 'aaaa11112222', Bo = 'bbbb33334444', C = 'cccc55556666';
+      for (const [id, name] of [[A, 'Alice'], [Bo, 'Bob'], [C, 'Cara']]) await post('/score', { id, name, xp: 100, bankroll: 1000 });
+      r.start = await post('/api/crew', { id: A, tag: 'VIP', private: true });
+      const code = r.start.crew && r.start.crew.code;
+      r.noCode = await post('/api/crew', { id: Bo, tag: 'VIP' });
+      r.wrong = await post('/api/crew', { id: Bo, tag: 'VIP', code: 'ZZZZZZ' });
+      r.right = await post('/api/crew', { id: Bo, tag: 'VIP', code: code.toLowerCase() });
+      r.bobSet = await post('/api/crew', { id: Bo, action: 'public' });
+      let lb = await (await fetch(B + '/leaderboard?id=' + Bo)).json();
+      r.listPrivate = lb.crews[0].private; r.bobInfo = lb.myCrewInfo;
+      r.web = (await (await fetch(B + '/api/leaderboard')).json()).crews[0];
+      r.newcode = await post('/api/crew', { id: A, action: 'newcode' });
+      r.oldCode = await post('/api/crew', { id: C, tag: 'VIP', code });
+      r.pub = await post('/api/crew', { id: A, action: 'public' });
+      r.open = await post('/api/crew', { id: C, tag: 'VIP' });
+      r.pubStart = await post('/api/crew', { id: C, tag: 'OPEN' });
+      r.anyone = await post('/api/crew', { id: Bo, tag: 'OPEN' });
+      // the captain leaves: a member can take over
+      await post('/api/crew', { id: C, tag: '' });
+      r.takeover = await post('/api/crew', { id: Bo, action: 'private' });
+      console.log(JSON.stringify({ r, code })); process.exit(0);
+    })().catch(e => { console.error(e); process.exit(1); });
+  `]).toString();
+  const { r, code } = JSON.parse(out.trim().split('\n').pop());
+  assert.ok(r.start.ok && r.start.crew.captain && r.start.crew.private && /^[A-Z2-9]{6}$/.test(code), 'starting a private crew gives the captain a 6-letter code');
+  assert.ok(!r.noCode.ok && r.noCode.private, 'no code: refused, and the game knows to ask for one');
+  assert.ok(!r.wrong.ok && /Wrong/.test(r.wrong.error), 'wrong code refused');
+  assert.ok(r.right.ok && r.right.crew && !r.right.crew.captain && !r.right.crew.code, 'right code (any case) joins; members never see the code');
+  assert.ok(!r.bobSet.ok, 'only the captain can make it public');
+  assert.strictEqual(r.listPrivate, true); assert.strictEqual(r.web.private, true, 'website shows it as private');
+  assert.deepStrictEqual(r.bobInfo, { tag: 'VIP', private: true, captain: false }, 'member view hides the code');
+  assert.ok(r.newcode.ok && r.newcode.code !== code && !r.oldCode.ok, 'a new code stops the old one working');
+  assert.ok(r.pub.ok && !r.pub.private && r.open.ok, 'public crews let anyone in');
+  assert.ok(r.pubStart.ok && r.anyone.ok, 'a crew is public unless you choose private');
+  assert.ok(r.takeover.ok && r.takeover.captain && r.takeover.code, 'when the captain leaves, a member can take over');
+});
+
 test('admin gifts can send wheel spins', () => {
   const old = process.env.DATA_DIR; process.env.DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-lb-'));
   const { Leaderboard } = require('../src/net/leaderboard');

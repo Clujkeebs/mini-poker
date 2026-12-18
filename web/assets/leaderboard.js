@@ -21,8 +21,8 @@
     if (cat === 'crews') {
       el.innerHTML = rows.map((g, i) => `<div class="lbrow crew" data-find="${e(g.tag.toLowerCase())}">
         <span class="lbrank">${i + 1}</span><span class="crewtag" style="color:${e(g.tagColor || '#f2c14e')}">${e(g.tag)}</span>
-        <span class="lbname">${MPCard.fmt(g.members)} member${g.members === 1 ? '' : 's'}<small>captain ${e(g.captain)} · avg Lv ${g.avgLevel}${g.sngWins ? ' · ' + MPCard.fmt(g.sngWins) + ' tourney wins' : ''}</small></span>
-        <span class="lbval">${MPCard.short(g.bankroll)}</span></div>`).join('') + `<p class="dim small" style="margin-top:14px">${rows.length} crew${rows.length === 1 ? '' : 's'} · join or start one in the game: Profile → Crew</p>`;
+        <span class="lbname">${MPCard.fmt(g.members)} member${g.members === 1 ? '' : 's'} <span class="crewkind">${g.private ? 'Private' : 'Public'}</span><small>top player ${e(g.captain)} · avg Lv ${g.avgLevel}${g.sngWins ? ' · ' + MPCard.fmt(g.sngWins) + ' tourney wins' : ''}</small></span>
+        <span class="lbval">${MPCard.short(g.bankroll)}</span></div>`).join('') + `<p class="dim small" style="margin-top:14px">${rows.length} crew${rows.length === 1 ? '' : 's'} · join a public crew or start your own (public or private) in the game: Profile → Crew</p>`;
       return find();
     }
     el.innerHTML = rows.map((r, i) => {
