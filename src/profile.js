@@ -140,6 +140,8 @@ const ACHIEVEMENTS = [
   { id: 'streak_14', name: 'Two Weeks Strong', desc: 'Log in 14 days in a row', xp: 150 },
   { id: 'dailies_100', name: 'Clockwork', desc: 'Complete 100 daily challenges', xp: 400 },
   { id: 'ach_90', name: 'Trophy Room', desc: 'Unlock 90 achievements', xp: 800 },
+  { id: 'crew_join', name: 'Band Together', desc: 'Join or start a crew', xp: 50 },
+  { id: 'crew_5', name: 'Squad Goals', desc: 'Be in a crew with 5 or more members', xp: 250 },
   { id: 'prestige_1', name: 'Born Again', desc: 'Prestige for the first time (level 100, then start over)', xp: 100 },
   { id: 'prestige_5', name: 'Five Star', desc: 'Reach prestige 5', xp: 500 },
   { id: 'prestige_10', name: 'Maxed Out', desc: 'Reach prestige 10, the highest there is', xp: 2000 },
@@ -300,6 +302,10 @@ function rankFor(level) {
 // achievements and unlocks, earn PRESTIGE_XP more XP per prestige, and every level pays
 // its chips and spins again. Up to PRESTIGE_MAX times.
 const PRESTIGE_LEVEL = 100, PRESTIGE_MAX = 10, PRESTIGE_XP = 0.1;
+// Crew perks: +5% XP in any crew, +1% per extra member up to +10%; crews of 2+ get a daily
+// lucky spin and super spin. No chips are paid directly, so a crew can't be farmed for money.
+const crewXpBonus = members => (members >= 1 ? Math.min(0.10, 0.05 + 0.01 * (members - 1)) : 0);
+const CREW_DAILY = { spins: 1, superSpins: 1, minMembers: 2 };
 // each star: MEGA spins (one more per star), 10 super spins a star, and its own chip set
 const prestigeReward = p => ({ megaSpins: 1 + p, superSpins: 10 * p, chipSet: 'star' + p });
 // Collectible chip sets (colours in ui/theme.js CHIPSETS). Earned by level, prestige star or achievement.
@@ -307,7 +313,7 @@ const CHIP_SETS = [
   { key: 'ruby', level: 20 }, { key: 'jade', level: 40 }, { key: 'midnight', level: 120 }, { key: 'aurora', level: 200 }, { key: 'neon', level: 300 },
   { key: 'lava', level: 450 }, { key: 'glacier', level: 600 }, { key: 'bullion', level: 800 }, { key: 'cosmic', level: 1000 },
   ...Array.from({ length: 10 }, (_, i) => ({ key: 'star' + (i + 1), prestige: i + 1 })),
-  { key: 'goldrank', ach: 'rank_gold' }, { key: 'diamondrank', ach: 'rank_diamond' }, { key: 'mythicrank', ach: 'rank_mythic' }, { key: 'royalflush', ach: 'royal' },
+  { key: 'goldrank', ach: 'rank_gold' }, { key: 'diamondrank', ach: 'rank_diamond' }, { key: 'mythicrank', ach: 'rank_mythic' }, { key: 'royalflush', ach: 'royal' }, { key: 'crewcolors', ach: 'crew_join' },
 ];
 // Level curve: reaching level L takes 10·n² + 40·n XP (n = L − 1). Early levels come every
 // few dozen hands; level 45 takes under half the XP the old 25·n² curve needed.
@@ -352,6 +358,8 @@ class Profile {
     this.streak = d.streak || 0;
     this.challenges = d.challenges || null;
     this.lastSpin = d.lastSpin || null;
+    this.lastCrewDay = d.lastCrewDay || null;
+    this.crew = null; // { tag, members } from the server, not saved
     this.supporter = !!d.supporter;
     this.spins = d.spins || 0;           // banked lucky-wheel spins (from levels and gifts)
     this.superSpins = d.superSpins || 0; // banked super-wheel spins
@@ -411,6 +419,22 @@ class Profile {
   // ── unlockables ──
   hasUnlock(u) { return u.wheel ? this.wheelItems.includes(u.kind + ':' + u.key) : u.supporter ? !!this.supporter : u.ach ? !!this.achievements[u.ach] : this.bestLevel >= u.level; }
   unlockReq(u) { if (u.wheel) return u.wheel === 'super' ? 'Win it on the Super Wheel' : 'Win it on the Lucky Wheel'; if (u.supporter) return 'Supporter Pack: mini-poker.up.railway.app'; if (!u.ach) return `Reach level ${u.level}`; const a = ACHIEVEMENTS.find(x => x.id === u.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; }
+  crewXp() { return this.crew && this.crew.tag ? crewXpBonus(this.crew.members || 1) : 0; }
+  // the server told us which crew we're in (tag '' = none)
+  setCrew(tag, members) {
+    this.crew = tag ? { tag, members: Math.max(1, members | 0) } : null;
+    if (!this.crew) return;
+    this.unlock('crew_join');
+    if (this.crew.members >= 5) this.unlock('crew_5');
+  }
+  crewDailyReady() { return !!(this.crew && this.crew.members >= CREW_DAILY.minMembers) && this.lastCrewDay !== new Date().toLocaleDateString('en-CA'); }
+  claimCrewDaily() {
+    if (!this.crewDailyReady()) return null;
+    this.lastCrewDay = new Date().toLocaleDateString('en-CA');
+    this.spins += CREW_DAILY.spins; this.superSpins += CREW_DAILY.superSpins;
+    this.save();
+    return { spins: CREW_DAILY.spins, superSpins: CREW_DAILY.superSpins };
+  }
   ownedUnlocks() { return UNLOCKS.filter(u => this.hasUnlock(u)).map(u => u.kind + ':' + u.key); }
   hasChipSet(c) { if (typeof c === 'string') c = CHIP_SETS.find(x => x.key === c); if (!c) return false; return c.prestige ? (this.prestige || 0) >= c.prestige : c.ach ? !!this.achievements[c.ach] : this.bestLevel >= c.level; }
   chipSetReq(c) { if (c.prestige) return `Reach prestige ${c.prestige} (✦${c.prestige})`; if (c.ach) { const a = ACHIEVEMENTS.find(x => x.id === c.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; } return `Reach level ${c.level}`; }
@@ -522,7 +546,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, prestige: this.prestige, peakLevel: this.peakLevel, xpFrac: this.xpFrac, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, lastCrewDay: this.lastCrewDay, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, prestige: this.prestige, peakLevel: this.peakLevel, xpFrac: this.xpFrac, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -531,8 +555,9 @@ class Profile {
   levelProgress() { const l = this.level; if (l >= MAX_LEVEL) return { level: l, frac: 1, toNext: 0, max: true }; const a = xpForLevel(l), b = xpForLevel(l + 1); return { level: l, frac: (this.xp - a) / (b - a), toNext: b - this.xp }; }
   addXp(n) {
     const before = this.level;
-    if (n > 0 && this.prestige > 0) { // each prestige earns PRESTIGE_XP more XP (fractions carry over)
-      const g = n * (1 + PRESTIGE_XP * this.prestige) + (this.xpFrac || 0);
+    const boost = PRESTIGE_XP * (this.prestige || 0) + this.crewXp();
+    if (n > 0 && boost > 0) { // prestige stars and crews earn more XP (fractions carry over)
+      const g = n * (1 + boost) + (this.xpFrac || 0);
       n = Math.floor(g); this.xpFrac = g - n;
     }
     this.xp += n;
@@ -736,4 +761,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP, CHIP_SETS };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP, CHIP_SETS, crewXpBonus, CREW_DAILY };

@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, MAX_LEVEL, RANK_TIERS, rankFor, prestigeReward, CHIP_SETS } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, MAX_LEVEL, RANK_TIERS, rankFor, prestigeReward, CHIP_SETS, CREW_DAILY } = require('./profile');
 // what a wheel prize was, in words
 const prizeText = p => p.unlock ? `the ${p.unlock.startsWith('felt') ? 'Jackpot felt' : 'Lucky Star card back'}! Equip it in Profile → Unlockables` : p.spins ? `+${p.spins} lucky-wheel spin` : p.superSpins ? `+${p.superSpins} super spin` : p.xp ? `+${fmt(p.xp)} XP` : `$${fmt(p.chips || 0)}${p.dupe ? ' (you already own that cosmetic)' : ''}`;
 const { Tracker } = require('./tracker');
@@ -1242,10 +1242,16 @@ function submitScore(force) {
 }
 function fetchBoard() {
   return bgFetch(httpBase() + '/leaderboard?id=' + encodeURIComponent(myId()), { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(d => {
+    if (d && d.crews) { const mine = d.myCrew && d.myCrew.crew; profile.setCrew(d.myTag || '', mine ? mine.members : 1); claimCrewBonus(); }
     if (d && d.me && d.me.bankroll) myRank = { rank: d.me.bankroll.rank, players: d.players, ahead: d.me.bankroll.ahead || null, mine: d.me.bankroll.row ? d.me.bankroll.row.bankroll : 0 };
     return d;
   });
 }
+function claimCrewBonus() {
+  const r = profile.claimCrewDaily();
+  if (r) toast(`CREW BONUS [${profile.crew.tag}]`, `+${r.spins} lucky spin · +${r.superSpins} super spin · come back tomorrow for more`, T.cyan);
+}
+const crewPerks = () => (profile.crew ? `Perks: +${Math.round(profile.crewXp() * 100)}% XP${profile.crew.members >= CREW_DAILY.minMembers ? ' · daily lucky + super spin' : ' · daily spins at 2+ members'}` : 'Crew perks: up to +10% XP and a daily lucky + super spin');
 function refreshRank() { fetchBoard().catch(() => {}); }
 // gifts the house sent through the server (SSH players get theirs in gifts.json instead)
 function fetchGifts() {
@@ -2544,6 +2550,7 @@ function crewMenu() {
       { label: '⚷ Join with an invite code', hint: 'For a private crew a friend told you about', action: joinCode },
       { label: myCrewTag ? 'Start a different crew' : 'Start a new crew', hint: 'Pick a tag: friends who type the same tag join you', action: create },
       ...(myCrewTag ? [{ label: `Leave [${myCrewTag}]`, hint: 'Take your tag off. Your chips leave the crew total', action: () => setCrew('', null, crewMenu) }] : []),
+      { label: 'Crew perks', right: () => (profile.crew ? `+${Math.round(profile.crewXp() * 100)}% XP` : 'join to get them'), hint: () => crewPerks(), action: () => setScreen(new Message('Crew perks', ['While you are in a crew:', '', '  +5% XP on everything, +1% for each extra member (up to +10%)', '  A free lucky spin and super spin every day (crews of 2 or more)', '  Achievements: Band Together, Squad Goals', '  The Crew Colors chip set (Profile → Unlockables → Chips)', '', 'Perks are XP and spins, never straight chips.'], crewMenu, { color: T.cyan })) },
       { label: 'Crews leaderboard', hint: 'Every crew, ranked by the chips of all its members', action: () => { const s = new LeaderboardScreen(crewMenu); s.tab = LB_TABS.findIndex(t => t[0] === 'crews'); setScreen(s); } },
       { label: 'Back', action: profileMenu },
     ];

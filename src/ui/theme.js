@@ -312,6 +312,7 @@ const CHIPSETS = {
   goldrank: { label: 'Gold Rank', colors: rampC([255, 236, 150], [170, 120, 20]) },
   diamondrank: { label: 'Diamond Rank', colors: rampC([230, 250, 255], [60, 140, 230]) },
   mythicrank: { label: 'Mythic Rank', colors: alt([255, 120, 220], [255, 255, 255], [255, 200, 120]) },
+  crewcolors: { label: 'Crew Colors', colors: alt([255, 107, 107], [255, 255, 255], [80, 170, 255], [242, 193, 78]) },
   royalflush: { label: 'Royal Flush', colors: alt([240, 200, 90], [200, 36, 48], [40, 40, 48]) },
 };
 T.chipSkin = null;

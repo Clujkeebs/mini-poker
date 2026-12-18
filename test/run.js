@@ -1496,6 +1496,37 @@ test('achievements already earned get unlocked and paid; chip sets come from lev
   T.chipSkin = null;
 });
 
+test('crew perks: more XP, daily lucky + super spin for crews of 2+, no chips, once a day', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const p = new P.Profile(); p.event = () => {}; const r = {};
+    p.xp = 0; let x = p.xp; p.addXp(100); r.solo = p.xp - x;
+    p.setCrew('ACES', 1); r.join = !!p.achievements.crew_join; r.chipset = p.hasChipSet('crewcolors');
+    x = p.xp; p.addXp(100); r.one = p.xp - x;
+    r.soloDaily = p.claimCrewDaily();
+    p.setCrew('ACES', 6); r.squad = !!p.achievements.crew_5;
+    x = p.xp; p.addXp(100); r.six = p.xp - x;
+    const b = p.bankroll, s0 = p.spins, ss0 = p.superSpins;
+    r.daily = p.claimCrewDaily(); r.got = [p.spins - s0, p.superSpins - ss0, p.bankroll - b];
+    r.again = p.claimCrewDaily();
+    const q = new P.Profile(); q.setCrew('ACES', 6); r.afterReload = q.claimCrewDaily();
+    p.setCrew('', 0); x = p.xp; p.addXp(100); r.left = p.xp - x;
+    console.log(JSON.stringify(r));
+  `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crewperk-')) }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.strictEqual(r.solo, 100);
+  assert.ok(r.join && r.chipset, 'joining unlocks Band Together and the Crew Colors chip set');
+  assert.strictEqual(r.one, 105, '+5% XP in a crew');
+  assert.strictEqual(r.soloDaily, null, 'a one-person crew gets no daily spins');
+  assert.ok(r.squad, '5+ members unlocks Squad Goals');
+  assert.strictEqual(r.six, 110, '+10% XP at most');
+  assert.deepStrictEqual(r.got, [1, 1, 0], 'daily crew bonus: 1 lucky + 1 super spin, no chips');
+  assert.strictEqual(r.again, null, 'once a day');
+  assert.strictEqual(r.afterReload, null, 'still once a day after restarting the game');
+  assert.strictEqual(r.left, 100, 'leaving the crew ends the XP bonus');
+});
+
 test('crews can be public or private: private needs the invite code, only the captain changes it', () => {
   const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crewp-'));
   const out = require('child_process').execFileSync(process.execPath, ['-e', `
