@@ -147,12 +147,14 @@ function master(st, peak = 0.8, { fadeIn = 0.0015, fadeOut = 0.03 } = {}) {
   const knee = x => { const a = Math.abs(x); return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); };
   let m2 = 0;
   for (let i = 0; i < n; i++) { L[i] = knee(L[i] * pre); R[i] = knee(R[i] * pre); m2 = Math.max(m2, Math.abs(L[i]), Math.abs(R[i])); }
-  const g = m2 ? peak / m2 : 1, fade = Math.min(n, N(fadeOut)), fin = Math.max(1, Math.min(n, N(fadeIn)));
+  // trim trailing silence FIRST, then fade the real end of the sound. (Fading the buffer's end and
+  // trimming after left a hard cut wherever a sound stopped before its buffer did: a click.)
+  const g = m2 ? peak / m2 : 1, quiet = 1e-4 / (g || 1);
+  let end = n; while (end > N(0.05) && Math.abs(L[end - 1]) < quiet && Math.abs(R[end - 1]) < quiet) end--;
+  const fade = Math.min(end, N(fadeOut)), fin = Math.max(1, Math.min(end, N(fadeIn)));
   // raised-cosine edges: no click at the start, the end, or where a loop restarts
   const ease = x => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
-  for (let i = 0; i < n; i++) { const f = (i < fin ? ease(i / fin) : 1) * (i > n - fade ? ease((n - i) / fade) : 1); L[i] *= g * f; R[i] *= g * f; }
-  // trim trailing silence
-  let end = n; while (end > N(0.05) && Math.abs(L[end - 1]) < 1e-4 && Math.abs(R[end - 1]) < 1e-4) end--;
+  for (let i = 0; i < end; i++) { const f = (i < fin ? ease(i / fin) : 1) * (i > end - fade ? ease((end - i) / fade) : 1); L[i] *= g * f; R[i] *= g * f; }
   return { L: L.subarray(0, end), R: R.subarray(0, end) };
 }
 
@@ -719,7 +721,8 @@ function wav({ L, R }) {
   }
   return out;
 }
-const fileName = (name, v) => (v ? `${name}_${v}` : name) + '.wav';
+// fx2_: effects re-rendered after the end-of-sound click fix (music files keep their names)
+const fileName = (name, v) => 'fx2_' + (v ? `${name}_${v}` : name) + '.wav';
 const CORE = ['lounge', 'floor', 'lofi', 'neon'];
 const MUSIC = Object.keys(PLAYLIST); // the four originals, then the big playlist
 const musicFile = m => `music3_${m}.wav`; // bump the name when the songs change so old caches re-render

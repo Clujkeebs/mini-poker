@@ -590,6 +590,15 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   }
 });
 
+test('every sound effect fades out instead of cutting off (no click at the end)', () => {
+  const assert = require('assert');
+  const { SOUNDS } = require('../src/sound')._render;
+  for (const n of Object.keys(SOUNDS)) for (let v = 0; v < 3; v++) {
+    const { L, R } = SOUNDS[n](v), k = L.length;
+    assert.ok(Math.max(Math.abs(L[k - 1]), Math.abs(R[k - 1])) < 0.002, n + ' ' + v + ' ends with a click');
+  }
+});
+
 test('casino wins celebrate: streak badge, big/mega/epic banners, never changes payouts', () => {
   const assert = require('assert');
   const { winTier } = require('../src/casino/base');
