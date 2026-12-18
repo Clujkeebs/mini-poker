@@ -80,7 +80,7 @@ function layout({ title, desc, active, body, scripts = [], head = '' }) {
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title ? title + ' · Mini Poker' : "Mini Poker: the casino that lives in your terminal")}</title>
-<meta name="description" content="${esc(desc || "Free Texas Hold'em, Spin & Go jackpots, blackjack and 18 casino games in your terminal. One command to install. Play bots or your friends.")}">
+<meta name="description" content="${esc(desc || "Free Texas Hold'em, Spin & Go jackpots, blackjack and 21 casino games in your terminal. One command to install. Play bots or your friends.")}">
 <meta property="og:title" content="${esc(title || 'Mini Poker')}"><meta property="og:description" content="${esc(desc || 'The casino that lives in your terminal.')}"><meta property="og:image" content="${SITE_URL}/og.svg"><meta property="og:type" content="website">${active === '/' ? `<link rel="canonical" href="${SITE_URL}/"><meta property="og:url" content="${SITE_URL}/">` : ''}<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#08090f">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/site.css?v=${esc(v)}">
@@ -188,7 +188,7 @@ function stats(ctx) {
   const crews = ctx.cards ? new Set(rows.map(r => (ctx.cards.publicCard(r.id) || {}).tag).filter(Boolean)).size : 0;
   const hands = rows.reduce((a, r) => a + (r.hands || 0), 0);
   const n = v => Number(v).toLocaleString('en-US');
-  const items = [[n(rows.length), 'players this season'], [n(hands), 'hands played'], ...(crews ? [[n(crews), crews === 1 ? 'crew' : 'crews']] : []), ['1,000', 'levels · 10 ranks'], [n(P.ACHIEVEMENTS.length), 'achievements'], ['18', 'casino games']];
+  const items = [[n(rows.length), 'players this season'], [n(hands), 'hands played'], ...(crews ? [[n(crews), crews === 1 ? 'crew' : 'crews']] : []), ['1,000', 'levels · 10 ranks'], [n(P.ACHIEVEMENTS.length), 'achievements'], ['21', 'casino games']];
   return `<section class="statstrip" aria-label="Mini Poker in numbers"><div class="wrap"><ul>${items.map(([v, l]) => `<li><b>${v}</b><span>${l}</span></li>`).join('')}</ul></div></section>`;
 }
 
@@ -207,7 +207,7 @@ function home(ctx) {
   <div class="herotext">
     ${gameLogo()}
     <h1>Free Texas Hold'em that runs in your terminal.</h1>
-    <p class="lede">Play poker against bots with real personalities, or against your friends with a room code. There are 18 casino games on the side. It's all play money, so there's nothing to lose.</p>
+    <p class="lede">Play poker against bots with real personalities, or against your friends with a room code. There are 21 casino games on the side. It's all play money, so there's nothing to lose.</p>
     <div class="row"><a class="btn" href="/play">Play in your browser</a><a class="btn ghost" href="#start">Install it</a></div>
     ${(n => (n > 0 ? `<p class="dim small proof">★ <b>${n.toLocaleString('en-US')} player${n === 1 ? '' : 's'}</b> on this season's <a href="/leaderboard">leaderboard</a> · free, no ads, no tracking · <a href="${GITHUB}">source on GitHub</a></p>` : ''))(ctx && ctx.board ? ctx.board.all().length : 0)}
   </div>
@@ -276,11 +276,11 @@ function games() {
   <div><div class="sechead left"><span class="kicker">${kicker}</span><h2>${title}</h2></div><p class="lede">${text}</p>${list ? `<ul class="ticks">${list.map(l => `<li>${l}</li>`).join('')}</ul>` : ''}</div>
   ${term || ''}
 </div></section>`;
-  return layout({ title: 'Games', active: '/games', scripts: ['term.js'], desc: "Hold'em cash games, Sit & Go, Spin & Go jackpots, blackjack and 18 casino games.", body: `
+  return layout({ title: 'Games', active: '/games', scripts: ['term.js'], desc: "Hold'em cash games, Sit & Go, Spin & Go jackpots, blackjack and 21 casino games.", body: `
 <section class="pagehead"><div class="wrap"><span class="kicker">Games</span><h1>Every game, recorded live.</h1><p class="lede">These aren't mockups. Each screen below is the real game, drawn by its own code and recorded on our server.</p></div></section>
 ${block('poker', 'Poker · Career', "Cash games from The Basement to the Yacht.", 'Start with $10,000 and climb through five venues. The bots have personalities (Tight, TAG, Maniac, Loose, Pro) and play with Monte-Carlo equity and pot odds. They get tougher as the stakes rise.', ['Full No-Limit rules: side pots, split pots, min-raises', 'Poker coach (G), pot-odds helper and live win-odds meter', 'Fold and you see what everyone else had', 'TV-style all-in equity'], terminal('t-poker', { scenes: [['poker', "Hold'em"]], single: 'poker', title: 'mini poker · cash game' }))}
 ${block('spin', 'Tournaments', 'Sit &amp; Go, Bounties, Freerolls, and Spin &amp; Go jackpots up to the <em>Million Spin</em>.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. There are three Spin levels: $1,000, the $25,000 High Roller Spin, and the $1,000,000 Million Spin on its own gold table. In a Bounty Sit &amp; Go, every player you knock out pays you on the spot. Broke? The Turbo Freeroll is free.', ['Spin &amp; Go at $1K, $25K and $1M buy-ins', 'Bounty Sit &amp; Go: get paid for every knockout', 'Tournament record: wins, profit, ROI, biggest Spin'], null)}
-${block('casino', 'Casino', '18 games on one floor.', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
+${block('casino', 'Casino', '21 games on one floor.', 'Table games: Dragon Tiger, Red Dog, Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Limbo, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
 ${block('friends', 'Multiplayer', 'Your friends, one room code.', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
 ${block('progress', 'Progress', 'Levels, achievements, unlockables.', `Climb 1,000 levels and ten ranks, from Bronze to Mythic, with titles from Fish to The One. From level 100 you can prestige up to 10 times for a ✦ star by your name. There are ${P.ACHIEVEMENTS.length} achievements (${P.ACHIEVEMENTS.filter(a => a.hidden).length} of them hidden), ${P.CHALLENGES.length} daily challenges, a daily lucky wheel, and ${P.UNLOCKS.filter(u => !u.supporter).length} felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.`, null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
 `});

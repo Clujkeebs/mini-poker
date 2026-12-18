@@ -188,6 +188,10 @@ class CasinoScreen {
       } else if (style === 'burst') {
         const a = Math.atan2((y - cy) * 2, x - cx) + now / 4000;
         if (Math.floor((a / (Math.PI * 2)) * 24 + 24) % 2 === 0) c = mix(c, accent, 0.12);
+      } else if (style === 'stars') {
+        // a slow field of twinkling stars
+        const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+        if (y > 1 && h % 37 === 0) { ch = h % 3 ? '·' : '✦'; fg = mix(c, accent, 0.35 + 0.35 * Math.sin(now / 700 + (h % 100))); }
       }
       const vig = Math.min(1, Math.hypot((x - cx) / (W * 0.7), (y - cy) / (tH * 0.9)));
       cv.set(x, y, ch, fg, shade(c, 1 - vig * 0.45));
@@ -255,4 +259,4 @@ class CasinoScreen {
   }
 }
 
-module.exports = { trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, limitFor, button, fmt, payout };
+module.exports = { TOUR, trackGame, CasinoScreen, chipStack, BET_STEPS, TABLE_MAX, limitFor, button, fmt, payout };

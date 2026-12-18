@@ -590,9 +590,44 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   }
 });
 
+test('new casino games keep a house edge: Limbo, Dragon Tiger, Red Dog', () => {
+  const assert = require('assert');
+  const L = require('../src/casino/limbo'), D = require('../src/casino/dragontiger'), R = require('../src/casino/reddog');
+  // Limbo: P(draw >= t) = 0.97 / t exactly, so payback is 97% at every target (checked on a fine grid of U)
+  for (const t of L.STEPS) {
+    let wins = 0; const N = 200000;
+    for (let i = 0; i < N; i++) if (L.drawLimbo((i + 0.5) / N) >= t) wins++;
+    const rtp = wins / N * t; assert.ok(rtp <= 0.9705 && rtp > 0.95, 'limbo ' + t + ' ' + rtp);
+  }
+  assert.strictEqual(L.drawLimbo(0), 1, 'never below 1×');
+  // Dragon Tiger, exact over every pair of ranks in an 8-deck shoe
+  const per = 32, tot = 416; let main = 0, tie = 0;
+  for (let d = 2; d <= 14; d++) for (let t = 2; t <= 14; t++) {
+    const pr = per / tot * (d === t ? per - 1 : per) / (tot - 1);
+    main += pr * D.dtReturn('dragon', 100, { r: d }, { r: t }) / 100; tie += pr * D.dtReturn('tie', 100, { r: d }, { r: t }) / 100;
+  }
+  assert.ok(main > 0.95 && main < 0.97, 'dragon ' + main); assert.ok(tie > 0.85 && tie < 0.95, 'tie ' + tie);
+  assert.strictEqual(D.dtReturn('dragon', 100, { r: 14 }, { r: 2 }), 0, 'aces are low');
+  assert.strictEqual(D.dtReturn('tiger', 100, { r: 9 }, { r: 9 }), 50, 'a tie loses half');
+  // Red Dog, exact (infinite deck), raising on every spread where it helps most: still below 100%
+  let ret = 0, stake = 0; const q = 1 / 13;
+  for (let a = 2; a <= 14; a++) for (let b = 2; b <= 14; b++) {
+    const s = R.spreadOf({ r: a }, { r: b }), st = a !== b && s >= 7 ? 2 : 1; stake += q * q * st;
+    if (a === b || s > 0) for (let c = 2; c <= 14; c++) ret += q * q * q * R.redDogReturn({ r: a }, { r: b }, { r: c }, st);
+    else ret += q * q * st;
+  }
+  assert.ok(ret / stake < 1 && ret / stake > 0.95, 'red dog ' + ret / stake);
+  assert.strictEqual(R.redDogReturn({ r: 5 }, { r: 7 }, { r: 6 }, 10), 60, 'spread 1 pays 5:1');
+  assert.strictEqual(R.redDogReturn({ r: 5 }, { r: 6 }, { r: 9 }, 10), 10, 'next to each other pushes');
+  assert.strictEqual(R.redDogReturn({ r: 8 }, { r: 8 }, { r: 8 }, 10), 120, 'three of a kind pays 11:1');
+  // all three are in the lobby
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  for (const id of ['limbo', 'dragontiger', 'reddog']) assert.ok(src.includes(`{ id: '${id}', cat:`), id + ' in the casino lobby');
+});
+
 test('instant games use their own stage, not the card-table felt', () => {
   const fs = require('fs'), path = require('path');
-  for (const g of ['plinko', 'dice', 'hilo', 'scratch', 'mines', 'crash', 'keno', 'tower'])
+  for (const g of ['plinko', 'dice', 'hilo', 'scratch', 'mines', 'crash', 'keno', 'tower', 'limbo'])
     require('assert').ok(!/drawFelt\(/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'casino', g + '.js'), 'utf8')), g);
 });
 

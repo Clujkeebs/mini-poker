@@ -169,6 +169,9 @@ const ACHIEVEMENTS = [
   // more hidden ones
   { id: 'h_crash_close', name: 'Threading the Needle', desc: 'Cash out of Crash within 3% of the crash point', xp: 100, hidden: true },
   { id: 'h_lucky7', name: 'Lucky Sevens', desc: 'Have a bankroll of exactly $77,777', xp: 77, hidden: true },
+  { id: 'h_limbo', name: 'Limbo Legend', desc: 'Win a Limbo round at 100× or more', xp: 120, hidden: true },
+  { id: 'h_dt_tie', name: 'Mirror Match', desc: 'Win a tie bet in Dragon Tiger', xp: 60, hidden: true },
+  { id: 'h_reddog', name: 'Thread the Needle', desc: 'Win Red Dog on a one-rank spread', xp: 60, hidden: true },
   { id: 'h_jackpot_spin', name: 'Wheel Winner', desc: 'Win the top prize on the daily lucky wheel', xp: 100, hidden: true },
   // social & misc
   { id: 'online', name: 'Social Butterfly', desc: 'Play a hand online', xp: 15 },
@@ -274,7 +277,7 @@ const DUPE_CHIPS = { lucky: 5000, super: 50000 };
 const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Ace'], [55, 'Whale'], [65, 'Hall of Famer'], [80, 'Poker God'], [100, 'Immortal'], [150, 'Titan'], [250, 'Demigod'], [400, 'Celestial'], [550, 'Eternal'], [700, 'Cosmic'], [850, 'Transcendent'], [1000, 'The One']];
 
 // XP per round by game: quick-fire games earn much less than slow table games
-const CASINO_XP_RATE = { plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
+const CASINO_XP_RATE = { limbo: 0.12, dt: 0.4, reddog: 0.6, plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
 const CASINO_XP_DAY = 120;
 const LEVEL_MILESTONES = [5, 10, 25, 45, 60, 80, 100, 250, 500, 750, 1000];
 // Ranks: ten tiers across the 1,000 levels, each split into divisions III, II and I
@@ -709,7 +712,7 @@ class Profile {
       bank_50k: [bank, 5e4], bank_250k: [bank, 2.5e5], bank_1m: [bank, 1e6], bank_10m: [bank, 1e7],
       casino_500: [s.casinoRounds, 500], casino_5000: [s.casinoRounds, 5000],
       casino_25k: [s.casinoBiggest, 25000], casino_250k: [s.casinoBiggest, 250000],
-      casino_tour: [Object.keys(s.gamesPlayed || {}).length, 18],
+      casino_tour: [require('./casino/base').TOUR.filter(g => (s.gamesPlayed || {})[g]).length, require('./casino/base').TOUR.length],
       bj_whale: [s.bjBiggestWin, 10000],
       crash_50: [Math.floor(s.crashBest || 0), 50], crash_streak: [s.crashStreak, 10],
       ...Object.fromEntries(LEVEL_MILESTONES.map(l => ['level_' + l, [this.level, l]])),
