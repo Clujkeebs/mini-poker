@@ -1399,7 +1399,7 @@ test('animations: spin all rolls then lands, level-up banner, unlock reveal; 17 
   for (const u of P.UNLOCKS) if (u.ach) assert.ok(P.ACHIEVEMENTS.some(a => a.id === u.ach), 'achievement exists: ' + u.ach);
 });
 
-test('scratcher gifts: up to $10M on a golden ticket, prizes revealed last, any key scratches', () => {
+test('scratcher gifts: up to $1B on a golden ticket, prizes revealed last, any key scratches', () => {
   const assert = require('assert');
   const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-scr-'));
   const old = process.env.DATA_DIR; process.env.DATA_DIR = data;
@@ -1407,9 +1407,9 @@ test('scratcher gifts: up to $10M on a golden ticket, prizes revealed last, any 
   const board = new Leaderboard();
   if (old === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
   board.submit({ id: 'sammy1234567', name: 'Sammy', bankroll: 5000, xp: 0 }, '10.0.0.9');
-  assert.ok(!board.addGift('Sammy', 10e6, 'x').ok, 'plain gifts stay capped at $1M');
+  assert.ok(!board.addGift('Sammy', 1e9 + 1, 'x').ok, 'gifts cap at $1B');
   assert.ok(!board.addGift('Sammy', 0, 'x', { spins: 5, scratch: true }).ok, 'a scratcher needs chips');
-  assert.ok(!board.addGift('Sammy', 10e6 + 1, 'x', { scratch: true }).ok, 'scratchers cap at $10M');
+  assert.ok(!board.addGift('Sammy', 1e9 + 1, 'x', { scratch: true }).ok, 'scratchers cap at $1B');
   const r = board.addGift('Sammy', 10e6, 'Golden ticket', { scratch: true });
   assert.ok(r.ok);
   const g = board.giftsFor('sammy1234567');
@@ -1605,6 +1605,20 @@ test('crews can be public or private: private needs the invite code, only the ca
   assert.ok(r.pub.ok && !r.pub.private && r.open.ok, 'public crews let anyone in');
   assert.ok(r.pubStart.ok && r.anyone.ok, 'a crew is public unless you choose private');
   assert.ok(r.takeover.ok && r.takeover.captain && r.takeover.code, 'when the captain leaves, a member can take over');
+});
+
+test('admin gifts can be big: up to $1B a gift, scratchers too; more is refused', () => {
+  const assert = require('assert');
+  const old = process.env.DATA_DIR; process.env.DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-giftcap-'));
+  try {
+    const { Leaderboard } = require('../src/net/leaderboard');
+    const b = new Leaderboard(); b.scores.p1 = { id: 'p1', name: 'Samuel', bankroll: 1000 }; b.sshRows = () => [];
+    assert.ok(b.addGift('samuel', 25e6, 'hi').ok, '$25M in one gift');
+    assert.ok(b.addGift('samuel', 1e9, 'hi').ok, '$1B in one gift');
+    assert.ok(b.addGift('samuel', 5e8, 'hi', { scratch: true }).ok, '$500M scratcher');
+    assert.ok(!b.addGift('samuel', 1e9 + 1, 'hi').ok, 'over $1B refused');
+    assert.ok(b.addGift('samuel', 0, 'hi', { spins: 5000 }).ok && !b.addGift('samuel', 0, 'hi', { spins: 10001 }).ok, 'spins up to 10,000');
+  } finally { if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old; }
 });
 
 test('admin gifts can send wheel spins', () => {

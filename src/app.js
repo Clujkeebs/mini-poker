@@ -282,7 +282,7 @@ const BIG = {
   4: ['█   █', '█   █', '█████', '    █', '    █'], 5: ['█████', '█    ', '████▄', '    █', '████▀'],
   6: ['▄███ ', '█    ', '████▄', '█   █', '▀███▀'], 7: ['█████', '   █▀', '  █▀ ', ' █▀  ', ' █   '],
   8: ['▄███▄', '█   █', '▄███▄', '█   █', '▀███▀'], 9: ['▄███▄', '█   █', '▀████', '    █', ' ███▀'],
-  M: ['█▄ ▄█', '█▀█▀█', '█ ▀ █', '█   █', '█   █'], K: ['█  ▄▀', '█▄▀  ', '██▄  ', '█ ▀▄ ', '█   █'], '.': ['  ', '  ', '  ', '  ', '▄ '],
+  B: ['████ ', '█   █', '████ ', '█   █', '████ '], M: ['█▄ ▄█', '█▀█▀█', '█ ▀ █', '█   █', '█   █'], K: ['█  ▄▀', '█▄▀  ', '██▄  ', '█ ▀▄ ', '█   █'], '.': ['  ', '  ', '  ', '  ', '▄ '],
 };
 // The show: a fake jackpot rolls through millions, slows down… and lands on the real amount.
 const BIG_ROLL = 2600, BIG_LIFE = 10000;
@@ -436,7 +436,7 @@ function drawFx(cv) {
 // ── scratcher gift: a golden ticket the house sends; each key scratches a box ──
 // Three boxes show the real prize; the chips were already added when the gift arrived.
 let scratchGift = null;
-const shortMoney = v => v >= 1e6 ? `$${+(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}M` : v >= 1e3 ? `$${+(v / 1e3).toFixed(v % 1e3 ? 1 : 0)}K` : `$${v}`;
+const shortMoney = v => v >= 1e9 ? `$${+(v / 1e9).toFixed(v % 1e9 ? 1 : 0)}B` : v >= 1e6 ? `$${+(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}M` : v >= 1e3 ? `$${+(v / 1e3).toFixed(v % 1e3 ? 1 : 0)}K` : `$${v}`;
 function startScratchGift(e) {
   const prize = shortMoney(e.amount), decoys = ['$5', '$50', '$500', '$5K', '$1', '$25'].filter(d => d !== prize);
   const cells = [prize, prize, prize];

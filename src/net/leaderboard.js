@@ -83,10 +83,10 @@ class Leaderboard {
   addGift(target, amount, note, extra = {}) {
     amount = Math.floor(Number(amount) || 0);
     const spins = Math.floor(Number(extra.spins) || 0), superSpins = Math.floor(Number(extra.superSpins) || 0), megaSpins = Math.floor(Number(extra.megaSpins) || 0);
-    const cap = extra.scratch ? 1e7 : 1e6; // a scratcher ticket from the house can hold up to $10M
+    const cap = 1e9; // up to $1B a gift (chips or a scratcher ticket)
     if (amount < 0 || amount > cap) return { ok: false, error: `amount must be 0 to ${cap.toLocaleString('en-US')}` };
     if (extra.scratch && !amount) return { ok: false, error: 'a scratcher needs chips on it' };
-    if (spins < 0 || spins > 1000 || superSpins < 0 || superSpins > 1000 || megaSpins < 0 || megaSpins > 1000) return { ok: false, error: 'spins must be 0 to 1,000' };
+    if (spins < 0 || spins > 10000 || superSpins < 0 || superSpins > 10000 || megaSpins < 0 || megaSpins > 10000) return { ok: false, error: 'spins must be 0 to 10,000' };
     if (!amount && !spins && !superSpins && !megaSpins) return { ok: false, error: 'send some chips or spins' };
     const want = String(target || '').trim().toLowerCase();
     const rows = this.all().filter(r => r.id === target || r.name.toLowerCase() === want);
