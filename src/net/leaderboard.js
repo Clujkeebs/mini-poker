@@ -11,7 +11,8 @@ const cleanName = v => String(v || '').replace(/[^\w .'\-]/g, '').trim().slice(0
 const cleanNote = v => String(v || 'From the house').replace(/[^\w .,'!?$&()+\-]/g, '').trim().slice(0, 60) || 'From the house';
 // play styles the Academy can give you (anything else is dropped)
 const STYLES = ['Rock', 'Calling Station', 'Maniac', 'Tight-Passive', 'Loose-Passive', 'TAG', 'LAG'];
-const PUBLIC = ({ name, bankroll, net, level, prestige, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating, streak, prov, style }) => ({ name, bankroll, net: net || 0, level, prestige: prestige || 0, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating: rating || 0, streak: streak || 0, prov: !!prov, style: STYLES.includes(style) ? style : '' });
+const rankName = l => require('../profile').rankFor(l || 1).name;
+const PUBLIC = ({ name, bankroll, net, level, prestige, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating, streak, prov, style }) => ({ name, bankroll, net: net || 0, level, rank: rankName(level), prestige: prestige || 0, biggestPot, sngWins, casinoBig, slotBiggest, hands, src, rating: rating || 0, streak: streak || 0, prov: !!prov, style: STYLES.includes(style) ? style : '' });
 // lifetime winnings across poker, blackjack and every casino game (can be negative)
 const netOf = s => Object.keys(s || {}).reduce((a, k) => a + (/Net$/.test(k) || k === 'netWon' ? Number(s[k]) || 0 : 0), 0);
 const NEW_IDS_PER_IP = 6; // fresh leaderboard entries one address may create per day
@@ -62,7 +63,7 @@ class Leaderboard {
     }
     this.scores[id] = {
       name: cleanName(body.name),
-      bankroll, net: signed(body.net), level: Math.min(999, levelFor(xp)), xp, prestige: Math.min(PRESTIGE_MAX, n(body.prestige)), biggestPot: n(body.biggestPot),
+      bankroll, net: signed(body.net), level: Math.min(1000, levelFor(xp)), xp, prestige: Math.min(PRESTIGE_MAX, n(body.prestige)), biggestPot: n(body.biggestPot),
       sngWins: n(body.sngWins), slotBiggest: n(body.slotBiggest), casinoBig: Math.max(n(body.casinoBig), n(body.slotBiggest)), hands: n(body.hands), rating: Math.min(3000, n(body.rating)), streak: Math.min(3650, n(body.streak)), prov: !!body.prov, style: STYLES.includes(body.style) ? body.style : '', at: now, src: 'install', id,
     };
     this.cache = null;

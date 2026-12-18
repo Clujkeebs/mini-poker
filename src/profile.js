@@ -119,6 +119,19 @@ const ACHIEVEMENTS = [
   { id: 'level_60', name: 'Seasoned Pro', desc: 'Reach level 60', xp: 1000 },
   { id: 'level_80', name: 'Poker God', desc: 'Reach level 80', xp: 1500 },
   { id: 'level_100', name: 'Triple Digits', desc: 'Reach level 100', xp: 2500 },
+  { id: 'level_250', name: 'Quarter Thousand', desc: 'Reach level 250', xp: 3000 },
+  { id: 'level_500', name: 'Halfway to Mythic', desc: 'Reach level 500', xp: 4000 },
+  { id: 'level_750', name: 'The Long Road', desc: 'Reach level 750', xp: 5000 },
+  { id: 'level_1000', name: 'Level 1000', desc: 'Reach level 1,000, the top of the ladder', xp: 10000 },
+  { id: 'rank_silver', name: 'Silver Lining', desc: 'Reach the Silver rank', xp: 100 },
+  { id: 'rank_gold', name: 'Gold Standard', desc: 'Reach the Gold rank', xp: 400 },
+  { id: 'rank_platinum', name: 'Platinum Player', desc: 'Reach the Platinum rank', xp: 800 },
+  { id: 'rank_diamond', name: 'Diamond Hands', desc: 'Reach the Diamond rank', xp: 1500 },
+  { id: 'rank_master', name: 'Master of the Felt', desc: 'Reach the Master rank', xp: 2000 },
+  { id: 'rank_grandmaster', name: 'Grandmaster', desc: 'Reach the Grandmaster rank', xp: 2500 },
+  { id: 'rank_champion', name: 'Crowned Champion', desc: 'Reach the Champion rank', xp: 3000 },
+  { id: 'rank_legend', name: 'Living Legend', desc: 'Reach the Legend rank', xp: 4000 },
+  { id: 'rank_mythic', name: 'Mythic', desc: 'Reach the Mythic rank at level 1,000', xp: 5000 },
   { id: 'hands_25', name: 'Warming Up', desc: 'Play 25 hands', xp: 15 },
   { id: 'hands_25000', name: 'Marathon', desc: 'Play 25,000 hands', xp: 1500 },
   { id: 'wins_100', name: 'Pot Collector', desc: 'Win 100 pots', xp: 75 },
@@ -256,12 +269,33 @@ const WHEEL_ITEMS = {
 };
 const DUPE_CHIPS = { lucky: 5000, super: 50000 };
 
-const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Ace'], [55, 'Whale'], [65, 'Hall of Famer'], [80, 'Poker God'], [100, 'Immortal']];
+const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Ace'], [55, 'Whale'], [65, 'Hall of Famer'], [80, 'Poker God'], [100, 'Immortal'], [150, 'Titan'], [250, 'Demigod'], [400, 'Celestial'], [550, 'Eternal'], [700, 'Cosmic'], [850, 'Transcendent'], [1000, 'The One']];
 
 // XP per round by game: quick-fire games earn much less than slow table games
 const CASINO_XP_RATE = { plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
 const CASINO_XP_DAY = 120;
-const LEVEL_MILESTONES = [5, 10, 25, 45, 60, 80, 100];
+const LEVEL_MILESTONES = [5, 10, 25, 45, 60, 80, 100, 250, 500, 750, 1000];
+// Ranks: ten tiers across the 1,000 levels, each split into divisions III, II and I
+// (Mythic, at level 1,000, is one rank on its own). A new division pays a super spin,
+// a new tier a mega spin.
+const MAX_LEVEL = 1000;
+const RANK_TIERS = [
+  { id: 'bronze', name: 'Bronze', from: 1, color: [205, 127, 50] }, { id: 'silver', name: 'Silver', from: 25, color: [200, 205, 215] },
+  { id: 'gold', name: 'Gold', from: 75, color: [255, 204, 92] }, { id: 'platinum', name: 'Platinum', from: 150, color: [120, 230, 220] },
+  { id: 'diamond', name: 'Diamond', from: 250, color: [110, 180, 255] }, { id: 'master', name: 'Master', from: 400, color: [190, 120, 255] },
+  { id: 'grandmaster', name: 'Grandmaster', from: 550, color: [255, 90, 120] }, { id: 'champion', name: 'Champion', from: 700, color: [255, 150, 60] },
+  { id: 'legend', name: 'Legend', from: 850, color: [255, 230, 120] }, { id: 'mythic', name: 'Mythic', from: 1000, color: [255, 120, 220] },
+];
+function rankFor(level) {
+  level = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level) || 1));
+  let t = 0;
+  while (t + 1 < RANK_TIERS.length && level >= RANK_TIERS[t + 1].from) t++;
+  const tier = RANK_TIERS[t];
+  if (tier.id === 'mythic') return { tier: t, div: 0, id: tier.id, name: tier.name, color: tier.color, index: t * 3, nextAt: null };
+  const end = RANK_TIERS[t + 1].from, span = end - tier.from, d = Math.min(2, Math.floor((level - tier.from) * 3 / span)); // 0 = III … 2 = I
+  const nextAt = d < 2 ? tier.from + Math.ceil(span * (d + 1) / 3) : end;
+  return { tier: t, div: d, id: tier.id, name: `${tier.name} ${['III', 'II', 'I'][d]}`, color: tier.color, index: t * 3 + d, nextAt };
+}
 // Prestige: at level 100 you can start the climb again from level 1. You keep your chips,
 // achievements and unlocks, earn PRESTIGE_XP more XP per prestige, and every level pays
 // its chips and spins again. Up to PRESTIGE_MAX times.
@@ -269,8 +303,12 @@ const PRESTIGE_LEVEL = 100, PRESTIGE_MAX = 10, PRESTIGE_XP = 0.1;
 const prestigeReward = p => ({ megaSpins: 1 + Math.floor(p / 5), superSpins: 5 * p });
 // Level curve: reaching level L takes 10·n² + 40·n XP (n = L − 1). Early levels come every
 // few dozen hands; level 45 takes under half the XP the old 25·n² curve needed.
-function xpForLevel(l) { const n = Math.max(0, l - 1); return 10 * n * n + 40 * n; }
+// After level 100 every level costs the same LATE_STEP XP, up to MAX_LEVEL.
+const LATE_STEP = 2010, XP_100 = 10 * 99 * 99 + 40 * 99;
+function xpForLevel(l) { if (l > 100) return XP_100 + (Math.min(l, MAX_LEVEL) - 100) * LATE_STEP; const n = Math.max(0, l - 1); return 10 * n * n + 40 * n; }
 function levelFor(xp) {
+  xp = Math.max(0, xp || 0);
+  if (xp >= XP_100) return Math.min(MAX_LEVEL, 100 + Math.floor((xp - XP_100) / LATE_STEP));
   let n = Math.max(0, Math.floor((Math.sqrt(1600 + 40 * Math.max(0, xp || 0)) - 40) / 20));
   while (xpForLevel(n + 2) <= xp) n++;          // guard against float rounding either way
   while (n > 0 && xpForLevel(n + 1) > xp) n--;
@@ -476,7 +514,9 @@ class Profile {
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
-  levelProgress() { const l = this.level, a = xpForLevel(l), b = xpForLevel(l + 1); return { level: l, frac: (this.xp - a) / (b - a), toNext: b - this.xp }; }
+  get rank() { return rankFor(this.level); }
+  get bestRank() { return rankFor(this.bestLevel); }
+  levelProgress() { const l = this.level; if (l >= MAX_LEVEL) return { level: l, frac: 1, toNext: 0, max: true }; const a = xpForLevel(l), b = xpForLevel(l + 1); return { level: l, frac: (this.xp - a) / (b - a), toNext: b - this.xp }; }
   addXp(n) {
     const before = this.level;
     if (n > 0 && this.prestige > 0) { // each prestige earns PRESTIGE_XP more XP (fractions carry over)
@@ -485,19 +525,27 @@ class Profile {
     }
     this.xp += n;
     if (this.level > before) {
-      const reward = this.level * 500;
+      const reward = Math.min(this.level, 100) * 500; // $500 a level, at most $50,000 (no chip farming at level 900)
       this.bankroll += reward; this.earned(reward);
       // one lucky-wheel spin per level gained, and a super spin for every 10th level
       const gained = this.level - before, supers = Math.floor(this.level / SUPER_EVERY) - Math.floor(before / SUPER_EVERY);
       const megas = Math.floor(this.level / MEGA_EVERY) - Math.floor(before / MEGA_EVERY);
       this.spins += gained; this.superSpins += supers; this.megaSpins += megas;
       for (const fn of this.listeners) fn({ type: 'level', level: this.level, title: this.title, reward, spins: gained, superSpins: supers, megaSpins: megas });
+      const r0 = rankFor(before), r1 = this.rank;
+      if (r1.index > r0.index) {
+        const tiers = r1.tier - r0.tier, divs = r1.index - r0.index - tiers;
+        this.superSpins += divs; this.megaSpins += tiers;
+        for (const fn of this.listeners) fn({ type: 'rank', rank: r1, superSpins: divs, megaSpins: tiers });
+      }
       this.checkLevels();
     }
   }
   // Level milestones (also run on load, so players already past a new milestone get it)
   checkLevels() {
     for (const l of LEVEL_MILESTONES) if (this.level >= l) this.unlock('level_' + l);
+    const best = rankFor(this.bestLevel || this.level);
+    for (const t of RANK_TIERS.slice(1)) if (best.tier >= RANK_TIERS.indexOf(t)) this.unlock('rank_' + t.id);
   }
   // Casino XP. Rapid-fire games (Plinko drops a ball every half second) earn a small
   // fraction of a point per round, tiny bets earn nothing, and casino games together
@@ -628,6 +676,7 @@ class Profile {
       bj_whale: [s.bjBiggestWin, 10000],
       crash_50: [Math.floor(s.crashBest || 0), 50], crash_streak: [s.crashStreak, 10],
       ...Object.fromEntries(LEVEL_MILESTONES.map(l => ['level_' + l, [this.level, l]])),
+      ...Object.fromEntries(RANK_TIERS.slice(1).map(t => ['rank_' + t.id, [Math.min(this.bestLevel || this.level, t.from), t.from]])),
       streak_7: [this.streak, 7], streak_14: [this.streak, 14], streak_30: [this.streak, 30],
       dailies_25: [s.dailiesDone, 25], dailies_100: [s.dailiesDone, 100],
       ach_25: [this.unlockedCount(), 25], ach_60: [this.unlockedCount(), 60], ach_90: [this.unlockedCount(), 90], prestige_5: [this.prestige, 5], prestige_10: [this.prestige, 10],
@@ -655,4 +704,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward };
+module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP };

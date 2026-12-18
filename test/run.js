@@ -1131,7 +1131,7 @@ test('mega wheel: 3 reels, each pays $50K+, triples double, one per 25 levels, s
     r.used = reels.length === 3 && p.megaSpins === 0 && p.takeMega() === null;
     const won = p.awardMega(reels); r.won = won.chips; r.paid = p.bankroll - b0 === won.chips; r.net = (p.stats.otherNet || 0) - n0 === won.chips;
     r.triple = p.megaPrize([5, 5, 5]); r.plain = p.megaPrize([0, 1, 2]);
-    const lv = p.level, m0 = p.megaSpins; p.addXp(1e9); r.levelMegas = [p.megaSpins - m0, Math.floor(p.level / P.MEGA_EVERY) - Math.floor(lv / P.MEGA_EVERY)];
+    const lv = p.level, m0 = p.megaSpins; p.addXp(1e9); r.levelMegas = [p.megaSpins - m0, Math.floor(p.level / P.MEGA_EVERY) - Math.floor(lv / P.MEGA_EVERY) + P.rankFor(p.level).tier - P.rankFor(lv).tier];
     const g0 = p.megaSpins, gb = p.bankroll, gn = p.stats.otherNet; p.claimGifts([{ id: 'mega-test', amount: 5000, megaSpins: 2 }], { trusted: true });
     r.gift = [p.megaSpins - g0, p.bankroll - gb, p.stats.otherNet - gn];
     r.sig = P.giftMessage({ id: 'x', amount: 0, to: 'y', megaSpins: 2 });
@@ -1142,7 +1142,7 @@ test('mega wheel: 3 reels, each pays $50K+, triples double, one per 25 levels, s
   assert.ok(r.used && r.paid && r.won >= 150000 && r.net, 'spin used, paid, counted toward net won');
   assert.deepStrictEqual(r.triple, { chips: 3000000, triple: true });
   assert.deepStrictEqual(r.plain, { chips: 225000, triple: false });
-  assert.strictEqual(r.levelMegas[0], r.levelMegas[1], 'one mega spin per 25 levels gained');
+  assert.strictEqual(r.levelMegas[0], r.levelMegas[1], 'one mega spin per 25 levels gained, plus one per new rank tier');
   assert.deepStrictEqual(r.gift, [2, 5000, 0], 'mega spins can be gifted; gifts never count as net won');
   assert.ok(r.sig.endsWith('|0|0|2'));
 });
@@ -1292,7 +1292,7 @@ test('prestige: level 100 restarts at 1 with a star, keeps chips and unlocks, mo
     const p = new P.Profile(); p.checkBankroll = () => {};
     const r = {};
     p.xp = P.xpForLevel(99); r.early = [p.canPrestige(), p.doPrestige()];
-    p.xp = P.xpForLevel(100); p.bankroll = 7000000;
+    p.xp = P.xpForLevel(100); p.checkLevels(); p.xp = P.xpForLevel(100); p.bankroll = 7000000; // as in real play, level and rank achievements unlock on the way up
     const lvUnlock = P.UNLOCKS.filter(u => !u.ach && !u.wheel && !u.supporter && u.level > 1).pop();
     r.ownedBefore = p.hasUnlock(lvUnlock);
     const m0 = p.megaSpins, s0 = p.superSpins;
@@ -1398,6 +1398,37 @@ test('scratcher gifts: up to $10M on a golden ticket, prizes revealed last, any 
     console.log(JSON.stringify(o)); process.exit(0);
   `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-home-')), HOLDEM_SERVER: 'localhost:1', HOLDEM_CLOUD: 'http://localhost:1' }) }).toString();
   assert.deepStrictEqual(JSON.parse(out.trim().split('\n').pop()), { early: true, done: true, text: true, close: true, short: ['$10M', '$2.5M', '$750K'], claim: true });
+});
+
+test('1,000 levels and ten ranks: flat late curve, rank-ups pay spins not chips, server keeps rank', () => {
+  const assert = require('assert');
+  const P = require('../src/profile');
+  assert.strictEqual(P.MAX_LEVEL, 1000);
+  for (const l of [1, 2, 50, 99, 100, 101, 400, 999, 1000]) { assert.strictEqual(P.levelFor(P.xpForLevel(l)), l, 'level ' + l); if (l > 1) assert.strictEqual(P.levelFor(P.xpForLevel(l) - 1), l - 1); }
+  assert.strictEqual(P.levelFor(1e15), 1000, 'capped at 1,000');
+  assert.strictEqual(P.xpForLevel(101) - P.xpForLevel(100), P.LATE_STEP);
+  assert.deepStrictEqual([1, 9, 24, 25, 75, 150, 250, 400, 550, 700, 850, 999, 1000].map(l => P.rankFor(l).name),
+    ['Bronze III', 'Bronze II', 'Bronze I', 'Silver III', 'Gold III', 'Platinum III', 'Diamond III', 'Master III', 'Grandmaster III', 'Champion III', 'Legend III', 'Legend I', 'Mythic']);
+  for (let l = 2; l <= 1000; l++) assert.ok(P.rankFor(l).index >= P.rankFor(l - 1).index, 'ranks never go down as levels go up');
+  for (const t of P.RANK_TIERS.slice(1)) assert.ok(P.ACHIEVEMENTS.some(a => a.id === 'rank_' + t.id), 'achievement for ' + t.name);
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const p = new P.Profile(); p.event = () => {}; const ev = [];
+    p.onUnlock(e => ev.push(e));
+    p.xp = P.xpForLevel(300); const b0 = p.bankroll, s0 = p.superSpins, m0 = p.megaSpins;
+    p.addXp(P.xpForLevel(301) - p.xp);
+    const lvl = ev.find(e => e.type === 'level');
+    p.xp = P.xpForLevel(399); ev.length = 0; const s1 = p.superSpins, m1 = p.megaSpins;
+    p.addXp(P.xpForLevel(400) - p.xp);
+    const rk = ev.find(e => e.type === 'rank');
+    p.xp = P.xpForLevel(1000) + 5e6; const top = p.levelProgress();
+    console.log(JSON.stringify({ reward: lvl.reward, rank: rk && rk.rank.name, mega: p.megaSpins - m1 >= 1, tierMega: rk && rk.megaSpins, top, master: !!p.achievements.rank_master }));
+  `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-rank-')) }) }).toString();
+  const o = JSON.parse(out.trim().split('\n').pop());
+  assert.strictEqual(o.reward, 50000, 'level-up chips stop growing after level 100');
+  assert.strictEqual(o.rank, 'Master III'); assert.strictEqual(o.tierMega, 1); assert.ok(o.mega);
+  assert.ok(o.master, 'rank achievement unlocks');
+  assert.deepStrictEqual(o.top, { level: 1000, frac: 1, toNext: 0, max: true });
 });
 
 test('crews: join, start and leave from the game; crews board adds members up', () => {

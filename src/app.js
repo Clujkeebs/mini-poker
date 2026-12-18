@@ -12,7 +12,7 @@ const { drawCard, drawBack } = require('./ui/cards');
 const config = require('./config');
 const tutorial = require('./ui/tutorial');
 const sound = require('./sound');
-const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward } = require('./profile');
+const { Profile, ACHIEVEMENTS, START_BANKROLL, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, MEGA_EVERY, MEGA_REEL, titleFor, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, MAX_LEVEL, RANK_TIERS, rankFor, prestigeReward } = require('./profile');
 // what a wheel prize was, in words
 const prizeText = p => p.unlock ? `the ${p.unlock.startsWith('felt') ? 'Jackpot felt' : 'Lucky Star card back'}! Equip it in Profile → Unlockables` : p.spins ? `+${p.spins} lucky-wheel spin` : p.superSpins ? `+${p.superSpins} super spin` : p.xp ? `+${fmt(p.xp)} XP` : `$${fmt(p.chips || 0)}${p.dupe ? ' (you already own that cosmetic)' : ''}`;
 const { Tracker } = require('./tracker');
@@ -389,13 +389,13 @@ function drawFx(cv) {
     const w = Math.min(cv.w - 2, 60), h = 9, x = Math.round((cv.w - w) / 2), slide = age < 250 ? Math.round((1 - age / 250) * -h) : Math.round(out * -h);
     const y = Math.max(1, Math.round(cv.h * 0.18)) + slide, bg = [16, 22, 40];
     sparkles(cv, cv.w / 2, y + 4, age, fx.seed, 26, 12, rainbow);
-    cv.box(x, y, w, h, col, bg, 'double');
-    const head = fx.prestige ? `✦ PRESTIGE ${fx.prestige} ✦` : '✦ L E V E L   U P ✦';
+    cv.box(x, y, w, h, fx.rankUp ? fx.rankUp.color : col, bg, 'double');
+    const head = fx.rankUp ? `◆ RANK UP: ${fx.rankUp.name.toUpperCase()} ◆` : fx.prestige ? `✦ PRESTIGE ${fx.prestige} ✦` : '✦ L E V E L   U P ✦';
     cv.text(x + Math.round((w - [...head].length) / 2), y + 1, head, col, bg, true);
     const num = String(fx.level), gw = [...num].reduce((a, ch) => a + BIG[ch][0].length + 1, -1);
     const bounce = age < 600 ? Math.round(Math.abs(Math.sin(age / 90)) * (1 - age / 600) * 1.5) : 0;
     bigWord(cv, x + w / 2, y + 2 - bounce, num, mix(T.white, col, 0.4), bg);
-    const sub = fx.prestige ? `+${fx.prestige * 10}% XP forever` : fx.title ? `Title: ${fx.title}` : '';
+    const sub = fx.rankUp ? `Level ${fx.level}` : fx.prestige ? `+${fx.prestige * 10}% XP forever` : fx.title ? `Title: ${fx.title}` : '';
     if (sub) cv.text(x + Math.round((w - sub.length) / 2), y + 7, sub, T.white, bg, true);
     return;
   }
@@ -555,7 +555,7 @@ function bar(cv, x, y, w, frac, c1, c2) {
 function profileLine(cv, y) {
   const lp = profile.levelProgress();
   const parts = [
-    [cfg.name || 'Player', T.cyan, true], ['  Lv ' + lp.level + ' ', T.white, true], ...(profile.prestige ? [['✦' + profile.prestige + ' ', [255, 120, 220], true]] : []), [profile.title, T.gold, true],
+    [cfg.name || 'Player', T.cyan, true], ['  Lv ' + lp.level + ' ', T.white, true], ...(profile.prestige ? [['✦' + profile.prestige + ' ', [255, 120, 220], true]] : []), [profile.title, T.gold, true], ['  ◆ ' + profile.rank.name, profile.rank.color, true],
   ];
   const right = `   Bankroll $${fmt(profile.bankroll)}   ★ ${profile.unlockedCount()}/${ACHIEVEMENTS.length}`;
   const total = parts.reduce((a, p) => a + p[0].length, 0) + 12 + right.length;
@@ -900,7 +900,7 @@ class StatsScreen {
     if (this.tab === 0) {
       const lp = profile.levelProgress();
       cv.text(x + 3, y + 3, cfg.name || 'Player', T.cyan, BOX_BG, true);
-      cv.text(x + 4 + (cfg.name || 'Player').length, y + 3, `Level ${lp.level} · ${profile.title}${profile.prestige ? ` · ✦ Prestige ${profile.prestige}` : ''}`, T.gold, BOX_BG, true);
+      cv.text(x + 4 + (cfg.name || 'Player').length, y + 3, `Level ${lp.level} · ${profile.title} · ◆ ${profile.rank.name}${profile.prestige ? ` · ✦ Prestige ${profile.prestige}` : ''}`, T.gold, BOX_BG, true);
       bar(cv, x + 3, y + 4, Math.min(30, w - 30), lp.frac, T.orange, T.gold);
       cv.text(x + 4 + Math.min(30, w - 30), y + 4, `${fmt(profile.xp)} XP · ${fmt(lp.toNext)} to next`, T.gray, BOX_BG);
       const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
@@ -1234,7 +1234,7 @@ function fetchGifts() {
 }
 
 const money = v => (v < 0 ? '-$' : '$') + fmt(Math.abs(v || 0));
-const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => (r.prestige ? `✦${r.prestige} ` : '') + `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`], ['crews', 'Crews', g => '$' + fmt(g.bankroll)]];
+const LB_TABS = [['bankroll', 'Richest', r => '$' + fmt(r.bankroll)], ['net', 'Net won', r => (r.net > 0 ? '+' : '') + money(r.net)], ['level', 'Level', r => (r.rank ? r.rank.split(' ')[0] + ' · ' : '') + (r.prestige ? `✦${r.prestige} ` : '') + `Lv ${r.level}`], ['biggestPot', 'Top pot', r => '$' + fmt(r.biggestPot)], ['sngWins', 'Tourneys', r => String(r.sngWins)], ['casinoBig', 'Casino', r => '$' + fmt(r.casinoBig != null ? r.casinoBig : r.slotBiggest)], ['rating', 'Skill', r => `${r.rating}${r.prov ? '?' : ''} ${r.prov ? require('./academy').ratingTitle(r.rating) : require('./academy').division(r.rating).name}${r.style ? ' · ' + r.style : ''}`], ['crews', 'Crews', g => '$' + fmt(g.bankroll)]];
 const tagRgb = hex => (/^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#ffcc5c').match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16));
 const CREW_HINT = 'Get a crew tag on your player card at mini-poker.up.railway.app';
 class LeaderboardScreen {
@@ -3030,10 +3030,37 @@ function pokerMenu() {
   ], { back: mainMenu, width: 52, footer: 'Cash games use your saved bankroll · Practice never does' }));
 }
 
+// The rank ladder: every tier, where you are on it, and how far to the next division.
+class RanksScreen {
+  constructor(back) { this.back = back; }
+  draw(cv) {
+    backdrop(cv);
+    const w = Math.min(cv.w - 2, 66), h = Math.min(cv.h - 2, RANK_TIERS.length + 12);
+    const { x, y } = centerBox(cv, w, h, '◆ Ranks');
+    const lv = profile.level, r = profile.rank, cx = x + Math.floor(w / 2);
+    cv.center(y + 2, `You: ◆ ${r.name} · level ${fmt(lv)} of ${fmt(MAX_LEVEL)}`, r.color, BOX_BG, true, cx);
+    cv.center(y + 3, r.nextAt ? `${fmt(r.nextAt - lv)} level${r.nextAt - lv === 1 ? '' : 's'} to ${rankFor(r.nextAt).name}` : 'The top of the ladder. Nothing above you.', T.gray, BOX_BG, false, cx);
+    RANK_TIERS.forEach((t, i) => {
+      const yy = y + 5 + i, mine = i === r.tier, done = i < r.tier, to = RANK_TIERS[i + 1] ? RANK_TIERS[i + 1].from - 1 : MAX_LEVEL;
+      const bar = 16, fill = mine ? Math.round(bar * Math.min(1, (lv - t.from + 1) / (to - t.from + 1))) : done ? bar : 0;
+      cv.text(x + 4, yy, mine ? '▶' : ' ', t.color, BOX_BG, true);
+      cv.text(x + 6, yy, '◆ ' + t.name, done || mine ? t.color : T.dim, BOX_BG, mine);
+      cv.text(x + 22, yy, t.from === MAX_LEVEL ? `Lv ${fmt(t.from)}` : `Lv ${t.from}-${to}`, done || mine ? T.white : T.dim, BOX_BG);
+      cv.text(x + 38, yy, '█'.repeat(fill) + '░'.repeat(bar - fill), done || mine ? t.color : T.faint || T.dim, BOX_BG);
+    });
+    cv.center(y + h - 5, 'Divisions go III → II → I inside each tier.', T.gray, BOX_BG, false, cx);
+    cv.center(y + h - 4, 'New division: +1 super spin · New tier: +1 MEGA spin', T.gray, BOX_BG, false, cx);
+    cv.center(y + h - 3, 'Your rank shows on every leaderboard.', T.gray, BOX_BG, false, cx);
+    cv.center(cv.h - 1, 'any key to go back', T.dim);
+  }
+  key() { this.back(); }
+}
+
 function profileMenu() {
   setScreen(new Menu('PROFILE', [
     { label: 'Leaderboards', right: () => (myRank ? `#${fmt(myRank.rank)} of ${fmt(myRank.players)}` : 'worldwide'), hint: () => (myRank && myRank.ahead ? `Next to catch: ${myRank.ahead.name}, $${fmt(Math.max(1, myRank.ahead.value - myRank.mine))} ahead of you on the Richest board` : myRank && myRank.rank === 1 ? 'You are the richest player in the world. Stay there!' : 'Everyone who plays, worldwide: richest, highest level, biggest wins'), action: () => setScreen(new LeaderboardScreen(profileMenu)) },
     { label: 'Stats', hint: 'Your career at a glance', action: () => setScreen(new StatsScreen(profileMenu)) },
+    { label: '◆ Ranks', right: () => profile.rank.name, hint: () => (profile.rank.nextAt ? `${profile.rank.nextAt - profile.level} levels to ${rankFor(profile.rank.nextAt).name} · 1,000 levels, ten ranks` : 'Mythic: the top of the ladder'), action: () => setScreen(new RanksScreen(profileMenu)) },
     { label: 'Achievements', right: () => `${profile.unlockedCount()}/${ACHIEVEMENTS.length}`, hint: () => { const c = profile.closestAchievement(); return c ? `Closest: ${c.a.name} · ${c.p[0].toLocaleString('en-US')}/${c.p[1].toLocaleString('en-US')} (${Math.floor(c.f * 100)}%)` : 'Including hidden ones…'; }, action: () => { const s = new StatsScreen(profileMenu); s.tab = 1; setScreen(s); } },
     { label: 'Daily challenges', right: () => `${profile.ensureChallenges().list.filter(c => c.done).length}/${profile.ensureChallenges().list.length}`, hint: 'New challenges every day', action: () => setScreen(new ChallengesScreen(profileMenu)) },
     { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, plus one each time you level up: up to $10,000, or the ★$50,000★ jackpot', action: () => setScreen(new LuckyWheelScreen(profileMenu)) },
@@ -3220,6 +3247,7 @@ function run(argv) {
       else { toast('GIFT FROM THE HOUSE', `${parts.join(' · ')} · ${e.note}`, T.green); sound.play('win', { minGap: 0 }); }
     }
     else if (e.type === 'prestige') { if (T.animations !== false) showFx({ type: 'level', level: 1, prestige: e.prestige }); toast(`✦ PRESTIGE ${e.prestige}! Back to level 1`, `+${e.reward.megaSpins} MEGA spin${e.reward.megaSpins === 1 ? '' : 's'} · +${e.reward.superSpins} super spins · you now earn ${e.prestige * 10}% more XP`, [255, 120, 220]); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
+    else if (e.type === 'rank') { if (T.animations !== false) showFx({ type: 'level', level: profile.level, rankUp: e.rank }); toast(`RANK UP! ◆ ${e.rank.name}`, `${e.megaSpins ? `+${e.megaSpins} MEGA spin${e.megaSpins === 1 ? '' : 's'}` : ''}${e.megaSpins && e.superSpins ? ' · ' : ''}${e.superSpins ? `+${e.superSpins} super spin${e.superSpins === 1 ? '' : 's'}` : ''} · Profile → Ranks to see the ladder`, e.rank.color); }
     else if (e.type === 'level') { if (T.animations !== false) showFx({ type: 'level', level: e.level, title: e.title }); toast(`LEVEL UP! Lv ${e.level}`, `You are now a ${e.title} · +$${fmt(e.reward || 0)} · +${e.spins || 1} wheel spin${e.superSpins ? ` · +${e.superSpins} SUPER spin` : ''}${e.megaSpins ? ` · +${e.megaSpins} MEGA spin` : ''}`, T.cyan); setTimeout(() => sound.play('levelup', { minGap: 0 }), 600); }
     if (e.type === 'achievement' || e.type === 'level') setTimeout(checkNewUnlocks, 1800);
     if (e.type === 'near') { toast('ALMOST THERE', `${e.ach.name}: ${fmt(e.cur)}/${fmt(e.goal)} · ${e.ach.desc}`, T.cyan); sound.play('select', { minGap: 0 }); }
@@ -3298,4 +3326,4 @@ function run(argv) {
   if (!cmd || cmd === 'poker') setScreen(new Intro(start)); else start();
 }
 
-module.exports = { run, _test: { startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };
+module.exports = { run, _test: { RanksScreen, startScratchGift, scratchKey, drawScratchGift, scratchState: () => scratchGift, shortMoney, showFx, drawFx, fxKey, fxState: () => fx, drawCosmetic, crewMenu, setCrew, toast, drawToasts, profileMenu, prestigeScreen, drawBigGift, setBigGift: g => { bigGift = g; }, ReplayScreen, exportHistory, openReplay, handHistory: () => sessionHands, LockerScreen, LuckyWheelScreen, MegaWheelScreen, SpinAllScreen, spinAll, CrashScreen, CasinoLobby, LeaderboardScreen, pokerMenu, mainMenu, current: () => current, Menu, GameScreen, Prompt, Settings, Help, StatsScreen, setCfg: c => { cfg = c; tutorial.init(c, () => {}); }, setProfile: p => { profile = p; initAcademy(); }, LevelPicker, academyMenu, AcademyHome, QuizScreen, CourseMap, JukeboxScreen, SkillReport, academy: () => academy, sngMenu, startSpin, TourneyRecord, SPIN_TIERS, tierFromRef, resumeSng, startSng, startLesson, startCoached, careerMenu, GlossaryScreen, PublicLobby } };

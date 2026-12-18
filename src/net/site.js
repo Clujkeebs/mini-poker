@@ -188,7 +188,7 @@ function stats(ctx) {
   const crews = ctx.cards ? new Set(rows.map(r => (ctx.cards.publicCard(r.id) || {}).tag).filter(Boolean)).size : 0;
   const hands = rows.reduce((a, r) => a + (r.hands || 0), 0);
   const n = v => Number(v).toLocaleString('en-US');
-  const items = [[n(rows.length), 'players this season'], [n(hands), 'hands played'], ...(crews ? [[n(crews), crews === 1 ? 'crew' : 'crews']] : []), ['100', 'levels + 10 prestiges'], [n(P.ACHIEVEMENTS.length), 'achievements'], ['18', 'casino games']];
+  const items = [[n(rows.length), 'players this season'], [n(hands), 'hands played'], ...(crews ? [[n(crews), crews === 1 ? 'crew' : 'crews']] : []), ['1,000', 'levels · 10 ranks'], [n(P.ACHIEVEMENTS.length), 'achievements'], ['18', 'casino games']];
   return `<section class="statstrip" aria-label="Mini Poker in numbers"><div class="wrap"><ul>${items.map(([v, l]) => `<li><b>${v}</b><span>${l}</span></li>`).join('')}</ul></div></section>`;
 }
 
@@ -255,6 +255,7 @@ ${stats(ctx)}
 <section class="band alt" id="new"><div class="wrap">
   <h2>Just added.</h2>
   <ul class="menu">
+    <li><a href="/games#progress">${suit('✦', 1)}<span><b>1,000 levels and ranks</b><span>Climb from Bronze to Mythic: ten ranks, each with three divisions, and a super or MEGA spin for every rank up.</span></span></a></li>
     <li><a href="/games#progress">${suit('✦', 1)}<span><b>Prestige</b><span>Hit level 100 and start again from level 1 with a ✦ star by your name. You keep your chips and unlocks, earn 10% more XP per star, and get mega spins. Up to 10 stars.</span></span></a></li>
     <li><a href="/leaderboard/crews">${suit('♣', 0)}<span><b>Crews</b><span>Pick a 2-4 letter tag in the game. Everyone with the same tag is one crew, and your chips count toward its total on the Crews board.</span></span></a></li>
     <li><a href="/games#progress">${suit('♦', 1)}<span><b>${P.UNLOCKS.filter(u => !u.supporter).length} felts and card backs</b><span>17 new ones for levels 50 to 100, prestige and big achievements, each shown off with a full-screen reveal when you unlock it.</span></span></a></li>
@@ -281,7 +282,7 @@ ${block('poker', 'Poker · Career', "Cash games from The Basement to the Yacht."
 ${block('spin', 'Tournaments', 'Sit &amp; Go, Bounties, Freerolls, and Spin &amp; Go jackpots up to the <em>Million Spin</em>.', 'Six-max Sit &amp; Go tournaments pay the top three. In a Spin &amp; Go, three players buy in and a wheel decides the prize: 2× most of the time, 1000× if the poker gods smile. There are three Spin levels: $1,000, the $25,000 High Roller Spin, and the $1,000,000 Million Spin on its own gold table. In a Bounty Sit &amp; Go, every player you knock out pays you on the spot. Broke? The Turbo Freeroll is free.', ['Spin &amp; Go at $1K, $25K and $1M buy-ins', 'Bounty Sit &amp; Go: get paid for every knockout', 'Tournament record: wins, profit, ROI, biggest Spin'], null)}
 ${block('casino', 'Casino', '18 games on one floor.', 'Table games: Blackjack (with a coach and side bets), Roulette, Baccarat, Three Card Poker, Casino War, Video Poker, Sic Bo, Big Wheel and the Derby. Instant games: three slot machines, Crash, Plinko, Dice, Mines, Hi-Lo, Keno, Tower and Scratchers.', null, terminal('t-casino', { scenes: [['slots', 'Slots'], ['crash', 'Crash'], ['blackjack', 'Blackjack'], ['plinko', 'Plinko'], ['mines', 'Mines'], ['videopoker', 'Video Poker'], ['roulette', 'Roulette'], ['casino', 'Lobby']], title: 'mini poker · casino' }))}
 ${block('friends', 'Multiplayer', 'Your friends, one room code.', 'Create a private table and share the 6-letter code, or sit at the public table with whoever is online. There\'s chat and reconnects, and bots fill empty seats. On the same Wi-Fi, one person can host with no internet at all.', ['<code>npx mini-poker host</code> · create a table', '<code>npx mini-poker join K7QX</code> · join one', 'Online blackjack tables too'], null)}
-${block('progress', 'Progress', 'Levels, achievements, unlockables.', `Go from Fish to Immortal across 100 levels, then prestige up to 10 times for a ✦ star by your name. There are ${P.ACHIEVEMENTS.length} achievements (${P.ACHIEVEMENTS.filter(a => a.hidden).length} of them hidden), ${P.CHALLENGES.length} daily challenges, a daily lucky wheel, and ${P.UNLOCKS.filter(u => !u.supporter).length} felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.`, null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
+${block('progress', 'Progress', 'Levels, achievements, unlockables.', `Climb 1,000 levels and ten ranks, from Bronze to Mythic, with titles from Fish to The One. From level 100 you can prestige up to 10 times for a ✦ star by your name. There are ${P.ACHIEVEMENTS.length} achievements (${P.ACHIEVEMENTS.filter(a => a.hidden).length} of them hidden), ${P.CHALLENGES.length} daily challenges, a daily lucky wheel, and ${P.UNLOCKS.filter(u => !u.supporter).length} felts and card backs to unlock. Every one of them can go on your <a href="/studio">player card</a>.`, null, terminal('t-menu', { scenes: [['menu', 'Menu']], single: 'menu', title: 'mini poker' }))}
 `});
 }
 
@@ -504,7 +505,7 @@ function makeSite(ctx) {
   const sid = req => cards.session(cookie(req, 'mp_s'));
   const findByPid = pid => board.all().find(r => cards.pid(r.id) === pid);
   const rankOf = (id) => { board.all(); const s = board.cache.sorted, out = {}; for (const [slug, key] of LB) { if (!s[key]) continue; const i = s[key].findIndex(r => r.id === id); if (i >= 0) out[slug] = i + 1; } return out; };
-  const rowOut = r => Object.assign({ pid: cards.pid(r.id), name: r.name, level: r.level, prestige: r.prestige || 0, bankroll: r.bankroll, net: r.net || 0, biggestPot: r.biggestPot, sngWins: r.sngWins, casinoBig: r.casinoBig != null ? r.casinoBig : r.slotBiggest, hands: r.hands, src: r.src }, { card: cards.publicCard(r.id) });
+  const rowOut = r => Object.assign({ pid: cards.pid(r.id), name: r.name, level: r.level, rank: P.rankFor(r.level || 1).name, prestige: r.prestige || 0, bankroll: r.bankroll, net: r.net || 0, biggestPot: r.biggestPot, sngWins: r.sngWins, casinoBig: r.casinoBig != null ? r.casinoBig : r.slotBiggest, hands: r.hands, src: r.src }, { card: cards.publicCard(r.id) });
 
   return function handle(req, res, url) {
     const m = req.method;
