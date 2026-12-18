@@ -267,6 +267,7 @@ const VENUES = {
   crash:      { felt: 'midnight', back: 'neon', deck: 'two' },
   dice:       { felt: 'charcoal', back: 'ruby', deck: 'two' },
   limbo:      { felt: 'charcoal', back: 'ruby', deck: 'two' },
+  cases:      { felt: 'charcoal', back: 'royalgold', deck: 'two' },
   dragontiger: { felt: 'crimson', back: 'royalgold', deck: 'two' },
   reddog:     { felt: 'crimson', back: 'crimson', deck: 'two' },
   plinko:     { felt: 'violet', back: 'sunset', deck: 'two' },
@@ -315,6 +316,7 @@ const CHIPSETS = {
   goldrank: { label: 'Gold Rank', colors: rampC([255, 236, 150], [170, 120, 20]) },
   diamondrank: { label: 'Diamond Rank', colors: rampC([230, 250, 255], [60, 140, 230]) },
   mythicrank: { label: 'Mythic Rank', colors: alt([255, 120, 220], [255, 255, 255], [255, 200, 120]) },
+  vault: { label: 'Vault Gold', colors: alt([255, 200, 60], [170, 100, 255], [255, 90, 190], [120, 230, 255]) },
   crewcolors: { label: 'Crew Colors', colors: alt([255, 107, 107], [255, 255, 255], [80, 170, 255], [242, 193, 78]) },
   royalflush: { label: 'Royal Flush', colors: alt([240, 200, 90], [200, 36, 48], [40, 40, 48]) },
 };

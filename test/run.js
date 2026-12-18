@@ -590,6 +590,40 @@ test('12 slot machines, all paying back 95-99%; 3 scratch tickets ~95%', () => {
   }
 });
 
+test('spin shop: spins cost far more than they pay, the price doubles, 5 a day, never on credit', () => {
+  const assert = require('assert');
+  const out = require('child_process').execFileSync(process.execPath, ['-e', `
+    const P = require(${JSON.stringify(path.join(__dirname, '../src/profile'))});
+    const p = new P.Profile(); p.event = () => {}; p.unlock = () => {}; p.bankroll = 1e9;
+    const prices = []; for (let i = 0; i < 6; i++) { const r = p.buySpin('mega'); prices.push(r.ok ? r.price : r.error); }
+    const megas = p.megaSpins; p.bankroll = 10;
+    console.log(JSON.stringify({ prices, megas, broke: p.buySpin('lucky'), bank: p.bankroll }));
+  `], { env: Object.assign({}, process.env, { HOME: fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-shop-')), HOLDEM_SERVER: 'localhost:1' }) }).toString();
+  const r = JSON.parse(out.trim().split('\n').pop());
+  assert.deepStrictEqual(r.prices.slice(0, 5), [5e6, 1e7, 2e7, 4e7, 8e7], 'the price doubles with each buy');
+  assert.ok(/Sold out/.test(r.prices[5]) && r.megas === 5, 'five a day');
+  assert.ok(!r.broke.ok && r.bank === 10, 'no chips, no spin');
+  // what each spin pays on average (chips; spin and cosmetic slots counted generously)
+  const P = require('../src/profile'), N = P.LUCKY_PRIZES.length;
+  const ev = k => { let e = 0; for (let i = 0; i < N; i++) { const pr = i === N - 1 ? 0.02 : 0.98 / (N - 1), it = P.WHEEL_ITEMS[k][i]; e += pr * (it ? (it.spins || it.superSpins ? 2 : 1) * (k === 'super' ? 50000 : 5000) : (k === 'super' ? P.SUPER_PRIZES : P.LUCKY_PRIZES)[i]); } return e; };
+  const w = P.MEGA_WEIGHTS, t = w.reduce((a, b) => a + b), mega = 6 * P.MEGA_REEL.reduce((a, v, i) => a + v * w[i] / t, 0);
+  for (const [k, v] of [['lucky', ev('lucky')], ['super', ev('super')], ['mega', mega]]) assert.ok(P.SPIN_SHOP[k] > 5 * v, k + ' spin costs over 5x what it pays');
+});
+
+test('vault cases pay back under 90%, land on the rolled prize, and a Legendary unlocks the Vault chip set', () => {
+  const assert = require('assert');
+  const C = require('../src/casino/cases');
+  assert.ok(C.RTP < 0.9 && C.RTP > 0.8, 'payback ' + C.RTP);
+  assert.strictEqual(C.TIERS.reduce((a, t) => a + t.odds, 0), 1000);
+  let n = 0; const seen = [0, 0, 0, 0, 0]; for (let i = 0; i < 1000; i++) seen[C.rollTier(() => (i + 0.5) / 1000)]++;
+  assert.deepStrictEqual(seen, C.TIERS.map(t => t.odds), 'odds match the table exactly');
+  const P = require('../src/profile');
+  assert.ok(P.ACHIEVEMENTS.find(a => a.id === 'h_case_gold') && P.CHIP_SETS.find(c => c.key === 'vault' && c.ach === 'h_case_gold'));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  assert.ok(src.includes("{ id: 'cases', cat: 1,"), 'in the casino lobby');
+  for (const id of ['cases', 'limbo', 'dt', 'reddog']) assert.ok(require('../src/ui/tutorial').has(id), id + ' has a how-to-play');
+});
+
 test('every sound effect fades out instead of cutting off (no click at the end)', () => {
   const assert = require('assert');
   const { SOUNDS } = require('../src/sound')._render;
@@ -645,7 +679,7 @@ test('new casino games keep a house edge: Limbo, Dragon Tiger, Red Dog', () => {
 
 test('instant games use their own stage, not the card-table felt', () => {
   const fs = require('fs'), path = require('path');
-  for (const g of ['plinko', 'dice', 'hilo', 'scratch', 'mines', 'crash', 'keno', 'tower', 'limbo'])
+  for (const g of ['plinko', 'dice', 'hilo', 'scratch', 'mines', 'crash', 'keno', 'tower', 'limbo', 'cases'])
     require('assert').ok(!/drawFelt\(/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'casino', g + '.js'), 'utf8')), g);
 });
 
@@ -1495,7 +1529,8 @@ test('crews: join, start and leave from the game; crews board adds members up', 
       await post('/score', { id: 'aaaa11112222', name: 'Alice', xp: 500, bankroll: 20000 });
       await post('/score', { id: 'bbbb33334444', name: 'Bob', xp: 100, bankroll: 5000 });
       r.start = await post('/api/crew', { id: 'aaaa11112222', tag: 'aces', tagColor: '#ff6b6b' });
-      r.join = await post('/api/crew', { id: 'bbbb33334444', tag: 'ACES', tagColor: '#ff6b6b' });
+      r.noCode = await post('/api/crew', { id: 'bbbb33334444', tag: 'ACES' });
+      r.join = await post('/api/crew', { id: 'bbbb33334444', tag: 'ACES', tagColor: '#ff6b6b', code: r.start.crew.code });
       r.bad = await post('/api/crew', { id: 'bbbb33334444', tag: 'X' });
       r.long = await post('/api/crew', { id: 'bbbb33334444', tag: 'TOOLONG' });
       let lb = await (await fetch(B + '/leaderboard?id=bbbb33334444')).json();
@@ -1510,7 +1545,8 @@ test('crews: join, start and leave from the game; crews board adds members up', 
   `]).toString();
   const r = JSON.parse(out.trim().split('\n').pop());
   assert.deepStrictEqual([r.start.ok, r.start.tag, r.start.tagColor], [true, 'ACES', '#ff6b6b'], 'a crew tag is cleaned up and saved');
-  assert.ok(r.join.ok);
+  assert.ok(!r.noCode.ok && r.noCode.needsCode, 'joining any crew needs its invite code');
+  assert.ok(r.join.ok && r.join.crew.code, 'with the code you join; members of a public crew see the code');
   assert.ok(!r.bad.ok && !r.long.ok, 'tags must be 2 to 4 letters or numbers');
   assert.strictEqual(r.myTag, 'ACES');
   assert.deepStrictEqual(r.crews.map(g => [g.tag, g.members, g.bankroll, g.captain]), [['ACES', 2, 25000, 'Alice']], 'both players count toward the crew');
@@ -1580,7 +1616,7 @@ test('crew perks: more XP, daily lucky + super spin for crews of 2+, no chips, o
   assert.strictEqual(r.left, 100, 'leaving the crew ends the XP bonus');
 });
 
-test('crews can be public or private: private needs the invite code, only the captain changes it', () => {
+test('crews need an invite code to join; private crews hide it from members, only the captain changes it', () => {
   const data = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp-crewp-'));
   const out = require('child_process').execFileSync(process.execPath, ['-e', `
     process.env.DATA_DIR = ${JSON.stringify(data)};
@@ -1603,8 +1639,10 @@ test('crews can be public or private: private needs the invite code, only the ca
       r.oldCode = await post('/api/crew', { id: C, tag: 'VIP', code });
       r.pub = await post('/api/crew', { id: A, action: 'public' });
       r.open = await post('/api/crew', { id: C, tag: 'VIP' });
+      r.openCode = await post('/api/crew', { id: C, tag: 'VIP', code: r.newcode.code });
       r.pubStart = await post('/api/crew', { id: C, tag: 'OPEN' });
       r.anyone = await post('/api/crew', { id: Bo, tag: 'OPEN' });
+      r.anyoneCode = await post('/api/crew', { id: Bo, tag: 'OPEN', code: r.pubStart.crew.code });
       // the captain leaves: a member can take over
       await post('/api/crew', { id: C, tag: '' });
       r.takeover = await post('/api/crew', { id: Bo, action: 'private' });
@@ -1620,8 +1658,8 @@ test('crews can be public or private: private needs the invite code, only the ca
   assert.strictEqual(r.listPrivate, true); assert.strictEqual(r.web.private, true, 'website shows it as private');
   assert.deepStrictEqual(r.bobInfo, { tag: 'VIP', private: true, captain: false }, 'member view hides the code');
   assert.ok(r.newcode.ok && r.newcode.code !== code && !r.oldCode.ok, 'a new code stops the old one working');
-  assert.ok(r.pub.ok && !r.pub.private && r.open.ok, 'public crews let anyone in');
-  assert.ok(r.pubStart.ok && r.anyone.ok, 'a crew is public unless you choose private');
+  assert.ok(r.pub.ok && !r.pub.private && !r.open.ok && r.openCode.ok && r.openCode.crew.code === r.newcode.code, 'public crews still need the code, and their members can see it');
+  assert.ok(r.pubStart.ok && !r.pubStart.crew.private && r.pubStart.crew.code && !r.anyone.ok && r.anyoneCode.ok, 'every new crew gets a code; nobody joins without it');
   assert.ok(r.takeover.ok && r.takeover.captain && r.takeover.code, 'when the captain leaves, a member can take over');
 });
 

@@ -169,6 +169,7 @@ const ACHIEVEMENTS = [
   // more hidden ones
   { id: 'h_crash_close', name: 'Threading the Needle', desc: 'Cash out of Crash within 3% of the crash point', xp: 100, hidden: true },
   { id: 'h_lucky7', name: 'Lucky Sevens', desc: 'Have a bankroll of exactly $77,777', xp: 77, hidden: true },
+  { id: 'h_case_gold', name: 'Vault Breaker', desc: 'Pull a Legendary from a Vault Case', xp: 150, hidden: true },
   { id: 'h_limbo', name: 'Limbo Legend', desc: 'Win a Limbo round at 100× or more', xp: 120, hidden: true },
   { id: 'h_dt_tie', name: 'Mirror Match', desc: 'Win a tie bet in Dragon Tiger', xp: 60, hidden: true },
   { id: 'h_reddog', name: 'Thread the Needle', desc: 'Win Red Dog on a one-rank spread', xp: 60, hidden: true },
@@ -273,11 +274,16 @@ const WHEEL_ITEMS = {
   super: { 2: { superSpins: 1, label: '+1 SUPER' }, 6: { xp: 2500, label: '+2.5K XP' }, 9: { unlock: 'felt:jackpot', label: '★ FELT' } },
 };
 const DUPE_CHIPS = { lucky: 5000, super: 50000 };
+// Spin shop: buy wheel spins with chips (never real money). Priced about ten times what a spin pays
+// on average (lucky ~$5K, super ~$50K, mega ~$345K), so buying spins always costs chips over time.
+// Each one bought doubles the price for the rest of the day, and you can buy 5 of each per day.
+const SPIN_SHOP = { lucky: 50000, super: 500000, mega: 5000000 };
+const SPIN_SHOP_DAILY = 5;
 
 const TITLES = [[1, 'Fish'], [3, 'Rookie'], [6, 'Regular'], [10, 'Grinder'], [15, 'Card Sharp'], [21, 'Shark'], [28, 'High Roller'], [36, 'Legend'], [45, 'Ace'], [55, 'Whale'], [65, 'Hall of Famer'], [80, 'Poker God'], [100, 'Immortal'], [150, 'Titan'], [250, 'Demigod'], [400, 'Celestial'], [550, 'Eternal'], [700, 'Cosmic'], [850, 'Transcendent'], [1000, 'The One']];
 
 // XP per round by game: quick-fire games earn much less than slow table games
-const CASINO_XP_RATE = { limbo: 0.12, dt: 0.4, reddog: 0.6, plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
+const CASINO_XP_RATE = { cases: 0.06, limbo: 0.12, dt: 0.4, reddog: 0.6, plinko: 0.06, dice: 0.12, hilo: 0.15, keno: 0.2, mines: 0.2, crash: 0.25, tower: 0.25, scratch: 0.25, slot: 0.2, wheel: 0.3, rou: 0.5, sicbo: 0.4, war: 0.4, bac: 0.6, tcp: 0.7, vp: 0.5, derby: 0.6, bjo: 0.8, blackjack: 0.8 };
 const CASINO_XP_DAY = 120;
 const LEVEL_MILESTONES = [5, 10, 25, 45, 60, 80, 100, 250, 500, 750, 1000];
 // Ranks: ten tiers across the 1,000 levels, each split into divisions III, II and I
@@ -316,7 +322,7 @@ const CHIP_SETS = [
   { key: 'ruby', level: 20 }, { key: 'jade', level: 40 }, { key: 'midnight', level: 120 }, { key: 'aurora', level: 200 }, { key: 'neon', level: 300 },
   { key: 'lava', level: 450 }, { key: 'glacier', level: 600 }, { key: 'bullion', level: 800 }, { key: 'cosmic', level: 1000 },
   ...Array.from({ length: 10 }, (_, i) => ({ key: 'star' + (i + 1), prestige: i + 1 })),
-  { key: 'goldrank', ach: 'rank_gold' }, { key: 'diamondrank', ach: 'rank_diamond' }, { key: 'mythicrank', ach: 'rank_mythic' }, { key: 'royalflush', ach: 'royal' }, { key: 'crewcolors', ach: 'crew_join' },
+  { key: 'goldrank', ach: 'rank_gold' }, { key: 'diamondrank', ach: 'rank_diamond' }, { key: 'mythicrank', ach: 'rank_mythic' }, { key: 'royalflush', ach: 'royal' }, { key: 'crewcolors', ach: 'crew_join' }, { key: 'vault', ach: 'h_case_gold' },
 ];
 // Level curve: reaching level L takes 10·n² + 40·n XP (n = L − 1). Early levels come every
 // few dozen hands; level 45 takes under half the XP the old 25·n² curve needed.
@@ -370,6 +376,7 @@ class Profile {
     this.megaSpins = d.megaSpins || 0; // banked mega-wheel spins
     this.megaBackfill = !!d.megaBackfill;
     this.wheelItems = Array.isArray(d.wheelItems) ? d.wheelItems : []; // cosmetics won on the wheels
+    this.spinShop = d.spinShop && typeof d.spinShop === 'object' ? d.spinShop : null; // spins bought today
     this.prestige = Math.max(0, Math.min(PRESTIGE_MAX, Math.floor(Number(d.prestige) || 0)));
     this.peakLevel = Math.max(0, Math.floor(Number(d.peakLevel) || 0)); // highest level before a prestige
     this.xpFrac = Number(d.xpFrac) || 0;
@@ -442,6 +449,22 @@ class Profile {
   hasChipSet(c) { if (typeof c === 'string') c = CHIP_SETS.find(x => x.key === c); if (!c) return false; return c.prestige ? (this.prestige || 0) >= c.prestige : c.ach ? !!this.achievements[c.ach] : this.bestLevel >= c.level; }
   chipSetReq(c) { if (c.prestige) return `Reach prestige ${c.prestige} (✦${c.prestige})`; if (c.ach) { const a = ACHIEVEMENTS.find(x => x.id === c.ach); return a ? (a.hidden && !this.achievements[a.id] ? 'A hidden achievement' : `Achievement: ${a.name}`) : '?'; } return `Reach level ${c.level}`; }
   ownedChipSets() { return CHIP_SETS.filter(c => this.hasChipSet(c)).map(c => c.key); }
+  // ── spin shop ──
+  boughtToday(kind) { const s = this.spinShop; return s && s.date === new Date().toLocaleDateString('en-CA') ? s[kind] || 0 : 0; }
+  spinPrice(kind) { return SPIN_SHOP[kind] * Math.pow(2, this.boughtToday(kind)); }
+  buySpin(kind) {
+    if (!SPIN_SHOP[kind]) return { ok: false, error: 'No such wheel' };
+    const n = this.boughtToday(kind), price = this.spinPrice(kind);
+    if (n >= SPIN_SHOP_DAILY) return { ok: false, error: `Sold out: ${SPIN_SHOP_DAILY} a day` };
+    if (this.bankroll < price) return { ok: false, error: 'Not enough chips', price };
+    const today = new Date().toLocaleDateString('en-CA');
+    if (!this.spinShop || this.spinShop.date !== today) this.spinShop = { date: today };
+    this.spinShop[kind] = n + 1;
+    this.bankroll -= price; this.earned(-price);
+    if (kind === 'mega') this.megaSpins++; else if (kind === 'super') this.superSpins++; else this.spins++;
+    this.save();
+    return { ok: true, price, next: this.spinPrice(kind), left: SPIN_SHOP_DAILY - n - 1 };
+  }
   // ── daily lucky wheel ──
   dailyReady() { return this.lastSpin !== new Date().toLocaleDateString('en-CA'); }
   spinReady(kind) { return kind === 'mega' ? this.megaSpins > 0 : kind === 'super' ? this.superSpins > 0 : this.dailyReady() || this.spins > 0; }
@@ -549,7 +572,7 @@ class Profile {
     for (const fn of this.listeners) fn({ type: 'near', ach: c.a, cur: c.p[0], goal: c.p[1] });
   }
   _write() {
-    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, lastCrewDay: this.lastCrewDay, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, prestige: this.prestige, peakLevel: this.peakLevel, xpFrac: this.xpFrac, wheelItems: this.wheelItems, savedTourney: this.savedTourney, savedAt: Date.now() });
+    writeJSON(PROFILE, { resetId: this.resetId, bankroll: this.bankroll, inPlay: this.inPlay, xp: this.xp, stats: this.stats, achievements: this.achievements, history: this.history.slice(-30), lastRefill: this.lastRefill, lastBonus: this.lastBonus, gifts: this.gifts.slice(-200), streak: this.streak, challenges: this.challenges, lastSpin: this.lastSpin, lastCrewDay: this.lastCrewDay, supporter: this.supporter, spins: this.spins, superSpins: this.superSpins, spinBackfill: this.spinBackfill, megaSpins: this.megaSpins, megaBackfill: this.megaBackfill, curve2: this.curve2, prestige: this.prestige, peakLevel: this.peakLevel, xpFrac: this.xpFrac, wheelItems: this.wheelItems, spinShop: this.spinShop, savedTourney: this.savedTourney, savedAt: Date.now() });
   }
   get level() { return levelFor(this.xp); }
   get title() { return titleFor(this.level); }
@@ -764,4 +787,4 @@ class Profile {
   }
 }
 
-module.exports = { giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP, CHIP_SETS, crewXpBonus, CREW_DAILY };
+module.exports = { SPIN_SHOP, SPIN_SHOP_DAILY, giftValid, giftMessage, GIFT_PUBLIC_KEY, CASINO_XP_RATE, CASINO_XP_DAY, Profile, ACHIEVEMENTS, START_BANKROLL, titleFor, levelFor, CHALLENGES, UNLOCKS, LUCKY_PRIZES, SUPER_PRIZES, SUPER_EVERY, WHEEL_ITEMS, DUPE_CHIPS, MEGA_EVERY, MEGA_REEL, MEGA_WEIGHTS, DAILY_COUNT, TITLES, xpForLevel, LEVEL_MILESTONES, PRESTIGE_LEVEL, PRESTIGE_MAX, PRESTIGE_XP, prestigeReward, MAX_LEVEL, RANK_TIERS, rankFor, LATE_STEP, CHIP_SETS, crewXpBonus, CREW_DAILY };

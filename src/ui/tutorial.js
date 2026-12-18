@@ -101,6 +101,20 @@ const TUTORIALS = {
     { title: 'The goal', body: ['Six horses race. Pick the winner.', 'Each horse has odds: favourites win often but pay less, longshots pay big.'] },
     { title: 'Controls', body: ['› ↑↓ or 1-6 pick a horse · ←→ bet · Space start the race', 'The number next to each horse is what $1 returns if it wins (3.5× = $3.50).', 'Odds change every race. The form line shows recent finishes (1 = won).'], tip: 'Favourites and longshots pay back the same over time. Longshots are just wilder.' },
   ] },
+  cases: { name: 'Vault Cases', pages: [
+    { title: 'How it works', body: ['Pick a case (←→ or 1-4) and press Space to open it.', 'A strip of prizes rolls past the marker and slows down. Whatever stops under the marker is yours.', 'Each prize pays a multiple of the case price.'] },
+    { title: 'Rarities', body: ['Common 60% pays 0.25× · Uncommon 25% pays 0.7× · Rare 10% pays 1.8×', 'Epic 4% pays 4.5× · Legendary 1% pays 20×', 'Payback is about 88.5%: cases cost chips over time, so open them for fun.', 'A Legendary also unlocks the Vault Gold chip set.'], tip: 'Space while it rolls skips to the result.' },
+  ] },
+  limbo: { name: 'Limbo', pages: [
+    { title: 'How it works', body: ['Pick a target multiplier with ↑↓, from 1.01× up to 1,000×.', 'A random multiplier is drawn. If it is at least your target, you win your bet times the target.', 'Higher targets win less often: 2× wins about 48.5% of the time, 100× about 1%.', 'Payback is 97% at every target.'], tip: 'A auto-plays 10 rounds; any key stops it.' },
+  ] },
+  dt: { name: 'Dragon Tiger', pages: [
+    { title: 'How it works', body: ['One card goes to the Dragon, one to the Tiger. The higher card wins. Aces are low, kings high.', 'Bet on Dragon (D) or Tiger (T): it pays 1:1. If the cards tie you lose only half.', 'Tie bet (E): an extra bet the same size, pays 11:1 when the cards tie.'], tip: 'The row of dots shows recent winners.' },
+  ] },
+  reddog: { name: 'Red Dog', pages: [
+    { title: 'How it works', body: ['Two cards are dealt face up. Aces are high.', 'If a third card lands between them, you win. The narrower the gap, the bigger the pay:', 'a gap of 1 rank pays 5:1 · 2 ranks 4:1 · 3 ranks 2:1 · 4 or more 1:1.', 'Cards next to each other push. A pair deals a third card: three of a kind pays 11:1.'] },
+    { title: 'Raising', body: ['After the first two cards, R raises (doubles your bet) and Space stands.'], tip: 'Raise when the gap is 7 ranks or more.' },
+  ] },
   scratch: { name: 'Scratchers', pages: [
     { title: 'The goal', body: ['Buy a ticket and scratch off 9 boxes.', 'Find 3 boxes with the same prize and you win that prize.', 'Prizes run from 1× (your money back) up to 500× the ticket price.'] },
     { title: 'Controls', body: ['› ←→ ticket price · Space buy a ticket', '› Arrows + Enter or click scratches a box · A scratches them all'], tip: 'Every ticket price has the same odds; pricier tickets just pay bigger.' },

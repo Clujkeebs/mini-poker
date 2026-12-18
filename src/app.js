@@ -33,6 +33,7 @@ const { ThreeCardScreen } = require('./casino/threecard');
 const { CrashScreen } = require('./casino/crash');
 const { DiceScreen } = require('./casino/dice');
 const { LimboScreen } = require('./casino/limbo');
+const { CaseScreen } = require('./casino/cases');
 const { DragonTigerScreen } = require('./casino/dragontiger');
 const { RedDogScreen } = require('./casino/reddog');
 const { PlinkoScreen } = require('./casino/plinko');
@@ -1890,6 +1891,7 @@ const CASINO_GAMES = [
   { id: 'crash', cat: 1, name: 'Crash', icon: '➚ 2.0×', tag: 'cash out in time', stat: () => profile.stats.crashRounds, unit: 'rounds', go: () => startCasinoGame(CrashScreen, 'crash', 'crash') },
   { id: 'plinko', cat: 1, name: 'Plinko', icon: '• ● •', tag: 'drop balls · 170×', stat: () => profile.stats.plinkoRounds, unit: 'balls', go: () => startCasinoGame(PlinkoScreen, 'plinko', 'plinko') },
   { id: 'dice', cat: 1, name: 'Dice', icon: '⚀ ⚅', tag: 'pick your odds', stat: () => profile.stats.diceRounds, unit: 'rolls', go: () => startCasinoGame(DiceScreen, 'dice', 'dice') },
+  { id: 'cases', cat: 1, name: 'Vault Cases', icon: '▼ ■■■ ▲', tag: 'NEW · open a case', stat: () => profile.stats.casesRounds, unit: 'cases', go: () => startCasinoGame(CaseScreen, 'cases', 'vault cases') },
   { id: 'limbo', cat: 1, name: 'Limbo', icon: '▲ 2.0×', tag: 'NEW · pick a multiplier', stat: () => profile.stats.limboRounds, unit: 'rounds', go: () => startCasinoGame(LimboScreen, 'limbo', 'limbo') },
   { id: 'mines', cat: 1, name: 'Mines', icon: '◆ ✸', tag: 'cash out before boom', stat: () => profile.stats.minesRounds, unit: 'rounds', go: () => startCasinoGame(MinesScreen, 'mines', 'mines') },
   { id: 'hilo', cat: 1, name: 'Hi-Lo', icon: '▲ ▼', tag: 'higher or lower', stat: () => profile.stats.hiloRounds, unit: 'rounds', go: () => startCasinoGame(HiLoScreen, 'hilo', 'hi-lo') },
@@ -2503,10 +2505,10 @@ function redeemCode(code) {
 // ── crews: players who wear the same tag. Join, start or leave one right here ──
 let myCrewTag = '';
 const crewPost = body => fetch(httpBase() + '/api/crew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ id: myId() }, body)), signal: AbortSignal.timeout(8000) }).then(r => r.json());
-// ask for a private crew's invite code, then try again with it
+// every crew needs its invite code: ask for it, then try again with it
 function crewCodePrompt(tag, color, back) {
   setScreen(new Prompt(`Invite code for [${tag}]:`, '', v => setCrew(tag, color, back, { code: v }), back,
-    { title: `⊘ Private crew [${tag}]`, upper: true, spaces: false, max: 6, hint: "Ask the crew's captain for the 6-letter code" }));
+    { title: `⚷ Join crew [${tag}]`, upper: true, spaces: false, max: 6, hint: 'Ask someone in the crew for the 6-letter code' }));
 }
 function setCrew(tag, color, back, opts = {}) {
   setScreen(new Message('Crew', ['One moment…'], back));
@@ -2515,11 +2517,11 @@ function setCrew(tag, color, back, opts = {}) {
       if (!r.ok && r.private && !opts.code) return crewCodePrompt(tag, color, back);
       if (!r.ok) return setScreen(new Message('Crew', [r.error || "Couldn't change your crew.", '', r.private ? 'Check the code with the captain and try again.' : 'Try again in a moment.'], back, { color: T.red }));
       const cr = r.crew || {};
-      if (cr.captain && cr.private) return setScreen(new Message(`★ Crew [${r.tag}] · ⊘ private`, [`You started the private crew [${r.tag}].`, '', `Invite code: ${cr.code}`, '', 'Only players with this code can join.', 'Find it again any time in Profile → Crew.'], back, { color: T.gold }));
+      if (cr.captain && cr.code && !opts.code) { myCrewTag = r.tag; submitScore(true); return setScreen(new Message(`★ Crew [${r.tag}] · ${cr.private ? '⊘ private' : '◎ public'}`, [`You started the crew [${r.tag}].`, '', `Invite code: ${cr.code}`, '', 'Players need this code to join.', cr.private ? 'Only you can see it.' : 'Every member can see it and share it.', 'Find it again any time in Profile → Crew.'], back, { color: T.gold })); }
       myCrewTag = r.tag; sound.play(r.tag ? 'achievement' : 'select', { minGap: 0 });
       submitScore(true);
       setScreen(new Message(r.tag ? `★ Crew [${r.tag}]` : 'Crew', r.tag
-        ? [`You're in crew [${r.tag}]!`, '', 'Your tag now shows next to your name on every leaderboard,', 'and your chips count toward the crew on the Crews board.', '', 'Tell your friends the tag so they can join you.']
+        ? [`You're in crew [${r.tag}]!`, '', 'Your tag now shows next to your name on every leaderboard,', 'and your chips count toward the crew on the Crews board.', '', cr.code ? `Invite code: ${cr.code} (friends need it to join)` : 'Ask your captain for the invite code to bring friends.']
         : ['You left your crew.', '', 'Join or start another any time from Profile → Crew.'], back, { color: T.gold }));
     }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], back, { color: T.red })));
 }
@@ -2531,8 +2533,8 @@ function crewMenu() {
     myCrewTag = (d && d.myTag) || '';
     const crews = (d && d.crews) || [];
     const pickPrivacy = tag => setScreen(new Menu(`NEW CREW [${tag}]`, [
-      { label: '◎ Public crew', hint: 'Anyone can join from the crew list', action: () => setCrew(tag, null, crewMenu) },
-      { label: '⊘ Private crew', hint: 'Only players with your invite code can join', action: () => setCrew(tag, null, crewMenu, { private: true }) },
+      { label: '◎ Public crew', hint: 'Joining needs the invite code; every member can see and share it', action: () => setCrew(tag, null, crewMenu) },
+      { label: '⊘ Private crew', hint: 'Joining needs the invite code; only you (the captain) can see it', action: () => setCrew(tag, null, crewMenu, { private: true }) },
       { label: 'Back', action: crewMenu },
     ], { back: crewMenu, width: 56, footer: 'You can switch between public and private later' }));
     const create = () => setScreen(new Prompt('Your crew tag (2 to 4 letters or numbers):', '', v => pickPrivacy(v.toUpperCase().replace(/[^A-Z0-9]/g, '')), crewMenu,
@@ -2540,20 +2542,20 @@ function crewMenu() {
     const info = (d && d.myCrewInfo) || null;
     const captainAct = action => crewPost({ action }).then(r => {
       if (!r.ok) return setScreen(new Message('Crew', [r.error || "Couldn't change that."], crewMenu, { color: T.red }));
-      setScreen(new Message(`Crew [${r.tag}]`, r.private ? ['Your crew is now private (⊘).', '', `Invite code: ${r.code}`, '', 'Share it with the players you want in.'] : ['Your crew is now public (◎).', '', 'Anyone can join it from the crew list.'], crewMenu, { color: T.gold }));
+      setScreen(new Message(`Crew [${r.tag}]`, [r.private ? 'Your crew is private (⊘): only you see the code.' : 'Your crew is public (◎): every member sees the code.', '', `Invite code: ${r.code}`, '', 'Players need it to join. A new code stops the old one working.'], crewMenu, { color: T.gold }));
     }).catch(() => setScreen(new Message('Offline?', ["Couldn't reach the server. Try again in a moment."], crewMenu, { color: T.red })));
     const captainItems = info && info.captain ? [
       info.private
-        ? { label: '◎ Make crew public', right: `code ${info.code}`, hint: 'Anyone will be able to join', action: () => captainAct('public') }
-        : { label: '⊘ Make crew private', hint: 'Only players with an invite code can join', action: () => captainAct('private') },
-      ...(info.private ? [{ label: 'New invite code', hint: 'The old code stops working', action: () => captainAct('newcode') }] : []),
+        ? { label: '◎ Make crew public', right: `code ${info.code || '?'}`, hint: 'Every member will see the invite code and can share it', action: () => captainAct('public') }
+        : { label: '⊘ Make crew private', right: `code ${info.code || '?'}`, hint: 'Only you will see the invite code', action: () => captainAct('private') },
+      { label: 'New invite code', hint: 'The old code stops working', action: () => captainAct('newcode') },
     ] : [];
     const joinCode = () => setScreen(new Prompt('Crew tag to join:', '', v => { const t = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (t) crewCodePrompt(t, null, crewMenu); }, crewMenu,
       { title: 'Join with a code', upper: true, spaces: false, max: 5, hint: 'Then type the invite code the captain gave you' }));
     const items = [
       ...captainItems,
-      ...crews.filter(g => g.tag !== myCrewTag).slice(0, 8).map(g => ({ label: `${g.private ? '⊘' : '◎'} Join [${g.tag}]`, right: `${g.members} member${g.members === 1 ? '' : 's'} · $${fmt(g.bankroll)}`, hint: `${g.private ? 'Private: needs an invite code · ' : ''}Top player: ${g.captain} · average level ${g.avgLevel}`, action: () => (g.private ? crewCodePrompt(g.tag, g.tagColor, crewMenu) : setCrew(g.tag, g.tagColor, crewMenu)) })),
-      { label: '⚷ Join with an invite code', hint: 'For a private crew a friend told you about', action: joinCode },
+      ...crews.filter(g => g.tag !== myCrewTag).slice(0, 8).map(g => ({ label: `${g.private ? '⊘' : '◎'} Join [${g.tag}]`, right: `${g.members} member${g.members === 1 ? '' : 's'} · $${fmt(g.bankroll)}`, hint: `Needs its invite code · top player: ${g.captain} · average level ${g.avgLevel}`, action: () => crewCodePrompt(g.tag, g.tagColor, crewMenu) })),
+      { label: '⚷ Join with an invite code', hint: 'Type a crew tag, then the code a member gave you', action: joinCode },
       { label: myCrewTag ? 'Start a different crew' : 'Start a new crew', hint: 'Pick a tag: friends who type the same tag join you', action: create },
       ...(myCrewTag ? [{ label: `Leave [${myCrewTag}]`, hint: 'Take your tag off. Your chips leave the crew total', action: () => setCrew('', null, crewMenu) }] : []),
       { label: 'Crew perks', right: () => (profile.crew ? `+${Math.round(profile.crewXp() * 100)}% XP` : 'join to get them'), hint: () => crewPerks(), action: () => setScreen(new Message('Crew perks', ['While you are in a crew:', '', '  +5% XP on everything, +1% for each extra member (up to +10%)', '  A free lucky spin and super spin every day (crews of 2 or more)', '  Achievements: Band Together, Squad Goals', '  The Crew Colors chip set (Profile → Unlockables → Chips)', '', 'Perks are XP and spins, never straight chips.'], crewMenu, { color: T.cyan })) },
@@ -3252,8 +3254,28 @@ function wheelMenu() {
     { label: 'Lucky wheel', right: () => (profile.spinReady() ? `★ ${profile.spinsLeft()} spin${profile.spinsLeft() === 1 ? '' : 's'}` : 'spun today'), hint: 'A free spin every day, +1 each level up · chips, +1 spin, +250 XP, the ✦ Lucky Star card back, or ★$50K★', action: () => setScreen(new LuckyWheelScreen(wheelMenu)) },
     { label: 'Super wheel', right: () => (profile.superSpins > 0 ? `★ ${profile.superSpins} super spin${profile.superSpins === 1 ? '' : 's'}` : 'no spins'), hint: `10x prizes · +1 super spin, +2,500 XP, the ★ Jackpot felt, or ★$500K★ · one super spin every ${SUPER_EVERY} levels`, action: () => setScreen(new LuckyWheelScreen(wheelMenu, 'super')) },
     { label: 'Mega wheel', right: () => (profile.megaSpins > 0 ? `◆ ${profile.megaSpins} mega spin${profile.megaSpins === 1 ? '' : 's'}` : 'no spins'), hint: `Three reels like a slot machine, each pays $50K to $500K · three of a kind doubles it · one mega spin every ${MEGA_EVERY} levels`, action: () => setScreen(new MegaWheelScreen(wheelMenu)) },
+    { label: '$  Buy spins', right: () => `from $${fmt(profile.spinPrice('lucky'))}`, hint: 'Pricey on purpose: each costs far more than it pays on average, and the price doubles with every one you buy today', action: spinShopMenu },
     { label: 'Back', action: mainMenu },
   ], { back: mainMenu, width: 62, footer: () => `Bankroll $${fmt(profile.bankroll)}` }));
+}
+
+// Spin shop: wheel spins for chips. Expensive, the price doubles each buy, 5 of each a day.
+function spinShopMenu() {
+  const NAMES = { lucky: 'Lucky spin', super: 'Super spin', mega: 'Mega spin' };
+  const P = require('./profile');
+  const item = kind => ({
+    label: NAMES[kind],
+    right: () => (profile.boughtToday(kind) >= P.SPIN_SHOP_DAILY ? 'sold out today' : `$${fmt(profile.spinPrice(kind))}  ·  ${P.SPIN_SHOP_DAILY - profile.boughtToday(kind)} left`),
+    hint: kind === 'mega' ? 'Three reels, each $50K to $500K. Averages about $345K a spin' : kind === 'super' ? 'Ten times the lucky wheel. Averages about $50K a spin' : 'The daily wheel. Averages about $5K a spin',
+    action: () => {
+      const r = profile.buySpin(kind);
+      if (!r.ok) { sound.play('error'); toast('Spin shop', r.error === 'Not enough chips' ? `Not enough chips: costs $${fmt(r.price)}` : r.error, T.red); return; }
+      sound.play('chip'); toast('Spin shop', `+1 ${NAMES[kind].toLowerCase()} for $${fmt(r.price)}${r.left ? ` · next one $${fmt(r.next)}` : ' · that was the last one today'}`);
+    },
+  });
+  setScreen(new Menu('SPIN SHOP', [item('lucky'), item('super'), item('mega'),
+    { label: 'Spin them now', action: wheelMenu }, { label: 'Back', action: wheelMenu }],
+  { back: wheelMenu, width: 64, footer: () => `Bankroll $${fmt(profile.bankroll)}  ·  prices reset at midnight` }));
 }
 
 function askName(next) {

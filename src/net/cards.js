@@ -141,7 +141,8 @@ class Cards {
   }
   // Join, start or leave a crew from inside the game: only the tag (and its color) changes,
   // the rest of the card stays. A crew is everyone wearing the same tag.
-  // Crews are public (anyone can join) or private (join with the captain's invite code).
+  // Every crew needs its invite code to join. Public crews: every member can see and share the code.
+  // Private crews: only the captain sees it.
   // The player who starts a crew is its captain; if the captain leaves, any member can take over.
   crewMembers(tag) { let n = 0; for (const k in this.cards) if (this.cards[k].tag === tag) n++; return n; }
   crewOf(tag) { const i = this.crewInfo[tag]; return { private: !!(i && i.private), owner: (i && i.owner) || null }; }
@@ -155,19 +156,21 @@ class Cards {
     const ownerHere = i && i.owner && this.cards[i.owner] && this.cards[i.owner].tag === tag;
     if (ownerHere && i.owner !== id) return { ok: false, error: 'Only the crew captain can change that' };
     i = this.crewInfo[tag] = Object.assign(i || {}, { owner: id });
-    if (action === 'private') { i.private = true; if (!i.code) i.code = this.newCrewCode(); }
+    if (!i.code) i.code = this.newCrewCode();
+    if (action === 'private') i.private = true;
     else if (action === 'public') i.private = false;
     else if (action === 'newcode') i.code = this.newCrewCode();
     else return { ok: false, error: 'bad action' };
     this.save();
-    return { ok: true, tag, private: !!i.private, code: i.private ? i.code : undefined, captain: true };
+    return { ok: true, tag, private: !!i.private, code: i.code, captain: true };
   }
   // what a member sees about their own crew (the code only for the captain)
   crewMine(id) {
     const c = this.cards[id], tag = c && c.tag;
     if (!tag) return null;
-    const i = this.crewInfo[tag] || {}, captain = i.owner === id;
-    return { tag, private: !!i.private, captain, code: captain && i.private ? i.code : undefined };
+    const i = this.crewInfo[tag] || (this.crewInfo[tag] = {}), captain = i.owner === id;
+    if (!i.code) { i.code = this.newCrewCode(); this.save(); } // crews from before codes get one
+    return { tag, private: !!i.private, captain, code: captain || !i.private ? i.code : undefined };
   }
   setTag(id, tag, color, local, opts = {}) {
     id = String(id || '').replace(/[^\w-]/g, '').slice(0, 40);
@@ -180,9 +183,14 @@ class Cards {
     const c = this.card(id);
     if (tag && c.tag !== tag) {
       const members = this.crewMembers(tag), info = this.crewInfo[tag];
-      if (!members) this.crewInfo[tag] = { owner: id, private: !!opts.private, code: opts.private ? this.newCrewCode() : undefined }; // a new (or empty) crew: you are its captain
-      else if (info && info.private && String(opts.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') !== info.code)
-        return { ok: false, private: true, error: opts.code ? 'Wrong invite code' : `[${tag}] is a private crew: ask its captain for the invite code` };
+      if (!members) this.crewInfo[tag] = { owner: id, private: !!opts.private, code: this.newCrewCode() }; // a new (or empty) crew: you are its captain
+      else {
+        // every existing crew needs its invite code
+        const i = info || (this.crewInfo[tag] = {});
+        if (!i.code) { i.code = this.newCrewCode(); this.save(); }
+        if (String(opts.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') !== i.code)
+          return { ok: false, private: true, needsCode: true, error: opts.code ? 'Wrong invite code' : `[${tag}] needs an invite code: ask someone in the crew` };
+      }
     }
     c.tag = tag;
     if (TAG_COLORS.includes(color)) c.tagColor = color;
