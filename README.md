@@ -1,5 +1,9 @@
 # ♠♥ Mini Poker ♦♣
 
+**[Play Mini Poker in your browser](https://clutch-assets.itch.io/mini-poker)** · [How to play your first hand](https://clutch-assets.itch.io/mini-poker/devlog/1883725/how-to-play-your-first-mini-poker-hand-for-free)
+
+New to Texas Hold’em? Start in **Academy** to learn which hands win. Mini Poker uses play chips only.
+
 **The ultimate Texas Hold'em in your terminal.** Build a career from The Basement to the Billionaire's Yacht, grind Sit & Go tournaments, unlock achievements, or play your friends online with a room code.
 
 **Install once** (Mac / Linux). No admin password needed, and it installs Node.js for you if it's missing:
