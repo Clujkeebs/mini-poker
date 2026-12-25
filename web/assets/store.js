@@ -9,7 +9,7 @@
       }
       if (me.vip) { box.innerHTML = `<p class="ok"><b>★ ${MPCard.esc(me.name)} is a Supporter.</b> Thank you! Your perks are unlocked in the game and in the <a href="/studio">Card Studio</a>.</p>`; return; }
       box.innerHTML = `<p class="dim">Redeeming for <b>${MPCard.esc(me.name)}</b>.</p>
-        <form class="field"><input placeholder="https://….itch.io/…/download/…  or  MP-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"><button class="btn">Unlock</button></form><div class="err" style="margin-top:8px"></div>`;
+        <form class="field"><input placeholder="${box.dataset.itch === '1' ? 'Pack download link or ' : ''}MP-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"><button class="btn">Unlock</button></form><div class="err" style="margin-top:8px"></div>`;
       const f = box.querySelector('form'), inp = f.querySelector('input'), err = box.querySelector('.err');
       f.addEventListener('submit', ev => {
         ev.preventDefault(); err.textContent = ''; const btn = f.querySelector('button'); btn.disabled = true;

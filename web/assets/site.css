@@ -326,6 +326,9 @@ h3 { font-size: 15px; color: var(--white); }
   .split.rev > :first-child { order: 0; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (min-width: 761px) and (max-width: 900px) {
+  .tab { grid-template-columns: 1.25ch auto; padding: 0 .5ch 0 .25ch; }
+}
 @media (max-width: 760px) {
   body { font-size: 14px; }
   .tabs { display: none; position: absolute; top: 44px; left: 0; right: 0; flex-direction: column; background: var(--boxbg); border-bottom: 1px solid var(--line); padding: 6px 0; }

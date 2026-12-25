@@ -61,7 +61,7 @@ ssh -t -p 53121 play@iriguchi.proxy.rlwy.net
 - **Poker Academy**: daily lessons, endless drills, streaks and a chess-style skill rating. The coach grades your real decisions at the table, finds your leaks and adapts your course (*main menu → Academy*)
 - **Player cards**: design your leaderboard card (clan tag, colors, emblem, and the felts and backs you've unlocked) in the [Card Studio](https://mini-poker.up.railway.app/studio). Log in with the code from *Profile → Card Studio*
 - **Crews**: pick a 2-4 letter tag in *Profile → Crew*. Everyone with the same tag is one crew, ranked by their chips together. Every crew needs its **invite code** to join. In **public** crews every member can see and share the code; in **private** crews only the captain can. **Crew perks**: +5% XP (+1% per extra member, up to +10%), a free lucky spin and super spin every day for crews of 2 or more, two crew achievements and the Crew Colors chip set on the [Crews board](https://mini-poker.up.railway.app/leaderboard/crews)
-- **Supporter Pack**: optional, cosmetic-only (4 felts, 4 card backs, premium card frames, a ★ on the leaderboards). Sold on itch.io and redeemed on the [Store](https://mini-poker.up.railway.app/store) page. Chips are never for sale
+- **Supporter Pack**: optional, cosmetic-only (4 felts, 4 card backs, premium card frames, a ★ on the leaderboards). Coming soon. Optional contributions on the free itch.io page do not unlock cosmetics. Already have a code? Redeem it in **Profile → Supporter Pack** or on the [Store](https://mini-poker.up.railway.app/store). Chips are never for sale.
 - **Poker coach** (`G`) suggests a move on your turn, and a **pot-odds helper** shows the price of every call
 - **Global leaderboards**: everyone who plays (installed or over SSH) on one board, with your own world rank even outside the top 50. Boards: Richest, Level, Biggest pot, Tourney wins, Casino win, Crews
 - **Accounts** on the shared server: everyone logs in with their own username and PIN
@@ -101,7 +101,7 @@ After `npm install -g mini-poker`, the `mini-poker` command needs no internet fo
 
 ## Support mini poker
 
-Mini Poker is free and made by one person. If you enjoy it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/clujkeebs). Support is optional and never unlocks chips or gameplay (see the Supporter Pack above for the cosmetic extras).
+Mini Poker is free and made by one person. If you enjoy it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/clujkeebs). Tips are optional and do not unlock cosmetics, chips or gameplay.
 
 ## Running your own server
 
