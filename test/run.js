@@ -269,6 +269,30 @@ test('website: real game recordings + every page renders', async () => {
     const r = await get(u); const t = await r.text();
     assert(r.status === 200 && t.includes('<nav class="tabs"') && t.includes('</html>'), u);
   }
+  const academy = await (await get('/academy')).text();
+  assert(academy.includes('href="/play">Play free in your browser') && academy.includes('href="/#install">Install for terminal'));
+  const env = process.env;
+  try {
+    const free = 'https://clutch-assets.itch.io/mini-poker';
+    const pack = 'https://clutch-assets.itch.io/test-pack';
+    process.env = { ...env, SUPPORT_URL: '', ITCH_URL: free, ITCH_GAME_ID: '123', ITCH_API_KEY: 'fixture' };
+    for (const url of ['', '#', free, free + '/?ref=x', pack]) {
+      process.env.ITCH_SUPPORT_URL = url;
+      const store = await (await get('/store')).text();
+      assert(store.includes('id="redeemform"') && store.includes('do not unlock cosmetics'));
+      assert(!store.includes('data-soon'));
+      assert(store.includes('Coming soon') && store.includes('data-itch="1"'));
+      assert(!/Buy on itch|class="price"|Pay by card/.test(store) && !store.includes(pack));
+    }
+    process.env.SUPPORT_URL = 'https://example.invalid/checkout';
+    for (const configured of [true, false]) {
+      if (!configured) delete process.env.ITCH_GAME_ID;
+      const store = await (await get('/store')).text();
+      assert(store.includes('Coming soon') && store.includes('data-itch="' + (configured ? '1' : '0') + '"'));
+      assert(!/Buy on itch|class="price"|Pay by card/.test(store));
+      assert(!store.includes(pack) && !store.includes(process.env.SUPPORT_URL));
+    }
+  } finally { process.env = env; }
   assert.strictEqual((await get('/nope')).status, 404);
   const homeHtml = await (await get('/')).text();
   assert(homeHtml.includes('rel="canonical"') && homeHtml.includes('id="findme"') && homeHtml.includes('Just added.'), 'homepage has canonical, rank search and what is new');

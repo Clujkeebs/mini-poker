@@ -310,30 +310,28 @@ function studio() {
 }
 
 function store() {
-  const live = !!(process.env.ITCH_API_KEY && process.env.ITCH_GAME_ID), stripe = !!process.env.SUPPORT_URL;
-  return layout({ title: 'Store', active: '/store', scripts: ['store.js'], desc: 'Support Mini Poker: the cosmetic-only Supporter Pack.', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Store</span><h1>Keep the tables open.</h1><p class="lede">Mini Poker is free and always will be. If you love it, the Supporter Pack is how you help. It's cosmetic only: chips are never for sale.</p></div></section>
+  // The free game and its optional tips are not the cosmetic product.
+  const listing = 'https://clutch-assets.itch.io/mini-poker';
+  // Receipt validation settings alone cannot establish a working checkout.
+  const itch = !!(process.env.ITCH_API_KEY && /[0-9]/.test(process.env.ITCH_GAME_ID || ''));
+  return layout({ title: 'Store', active: '/store', scripts: ['store.js'], desc: 'Mini Poker is free to play. Check Supporter Pack availability or redeem a code.', body: `
+<section class="pagehead"><div class="wrap"><span class="kicker">Store</span><h1>Keep the tables open.</h1><p class="lede">Mini Poker is free to play. The Supporter Pack changes the look of the game. Chips are never for sale.</p></div></section>
 <section class="band tight"><div class="wrap storegrid">
   <div class="pack">
-    <div class="packtop"><span class="kicker">One-time · forever</span><h2>Supporter Pack</h2><div class="price">${esc(process.env.SUPPORT_PRICE || '$4.99')}</div></div>
+    <div class="packtop"><h2>Supporter Pack</h2><p><b>Coming soon.</b> The pack is not available to buy yet.</p></div>
     <ul class="ticks gold">
       <li><b>4 exclusive felts</b>: Black Diamond, Aurora, Velvet Noir, Casino Royale</li>
       <li><b>4 exclusive card backs</b>: VIP Gold, Holographic, Midnight Star, Ember</li>
       <li><b>Premium card frames</b> in the Card Studio: Gold foil, Holo, Neon, Inferno</li>
       <li><b>Premium emblems</b> and a <b>5-letter tag</b></li>
       <li>A gold <b>★</b> next to your name on every leaderboard</li>
-      <li>The soundtrack as WAV files (with the itch.io version)</li>
     </ul>
-    <div class="buy">
-      <a class="btn big" href="${esc(process.env.ITCH_SUPPORT_URL || ITCH_URL() || '#')}" ${live ? '' : 'data-soon="1"'}>Buy on itch.io</a>
-      ${stripe ? `<a class="btn big ghost" href="${esc(process.env.SUPPORT_URL)}">Pay by card (Stripe)</a>` : ''}
-    </div>
-    <p class="dim small">itch.io takes PayPal and cards, and you choose how much of your payment goes to itch.io.</p>
+    <p class="dim small">You can support the <a href="${listing}">free game on itch.io</a>. Optional contributions do not unlock cosmetics.</p>
   </div>
   <div class="redeem" id="redeem">
-    <h3>Already bought it?</h3>
-    <ol class="steps"><li>In the game, open <b>Profile → Card Studio</b> to get a login code, then <a href="/studio">log in here</a>.</li><li>Paste your <b>itch.io download page link</b> (from the purchase email) or a <b>Supporter code</b> below.</li></ol>
-    <div id="redeemform"><div class="skeleton">Checking your login…</div></div>
+    <h3>${itch ? 'Already have the pack?' : 'Have a Supporter code?'}</h3>
+    <ol class="steps"><li>In the game, open <b>Profile → Card Studio</b> to get a login code, then <a href="/studio">log in here</a>.</li><li>Enter your <b>Supporter code</b>${itch ? ' or your Supporter Pack download link' : ''} below.</li></ol>
+    <div id="redeemform" data-itch="${itch ? '1' : '0'}"><div class="skeleton">Checking your login…</div></div>
     <p class="dim small">You can also redeem a code in the game: Profile → Supporter Pack.</p>
   </div>
 </div></section>
@@ -360,7 +358,7 @@ function faq() {
     ['How do I log in to the Card Studio?', 'In the game, go to <b>Profile → Card Studio</b>. It shows a 6-letter code that works for 10 minutes. Enter it on the <a href="/studio">Card Studio</a> page. There are no passwords.'],
     ['Can I play with friends?', 'Pick <b>Play with friends → Create a private table</b> and share the 6-letter code. On the same Wi-Fi you can host without internet.'],
     ['How do I turn the music off?', 'Settings → Audio has separate switches and volumes for music and sound effects. Press Esc in any game to get there.'],
-    ['I bought the Supporter Pack on itch.io. How do I unlock it?', 'Log in on the <a href="/store">Store</a> page and paste the link to your itch.io download page. It\'s in your purchase email and in your itch.io library.'],
+    ['How do I use a Supporter code?', 'Open Profile → Supporter Pack in the game, or sign in and enter your code on the <a href="/store">Store</a> page. The free game download does not unlock cosmetics.'],
     ['How do I uninstall?', 'Delete the <code>~/.mini-poker</code> folder (<code>%USERPROFILE%\\.mini-poker</code> on Windows).'],
   ];
   return layout({ title: 'FAQ', active: '/faq', body: `
@@ -380,7 +378,10 @@ function audience(ctx) {
 function academy(ctx) {
   const A = require('../academy');
   return layout({ title: 'Academy', active: '/academy', scripts: ['term.js'], desc: 'Learn poker like a language: daily lessons, drills, streaks and a chess-style skill rating that adapts to how you play.', body: `
-<section class="pagehead"><div class="wrap"><span class="kicker">Poker Academy · in the game</span><h1>Get better every day.</h1><p class="lede">Five minutes a day of lessons and drills, a streak to protect, and a chess-style skill rating. The coach watches your real hands, finds your leaks and moves the lessons that fix them to the front of your course.</p></div></section>
+<section class="pagehead"><div class="wrap"><span class="kicker">Poker Academy · in the game</span><h1>Get better every day.</h1><p class="lede">Five minutes a day of lessons and drills, a streak to protect, and a chess-style skill rating. The coach watches your real hands, finds your leaks and moves the lessons that fix them to the front of your course.</p>
+  <div class="row"><a class="btn" href="/play">Play free in your browser</a><a class="btn ghost" href="/#install">Install for terminal</a></div>
+  <p>Sign in with a username and PIN, or choose a new name to start. On a tablet, tap <b>2</b> on the main menu for Academy. At the level picker, use <b>↑</b> and <b>↓</b>, then tap <b>Enter</b>. Tap <b>Enter</b> again on the first lesson.</p>
+</div></section>
 <section class="band tight"><div class="wrap split">
   <div>${terminal('t-acad', { single: 'academy', scenes: [['academy', 'Academy']], title: 'mini poker · academy' })}</div>
   <div>
@@ -397,7 +398,7 @@ function academy(ctx) {
       <li><b>Hands from your own games</b> come back as quiz questions, so you can fix the mistake you actually made.</li>
       <li><b>Daily goal, streaks and streak freezes</b>, a shared Hand of the Day, chip rewards and achievements.</li>
     </ul>
-    <div class="row"><a class="btn" href="/#install">Install and start</a><a class="btn ghost" href="/leaderboard/skill">Top skill ratings</a></div>
+    <div class="row"><a class="btn ghost" href="/leaderboard/skill">Top skill ratings</a></div>
   </div>
 </div></section>
 <section class="band alt"><div class="wrap">

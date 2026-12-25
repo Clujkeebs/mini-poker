@@ -72,7 +72,7 @@ or over SSH signs in with the same username and PIN to get the same account.
 
 ## Later: paid extras
 
-Payments will go through Stripe (`SUPPORT_URL` on Railway turns on the Store's "Pay by card" button).
-The itch.io purchase check (`ITCH_API_KEY`, `ITCH_GAME_ID`, `ITCH_SUPPORT_URL`) still works if a paid
-itch.io page is ever wanted. `node scripts/itch-pack.js` still builds `dist/mini-poker-supporter-pack.zip` for that.
+The Store shows Coming soon. Neither `SUPPORT_URL` nor `ITCH_SUPPORT_URL` enables a purchase button.
+Verify a separate cosmetic product and its fulfillment before adding checkout in a future release.
+Existing codes still work. The itch.io receipt check uses `ITCH_API_KEY` and `ITCH_GAME_ID`. `node scripts/itch-pack.js` still builds `dist/mini-poker-supporter-pack.zip` for that.
 Cosmetics only, never chips.
