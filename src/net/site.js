@@ -312,17 +312,13 @@ function studio() {
 function store() {
   // The free game and its optional tips are not the cosmetic product.
   const listing = 'https://clutch-assets.itch.io/mini-poker';
-  const pack = (process.env.ITCH_SUPPORT_URL || '').trim();
-  const slug = url => url.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
-  const itch = process.env.ITCH_API_KEY && process.env.ITCH_GAME_ID &&
-    /^https:\/\/[a-z0-9-]+\.itch\.io\/[a-z0-9-]+\/?$/i.test(pack) &&
-    slug(pack) !== slug(listing) && slug(pack) !== slug(ITCH_URL());
-  const stripe = !!process.env.SUPPORT_URL, available = itch || stripe;
+  // Receipt validation settings alone cannot establish a working checkout.
+  const itch = !!(process.env.ITCH_API_KEY && /[0-9]/.test(process.env.ITCH_GAME_ID || ''));
   return layout({ title: 'Store', active: '/store', scripts: ['store.js'], desc: 'Mini Poker is free to play. Check Supporter Pack availability or redeem a code.', body: `
 <section class="pagehead"><div class="wrap"><span class="kicker">Store</span><h1>Keep the tables open.</h1><p class="lede">Mini Poker is free to play. The Supporter Pack changes the look of the game. Chips are never for sale.</p></div></section>
 <section class="band tight"><div class="wrap storegrid">
   <div class="pack">
-    <div class="packtop"><span class="kicker">One-time · forever</span><h2>Supporter Pack</h2>${available ? `<div class="price">${esc(process.env.SUPPORT_PRICE || '$4.99')}</div>` : '<p><b>Coming soon.</b> The pack is not available to buy yet.</p>'}</div>
+    <div class="packtop"><h2>Supporter Pack</h2><p><b>Coming soon.</b> The pack is not available to buy yet.</p></div>
     <ul class="ticks gold">
       <li><b>4 exclusive felts</b>: Black Diamond, Aurora, Velvet Noir, Casino Royale</li>
       <li><b>4 exclusive card backs</b>: VIP Gold, Holographic, Midnight Star, Ember</li>
@@ -330,10 +326,6 @@ function store() {
       <li><b>Premium emblems</b> and a <b>5-letter tag</b></li>
       <li>A gold <b>★</b> next to your name on every leaderboard</li>
     </ul>
-    ${available ? `<div class="buy">
-      ${itch ? `<a class="btn big" href="${esc(pack)}">Buy on itch.io</a>` : ''}
-      ${stripe ? `<a class="btn big ghost" href="${esc(process.env.SUPPORT_URL)}">Pay by card (Stripe)</a>` : ''}
-    </div>` : ''}
     <p class="dim small">You can support the <a href="${listing}">free game on itch.io</a>. Optional contributions do not unlock cosmetics.</p>
   </div>
   <div class="redeem" id="redeem">
